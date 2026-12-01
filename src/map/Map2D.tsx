@@ -9,13 +9,19 @@ import { Badge, BadgeFigure, type SelectHandler } from '../components/Badge.tsx'
 import { Desk, Mochi, MochiSvg } from '../components/Mochi.tsx';
 import { useElementSize, useReducedMotion } from '../lib/hooks.ts';
 import { createPress, dropPlace, zoneAt } from '../lib/dragMove.ts';
-import { computeLayout, noticeBoardSpot, parkActivities, petSpot, type MapLayout, type Seat, type Zone, type ZoneKind } from '../lib/layout.ts';
+import { computeLayout, noticeBoardSpot, parkActivities, petSpot, type MapLayout, type Rect, type Seat, type Zone, type ZoneKind } from '../lib/layout.ts';
 import type { Ambience } from '../lib/ambience.ts';
 import { lookFor } from '../lib/look.ts';
 import { media, theme } from '../styles/theme.ts';
-import { DECOR, FESTIVE_DECOR, Tree, STREET_ART, Umbrella } from './decor.tsx';
+import { DECOR, FESTIVE_DECOR, TET_DECOR, Tree, STREET_ART, Umbrella, type DecorItem } from './decor.tsx';
 import { ChristmasTreeArt, FairyLights, Holly, LampTrimmings, Pine, Santa2D, Sleigh2D, twinkleStyles } from './Christmas2D.tsx';
-import { christmasTreeSpot, isFestive, santaSpot } from '../lib/season.ts';
+import { christmasTreeSpot, hasFireworks, isFestive, isTet, santaSpot, type Season } from '../lib/season.ts';
+import { CauDoi2D, CAU_DOI_ROOM, CAU_DOI_TAB_LEFT, Fireworks2D, LampLanterns, MaiSprig, tetTownStyles } from './TetTown2D.tsx';
+import { fireworksLevel } from '../lib/tetTown.ts';
+import { maiTreeSpot, wishBubbleSpot, type WishBubbleSize } from '../lib/tetLook.ts';
+import { MaiTree2D } from './Tet2D.tsx';
+import { WishCardsArt } from './WishCards2D.tsx';
+import { WishBubble } from '../components/WishBubble.tsx';
 import { ArcadeCabinet2D } from './ArcadeCabinet.tsx';
 import { OfficeCat2D } from './OfficeCat2D.tsx';
 import { parkTrees } from '../lib/parkTrees.ts';
@@ -38,6 +44,7 @@ const MapFill = styled.div`
   inset: 0;
 
   ${twinkleStyles}
+  ${tetTownStyles}
 `;
 
 // ---- Daylight -------------------------------------------------------------
@@ -178,7 +185,7 @@ const compactTitle = css`
   font-size: 12.5px;
 `;
 
-const RoomTitle = styled.h2<{ $smallRoom: boolean }>`
+const RoomTitle = styled.h2<{ $smallRoom: boolean; $scrolls?: boolean }>`
   position: absolute;
   top: -3px;
   left: 14px;
@@ -197,6 +204,16 @@ const RoomTitle = styled.h2<{ $smallRoom: boolean }>`
 
   ${({ $smallRoom }) => $smallRoom && css`${NARROW_ROOM} { ${compactTitle} }`}
   ${media.phone} { ${compactTitle} }
+
+  /* At Tết the câu đối hang either side of Main Office's name, so it moves over for the left one. */
+  ${({ $scrolls }) => $scrolls && css`
+    left: ${CAU_DOI_TAB_LEFT.wide}px;
+    max-width: calc(100% - ${CAU_DOI_TAB_LEFT.wide + CAU_DOI_ROOM.wide}px);
+    ${media.phone} {
+      left: ${CAU_DOI_TAB_LEFT.phone}px;
+      max-width: calc(100% - ${CAU_DOI_TAB_LEFT.phone + CAU_DOI_ROOM.phone}px);
+    }
+  `}
 `;
 
 // A name still too long for its room goes onto a second line, so "Not checked in" is
@@ -317,12 +334,12 @@ const Crosswalk = styled(StreetPiece)`
  * Lamps stand on the curb and reach a little above the pavement, clear of the rooms
  * above at any street height. The left one keeps clear of the street's name.
  */
-function StreetDecor({ festive }: { festive: boolean }) {
+function StreetDecor({ festive, tet }: { festive: boolean; tet: boolean }) {
   const lamp = { bottom: `${100 - PAVEMENT}%`, height: `calc(${PAVEMENT}% + 8px)`, aspectRatio: '36 / 52', zIndex: 1 };
   return (
     <>
-      <StreetPiece style={{ ...lamp, left: 'max(16%, 150px)' }}><LampGlow />{STREET_ART.lamp}{festive && LampTrimmings}</StreetPiece>
-      <StreetPiece style={{ ...lamp, right: '24%' }}><LampGlow />{STREET_ART.lamp}{festive && LampTrimmings}</StreetPiece>
+      <StreetPiece style={{ ...lamp, left: 'max(16%, 150px)' }}><LampGlow />{STREET_ART.lamp}{festive && LampTrimmings}{tet && LampLanterns}</StreetPiece>
+      <StreetPiece style={{ ...lamp, right: '24%' }}><LampGlow />{STREET_ART.lamp}{festive && LampTrimmings}{tet && LampLanterns}</StreetPiece>
       <Crosswalk />
       <Puddle style={{ left: '22%', bottom: '14%', width: 'clamp(30px, 8%, 70px)' }} />
       <Puddle style={{ left: '61%', bottom: '38%', width: 'clamp(24px, 6%, 54px)' }} />
@@ -466,7 +483,10 @@ function percent(part: number, whole: number): string {
   return `${(part / whole) * 100}%`;
 }
 
-function ZoneRoom({ zone, layout, scale, busy, crowded, snowy, festive, assembled, dropTarget, onAssemble }: { zone: Zone; layout: MapLayout; scale: number; busy: boolean; crowded: boolean; snowy: boolean; festive: boolean; assembled: boolean; dropTarget: boolean; onAssemble: (trigger: HTMLElement)=>void }) {
+/** Each season's furniture. */
+const SEASON_DECOR: Record<Season, Record<ZoneKind, DecorItem[]>> = { none: DECOR, christmas: FESTIVE_DECOR, tet: TET_DECOR, 'tet-eve': TET_DECOR };
+
+function ZoneRoom({ zone, layout, scale, busy, crowded, snowy, festive, tet, main, decor, assembled, dropTarget, onAssemble }: { zone: Zone; layout: MapLayout; scale: number; busy: boolean; crowded: boolean; snowy: boolean; festive: boolean; tet: boolean; main: boolean; decor: DecorItem[]; assembled: boolean; dropTarget: boolean; onAssemble: (trigger: HTMLElement)=>void }) {
   const style: CSSProperties = {
     left: percent(zone.x, layout.width),
     top: percent(zone.y, layout.height),
@@ -474,22 +494,24 @@ function ZoneRoom({ zone, layout, scale, busy, crowded, snowy, festive, assemble
     height: percent(zone.h, layout.height),
   };
   return (
-    <Room $kind={zone.kind} $dropTarget={dropTarget} style={style} data-office-assembled={assembled || undefined}>
+    <Room $kind={zone.kind} $dropTarget={dropTarget} style={style} data-office-assembled={assembled || undefined} data-zone={zone.id}>
       {assembled && <OfficeDecor aria-hidden="true"/>}
-      <RoomTitle $smallRoom={zone.kind === 'lobby' || zone.kind === 'off'}>
+      <RoomTitle data-room-title $smallRoom={zone.kind === 'lobby' || zone.kind === 'off'} $scrolls={tet && main}>
         <RoomName>{zone.name}</RoomName>
         <RoomCount>{zone.count}</RoomCount>
         {assembled && <AssemblePlay data-assemble-play aria-label={`Assemble team from ${zone.name}`} aria-haspopup="dialog" onClick={event=>onAssemble(event.currentTarget)}>✦ Assemble</AssemblePlay>}
         {festive && <Holly />}
+        {tet && (main ? <CauDoi2D /> : <MaiSprig />)}
       </RoomTitle>
       {snowy && <SnowCap />}
       {festive && zone.kind !== 'street' && zone.kind !== 'off' && <FairyLights units={zone.w} scale={scale} />}
-      {(festive ? FESTIVE_DECOR : DECOR)[zone.kind].map(({ art, width, left, right, top, bottom, large, sway: sways, minWidth, maxWidth, crowdedWidth }, i) => {
+      {decor.map(({ art, width, left, right, top, bottom, large, sway: sways, minWidth, maxWidth, crowdedWidth, lit }, i) => {
         const small = crowded && crowdedWidth !== undefined;
         return (
           <DecorBox
             key={i}
             data-sway={sways || undefined}
+            data-large-decor={(large && !busy) || undefined}
             $hidden={Boolean(large && busy)}
             style={{
               width: `${small ? crowdedWidth : width}%`,
@@ -500,13 +522,14 @@ function ZoneRoom({ zone, layout, scale, busy, crowded, snowy, festive, assemble
               right: right === undefined ? undefined : `${right}%`,
               top: top === undefined ? undefined : `${top}%`,
               bottom: bottom === undefined ? undefined : `${bottom}%`,
+              zIndex: lit ? 1 : undefined,
             }}
           >
             {art}
           </DecorBox>
         );
       })}
-      {zone.kind === 'street' && <StreetDecor festive={festive} />}
+      {zone.kind === 'street' && <StreetDecor festive={festive} tet={tet} />}
     </Room>
   );
 }
@@ -700,13 +723,16 @@ function isPlain(look: Ambience): boolean {
   return look.daylight === 1 && look.warmth === 0 && look.weather.gloom === 0;
 }
 
-export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, onPet, pet, onAssemble, onPicker, look, season, votes, leaders, voteMarks, reactions, mover, onMove }: MapProps) {
+export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, onPet, pet, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, look, season, votes, leaders, voteMarks, reactions, mover, onMove }: MapProps) {
   const attendance = officeAssembly(state);
   const fillRef = useRef<HTMLDivElement>(null);
   const planRef = useRef<HTMLDivElement>(null);
   const [dropZone, setDropZone] = useState<string | null>(null);
   const reduced = useReducedMotion();
   const festive = isFestive(season);
+  const tet = isTet(season);
+  // On the fireworks days, how strongly they show for the light and weather (0 by day).
+  const fireworks = hasFireworks(season) && !reduced ? fireworksLevel(look) : 0;
   const daylight = {
     '--night': 1 - look.daylight,
     '--warm': look.warmth,
@@ -717,6 +743,7 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
     '--clouds': look.weather.clouds,
     '--wind': look.weather.wind,
     '--wet': look.weather.precipitation === 'rain' || look.weather.precipitation === 'drizzle' ? look.weather.intensity : 0,
+    '--fireworks': fireworks,
     // At Christmas snow lies on the roofs whatever the weather.
     '--snow': look.weather.precipitation === 'snow' ? 0.5 + look.weather.intensity * 0.5 : festive ? 0.9 : 0,
   } as CSSProperties;
@@ -734,7 +761,8 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
     });
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
   }, [width, height]);
-  const layout = useMemo(() => computeLayout(state.places, state.users, { portrait }), [state.places, state.users, portrait]);
+  // At Tết, Main Office keeps a corner free for the mai tree.
+  const layout = useMemo(() => computeLayout(state.places, state.users, { portrait, keepCorner: tet }), [state.places, state.users, portrait, tet]);
 
   const board = noticeBoardSpot(layout);
   const catSpot = petSpot(layout, state.places);
@@ -743,9 +771,38 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
   const street = layout.zones.find((z) => z.kind === 'street');
   const christmasTree = festive ? christmasTreeSpot(layout) : null;
   const santa = christmasTree ? santaSpot(christmasTree) : null;
+  const maiTree = tet ? maiTreeSpot(layout, state.places) : null;
 
   // Fit the whole plan inside the available space, keeping its proportions.
   const scale = Math.min(width / layout.width, height / layout.height);
+
+  // At Tết: the wish cards on the tree, and the bubble showing one wish at a time (the page
+  // works out which, once for both maps).
+  const bubble = maiTree ? wishes?.bubble ?? null : null;
+  // The bubble keeps clear of Main Office's name tab, its câu đối at Tết, and its board while that shows.
+  const [keepOut, setKeepOut] = useState<Rect[]>([]);
+  const mainId = maiTree?.zoneId;
+  const mainZone = layout.zones.find((z) => z.id === mainId);
+  useLayoutEffect(() => {
+    const room = mainId ? planRef.current?.querySelector(`[data-zone="${CSS.escape(mainId)}"]`) : null;
+    if (!room || !mainZone || !scale) return setKeepOut((k) => (k.length ? [] : k));
+    // Measured from the room's own corner and placed at the room's spot in the layout, so a room
+    // still gliding to its new size doesn't leave the measure behind.
+    const origin = room.getBoundingClientRect();
+    const next = [...room.querySelectorAll('[data-room-title], [data-large-decor], [data-cau-doi]')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: mainZone.x + (r.left - origin.left) / scale, y: mainZone.y + (r.top - origin.top) / scale, w: r.width / scale, h: r.height / scale };
+    });
+    setKeepOut((k) => (JSON.stringify(k) === JSON.stringify(next) ? k : next));
+  });
+  const sizes: WishBubbleSize[] = layout.width * scale >= 1300 ? ['big', 'full', 'narrow', 'slim', 'compact'] : ['full', 'narrow', 'slim', 'compact'];
+  // An assembled office wears a ✦ mark in its top-right corner, which stays in sight.
+  const mainAssembled = attendance.unlocked && Boolean(mainZone?.count);
+  const bubbleSpot = bubble && maiTree ? wishBubbleSpot(layout, state.places, { pxPerUnit: scale, sizes, keepOut, assembled: mainAssembled }) : null;
+  // Tells the page whether the wish shows here, so it can show it in the side panel instead.
+  const bubbleShown = Boolean(bubble && bubbleSpot);
+  useEffect(() => onWishBubbleShown(bubbleShown), [bubbleShown, onWishBubbleShown]);
+  const writer = bubble && (state.users.find((u) => u.username === bubble.wish.username) ?? { username: bubble.wish.username, nickname: bubble.wish.username, look: null });
 
   // A point on the screen, in layout units.
   function toLayout(clientX: number, clientY: number): { x: number; y: number } | null {
@@ -810,8 +867,14 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
             </Park>
           )}
           {layout.zones.map((zone) => (
-            <ZoneRoom key={zone.id} zone={zone} layout={layout} scale={scale} busy={isBusy(zone)} crowded={isCrowded(zone)} snowy={snowy} festive={festive} assembled={attendance.unlocked && zone.kind==='office' && zone.count>0} dropTarget={dropZone === zone.id} onAssemble={onAssemble} />
+            <ZoneRoom key={zone.id} zone={zone} layout={layout} scale={scale} busy={isBusy(zone)} crowded={isCrowded(zone)} snowy={snowy} festive={festive} tet={tet} main={zone.id === state.places[0]?.id} decor={SEASON_DECOR[season][zone.kind]} assembled={attendance.unlocked && zone.kind==='office' && zone.count>0} dropTarget={dropZone === zone.id} onAssemble={onAssemble} />
           ))}
+          {street && fireworks > 0 && (() => {
+            // The road, below the pavement (PAVEMENT and CURB, shares of the street's height).
+            const roadY = street.y + (street.h * (PAVEMENT + CURB)) / 100;
+            const roadH = street.y + street.h - roadY;
+            return <Fireworks2D left={percent(street.x, layout.width)} top={percent(roadY, layout.height)} width={percent(street.w, layout.width)} height={percent(roadH, layout.height)} heightPx={roadH * scale} />;
+          })()}
           {layout.park && parkTrees(layout.park, { festive }).map((tree, i) => (
             <div key={`park-tree-${i}`} data-park-tree aria-hidden="true"
               style={{position: 'absolute', width: tree.size * scale, height: tree.size * 1.3 * scale,
@@ -833,6 +896,30 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
             <ArcadeCabinet2D x={percent(activities.arcade.x + activities.arcade.w / 2, layout.width)} y={percent(activities.arcade.y + activities.arcade.h, layout.height)} width={activities.arcade.w * scale} onPlay={onArcade}/>
             <PickerCabinet x={percent(activities.picker.x + activities.picker.w / 2, layout.width)} y={percent(activities.picker.y + activities.picker.h, layout.height)} width={activities.picker.w * scale} disabled={!state.users.length} onPlay={onPicker}/>
           </>}
+          {maiTree && (
+            <MaiTree2D
+              x={percent(maiTree.x, layout.width)}
+              y={percent(maiTree.y, layout.height)}
+              width={maiTree.size * scale}
+              count={wishes?.count ?? 0}
+              onOpen={wishes ? (trigger) => onTet(trigger) : undefined}
+              cards={wishes && <WishCardsArt cards={wishes.cards} fresh={wishes.fresh} />}
+            />
+          )}
+          {bubble && bubbleSpot && writer && (
+            <WishBubble
+              text={bubble.wish.text}
+              writer={writer}
+              nickname={writer.nickname || writer.username}
+              size={bubbleSpot.size}
+              width={bubbleSpot.w * scale}
+              tailX={bubbleSpot.mode === 'tree' ? bubbleSpot.tailX : null}
+              style={{ left: percent(bubbleSpot.x, layout.width), top: percent(bubbleSpot.y, layout.height) }}
+              turn={bubble.turn}
+              more={bubble.more}
+              onOpen={(trigger) => onTet(trigger, bubble.wish.username)}
+            />
+          )}
           {pet && catSpot && (
             <OfficeCat2D pet={pet} x={percent(catSpot.x, layout.width)} y={percent(catSpot.y, layout.height)} width={catSpot.size * scale} onOpen={onPet} />
           )}

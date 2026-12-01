@@ -13,6 +13,7 @@ import { createFund, type Fund } from '../server/fund/core.ts';
 import { createPet, type Pet } from '../server/pet/core.ts';
 import { createCelebrate, type Celebrate } from '../server/celebrate/core.ts';
 import { createPoints, type Points } from '../server/points/core.ts';
+import { createTet, type Tet } from '../server/tet/core.ts';
 import { ApiError, createCore, MAX_BODY, WEATHER_EVERY_MS, type ApiRequest, type Core, type JsonBody } from '../server/core.ts';
 
 interface Env {
@@ -52,6 +53,11 @@ data: ${JSON.stringify(view)}
 // Reward points too.
 function pointsEvent(view: unknown): string {
   return `event: points\ndata: ${JSON.stringify(view)}\n\n`;
+}
+
+// New Year wishes on the Tết tree too.
+function tetEvent(view: unknown): string {
+  return `event: tet\ndata: ${JSON.stringify(view)}\n\n`;
 }
 
 // Birthdays and anniversaries too.
@@ -101,6 +107,7 @@ export class Minimap extends DurableObject<Env> {
   private fund!: Fund;
   private pet!: Pet;
   private celebrate!: Celebrate;
+  private tet!: Tet;
   // Missing until the constructor creates it, after the core.
   private points: Points | undefined;
   private clients = new Set<WritableStreamDefaultWriter<Uint8Array>>();
@@ -182,6 +189,17 @@ export class Minimap extends DurableObject<Env> {
       });
       this.core.attach(this.celebrate.feature);
 
+      const tetSaved = await ctx.storage.get<string>('tet');
+      this.tet = createTet({
+        saved: tetSaved ? JSON.parse(tetSaved) : null,
+        // Awaited, so a reply only says a wish is stored once it is.
+        save: (data) => ctx.storage.put('tet', JSON.stringify(data)),
+        team: this.core.team,
+        onChange: (view) => this.sendAll(tetEvent(view)),
+        timeZone: env.TZ || 'UTC',
+      });
+      this.core.attach(this.tet.feature);
+
       const pointsSaved = await ctx.storage.get<string>('points');
       this.points = createPoints({
         saved: pointsSaved ? JSON.parse(pointsSaved) : null,
@@ -216,6 +234,8 @@ export class Minimap extends DurableObject<Env> {
     this.ctx.waitUntil(this.pet.tick());
     // Points need no alarm either: time in the office is worked out from when a stay began.
     if (this.points) this.ctx.waitUntil(this.points.tick());
+    // Nor do Tết wishes: those of a past season are hidden at once, and this deletes them.
+    this.ctx.waitUntil(this.tet.tick());
   }
 
   private syncAlarm(): void {
@@ -240,7 +260,8 @@ export class Minimap extends DurableObject<Env> {
     };
     const { status, body, headers } =
       (await this.basketball.handle(req)) ?? (await this.votes.handle(req)) ?? (await this.fund.handle(req)) ?? (await this.celebrate.handle(req))
-      ?? (await this.pet.handle(req)) ?? (await this.points!.handle(req)) ?? (await this.core.handle(req));
+      ?? (await this.pet.handle(req)) ?? (await this.points!.handle(req)) ?? (await this.tet.handle(req))
+      ?? (await this.core.handle(req));
     return new Response(JSON.stringify(body), { status, headers });
   }
 
@@ -265,6 +286,7 @@ export class Minimap extends DurableObject<Env> {
     this.send(writer, celebrateEvent(this.celebrate.view()));
     this.send(writer, petEvent(this.pet.view()));
     this.send(writer, pointsEvent(this.points!.view()));
+    this.send(writer, tetEvent(this.tet.view()));
     // While a map is open, keep the connection alive and the reset and weather on time.
     this.ticker ??= setInterval(() => {
       this.sendAll(': ping\n\n');

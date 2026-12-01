@@ -1,5 +1,9 @@
 // Map decorations and the accessible office assembly entry button.
 import styled from 'styled-components';
+import { ASSEMBLY_MARK } from '../lib/assembly.ts';
+
+// OfficeDecor sits 3px inside the room's 3px wall, so the mark's offsets are 6px less than ASSEMBLY_MARK's.
+const INSIDE = 6;
 
 export const AssemblePlay = styled.button`
   pointer-events: auto;
@@ -41,10 +45,11 @@ export const OfficeDecor = styled.div`
   &::after {
     content: '✦';
     position: absolute;
-    right: 14px;
-    top: 50px;
-    width: 32px;
-    height: 32px;
+    /* Where ASSEMBLY_MARK says, which the wish bubble keeps clear of. */
+    right: ${ASSEMBLY_MARK.right - INSIDE}px;
+    top: ${ASSEMBLY_MARK.top - INSIDE}px;
+    width: ${ASSEMBLY_MARK.size}px;
+    height: ${ASSEMBLY_MARK.size}px;
     border: 2px solid #bf913c;
     border-radius: 50%;
     background: #fff2c6;

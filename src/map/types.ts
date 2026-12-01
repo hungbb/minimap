@@ -6,6 +6,7 @@ import type { Leader } from '../lib/noticeBoard.ts';
 import type { PetShown } from '../lib/petLook.ts';
 import type { Reaction } from '../lib/voteReactions.ts';
 import type { Season } from '../lib/season.ts';
+import type { MapWishes } from '../lib/tetWishes.ts';
 
 /** Asks the map to bring a person into view. `at` lets the same person be requested twice. */
 export interface FocusRequest {
@@ -40,6 +41,15 @@ export interface MapProps {
   pet: PetShown | null;
   /** A click on the office cat, to open its card. */
   onPet: (trigger: HTMLElement) => void;
+  /** At Tết, the wishes on the mai tree: their cards, the new ones and the bubble's, worked out once for both maps. Null outside Tết or before they load. */
+  wishes: MapWishes | null;
+  /**
+   * Whether the map shows the wish bubble now, so the page can show the wish in the side panel
+   * when it doesn't (no room on the map, or the 3D camera looking elsewhere).
+   */
+  onWishBubbleShown: (shown: boolean) => void;
+  /** A click on the mai tree, or on its bubble with that wish's writer, to open the wishes dialog. */
+  onTet: (trigger: HTMLElement, focus?: string) => void;
   /** The time of day and weather to show (lib/ambience.ts). */
   look: Ambience;
   /** Christmas lights, trees, snow, Santa and his sleigh all December (lib/season.ts). */

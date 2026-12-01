@@ -9,6 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createTestHarness, experimental_readRawConfig } from 'wrangler';
 import { MAX_BODY } from '../server/core.ts';
+import { closedText, TET_DAYS, tetSeasonOn } from '../shared/tet.ts';
 import type { TeamState, TeamUser } from '../shared/types.ts';
 
 const ADMIN = { 'x-admin-password': 'secret' };
@@ -369,4 +370,42 @@ test('birthdays and wishes survive Durable Object eviction, and open maps get th
   assert.deepEqual(backup.celebrate.people, [['lan', { birthday: today.slice(5), joined: null }]]);
   const live = await events();
   assert.equal((await live.nextEvent('celebrate')).celebrations[0].username, 'lan');
+});
+
+test('Tết wishes are kept under their own key, reach open maps, and a past season’s are deleted', async (t) => {
+  const { api, join, evict, events } = await setup(t);
+  const lan = await join('lan');
+  const asLan = { Authorization: `Bearer ${lan}` };
+  // Real time runs here, and the Worker's TZ is UTC, so this works in and out of the season.
+  const today = new Date().toISOString().slice(0, 10);
+  const season = tetSeasonOn(today);
+  const view = async () => (await api('GET', '/api/tet')).json;
+  assert.deepEqual([(await view()).open, (await view()).season], [Boolean(season), season]);
+  if (season) {
+    assert.equal((await api('PUT', '/api/tet/wish', { text: 'An khang thịnh vượng' }, asLan)).status, 200);
+    await evict();
+    assert.deepEqual((await view()).wishes.map((w: { text: string }) => w.text), ['An khang thịnh vượng']);
+    assert.equal((await api('GET', '/api/admin/data', undefined, ADMIN)).json.tet.season, season.tet);
+    assert.deepEqual(await api('DELETE', '/api/tet/wish', undefined, asLan).then((r) => r.json), { removed: true });
+  } else {
+    assert.deepEqual((await api('PUT', '/api/tet/wish', { text: 'Too early' }, asLan)).json, { error: closedText(today) });
+  }
+  assert.equal((await api('DELETE', '/api/tet/wish')).status, 401);
+  assert.deepEqual((await api('DELETE', '/api/tet/wish/ghost', undefined, ADMIN)).status, 404);
+  assert.deepEqual((await api('DELETE', '/api/tet/wish/lan', undefined, ADMIN)).json, { removed: false });
+
+  // A backup from another year's Tết: its wishes are hidden at once, and the timed changes that
+  // run on the next requests delete them from storage, so they don't come back after eviction.
+  const backup = (await api('GET', '/api/admin/data', undefined, ADMIN)).json;
+  const other = TET_DAYS.find((day) => day !== season?.tet)!;
+  const tet = { season: other, wishes: [['lan', { text: 'Năm cũ', at: '2020-01-01T00:00:00.000Z' }]] };
+  assert.equal((await api('PUT', '/api/admin/data', { ...backup, tet }, ADMIN)).status, 200);
+  assert.deepEqual((await view()).wishes, []);
+  for (let i = 0; i < 20 && (await api('GET', '/api/admin/data', undefined, ADMIN)).json.tet; i++) await new Promise((done) => setTimeout(done, 100));
+  await evict();
+  assert.equal((await api('GET', '/api/admin/data', undefined, ADMIN)).json.tet, undefined);
+  assert.deepEqual((await view()).wishes, []);
+  // Open maps get the wishes as their own event, last because an open stream keeps the object alive.
+  const live = await events();
+  assert.deepEqual(await live.nextEvent('tet'), await view());
 });

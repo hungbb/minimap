@@ -5,6 +5,7 @@
 // scene3d.ts places them and makes the lights twinkle.
 import * as THREE from 'three';
 import { bulbSpots, LIGHT_COLOURS, TREE_MODEL } from '../lib/season.ts';
+import { bulbMaterials } from './bulbs3d.ts';
 
 const INK = 0x2a2657;
 const GREEN = 0x2fa84f;
@@ -37,22 +38,12 @@ export interface FestiveTools {
 
 /**
  * The glowing materials for the fairy lights and the star. The scene owns and disposes them.
- * Bulbs ignore the sunlight, so the scene can dim one nearly dark and back (`lightBulbs`),
- * which shows in daylight too.
+ * The scene twinkles the bulbs with lightBulbs (bulbs3d.ts).
  */
 export function festiveMaterials(ramp: THREE.Texture) {
-  const bulbs = LIGHT_COLOURS.map((colour) => new THREE.MeshBasicMaterial({ color: colour, toneMapped: false }));
+  const bulbs = bulbMaterials(LIGHT_COLOURS);
   const star = new THREE.MeshToonMaterial({ color: GOLD, emissive: GOLD, emissiveIntensity: 0.6, gradientMap: ramp });
   return { bulbs, star };
-}
-
-const bulbColours = LIGHT_COLOURS.map((colour) => new THREE.Color(colour));
-
-/** Sets each bulb colour's brightness, from 0 (off) to 1 (full), a little brighter after dark. */
-export function lightBulbs(bulbs: readonly THREE.MeshBasicMaterial[], levels: (index: number) => number, night: number) {
-  bulbs.forEach((material, i) => {
-    material.color.copy(bulbColours[i]!).multiplyScalar(0.28 + levels(i) * (0.85 + night * 0.4));
-  });
 }
 
 const bulbGeometry = (radius: number) => new THREE.SphereGeometry(radius, 8, 6);
