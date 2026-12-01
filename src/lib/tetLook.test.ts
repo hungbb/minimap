@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Place, TeamUser } from '../../shared/types.ts';
 import { computeLayout, petSpot, standingArea, type Rect } from './layout.ts';
-import { MAI_CARD_SPOTS, maiTreeSpot, TET_LIGHT_COLOURS } from './tetLook.ts';
+import { MAI_BLOSSOMS, MAI_BRANCHES, MAI_BULBS, MAI_CARD_SPOTS, MAI_ENVELOPES, MAI_LANTERNS, MAI_MAX_SIZE, maiTreeSpot, TET_LIGHT_COLOURS } from './tetLook.ts';
 import { LIGHT_COLOURS } from './season.ts';
 
 const office = (id: string): Place => ({ id, name: id, kind: 'office' });
@@ -44,8 +44,9 @@ for (const portrait of [false, true]) {
         const box = { x: seat.x - seat.cell / 2, y: seat.y - seat.cell / 2, w: seat.cell, h: seat.cell };
         assert.ok(!overlap(box, tree), `a seat at ${seat.x}, ${seat.y} is behind the tree`);
       }
-      // The tree is never smaller than a person's own space.
-      if (seats[0]) assert.ok(spot.size > seats[0].cell);
+      // The tree is as big as a person's own space, but never a giant in an emptier room.
+      if (seats[0]) assert.ok(spot.size >= seats[0].cell);
+      assert.ok(spot.size <= MAI_MAX_SIZE);
 
       // The cat keeps its corner, clear of the tree.
       const cat = petSpot(layout, PLACES)!;
@@ -88,9 +89,17 @@ test('with no office there is no tree', () => {
   assert.equal(maiTreeSpot(layout, []), null);
 });
 
-test('colours and card spots for both maps', () => {
+test('one design for both maps, inside the drawing, the same on every screen', () => {
   assert.equal(TET_LIGHT_COLOURS.length, LIGHT_COLOURS.length);
   assert.equal(MAI_CARD_SPOTS.length, 24);
   assert.equal(new Set(MAI_CARD_SPOTS.map(String)).size, 24);
-  assert.ok(MAI_CARD_SPOTS.every(([x, y]) => x >= 0 && x <= 100 && y >= 0 && y <= 100));
+  const inside = ([x, y]: readonly number[]) => x! >= 0 && x! <= 100 && y! >= 0 && y! <= 100;
+  const points = [
+    ...MAI_CARD_SPOTS, ...MAI_BULBS, ...MAI_BLOSSOMS, ...MAI_ENVELOPES,
+    ...MAI_LANTERNS.map(({ x, y }) => [x, y]), ...MAI_BRANCHES.flatMap(([, branch]) => branch),
+  ];
+  assert.ok(points.every(inside));
+  // The blossoms come from a seeded random, so 2D and 3D, and every screen, draw the same ones.
+  assert.equal(MAI_BLOSSOMS.length, 126);
+  assert.deepEqual(MAI_BLOSSOMS[0], [39.29, 54.97, 4.5]);
 });

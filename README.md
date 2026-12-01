@@ -203,6 +203,16 @@ All of December, from the 1st to the 31st, both maps wear a Christmas look. Ther
 
 To preview it on one screen, add `?season=christmas` to the map's address, for example `/?mode=3d&season=christmas&time=night`. `?season=none` shows the ordinary look in December.
 
+### Tết on the map
+
+Around Tết, the Vietnamese New Year, a yellow apricot tree (cây mai) stands in Main Office's bottom-left corner on both maps, in a blue-and-white pot, with red lanterns, lì xì envelopes and fairy lights that twinkle. After dark the lanterns glow and a warm light falls under the tree. The look starts three weeks before Tết and ends on Rằm tháng Giêng, the 15th day of the new year. December always stays Christmas.
+
+Tết follows the lunar calendar, so its dates come from a table in `shared/tet.ts`, worked out for Vietnam (in some years it falls a day apart from the Chinese New Year). The table runs to 2036. Past its end there is no Tết look, and a test starts failing a year before that, as a reminder to add the next years.
+
+While the tree stands, Main Office keeps its bottom-left seat free for it, so nobody sits behind it. In a full room people are a little smaller than usual. The front plant makes way in every office. As with Christmas, the dates follow the screen showing the map, and with reduced motion turned on the lights stay steady.
+
+To preview it, add `?season=tet` to the map's address, for example `/?mode=3d&season=tet&time=night`. `?season=none` shows the ordinary look during Tết.
+
 ## Settings
 
 Set these in `.env`, then restart.

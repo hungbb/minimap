@@ -119,7 +119,7 @@ Paths are from the project root. Function names are given instead of line number
 | Feature | Code |
 |---|---|
 | Page, filters, people list, 2D/3D switch | `src/pages/MonitorPage.tsx`: `MonitorPage`, `PeopleList`, `chooseMode`, `chooseFilter` |
-| Where rooms and seats go (both maps), park space kept for votes, arcade and picker | `src/lib/layout.ts`: `computeLayout`, `FIXED_ZONES`, `placeGroup`, `noticeBoardSpot`, `parkActivities`, `standingArea` |
+| Where rooms and seats go (both maps), park space kept for votes, arcade and picker, the seat kept free for the Tết tree | `src/lib/layout.ts`: `computeLayout` (`keepCorner`), `FIXED_ZONES`, `placeGroup`, `noticeBoardSpot`, `parkActivities`, `standingArea` |
 | Park tree placement (stable random positions shared by both maps) | `src/lib/parkTrees.ts`, `src/lib/parkTrees.test.ts`, tree art in `src/map/decor.tsx` |
 | 2D map | `src/map/Map2D.tsx` (`ZoneRoom`, `Person`, `StreetDecor`), furniture `src/map/decor.tsx` |
 | 3D map | `src/map/Map3D.tsx` (React around the scene, 2D fallback), `src/map/scene3d.ts` (`createScene3D`: rooms, lights, weather, camera) |
@@ -264,10 +264,20 @@ Paths are from the project root. Function names are given instead of line number
 |---|---|
 | When it shows (all December, Santa and his sleigh included, by the screen's own date), the `?season=` preview, light colours and twinkling, where the big tree and Santa stand, the sleigh's trips | `src/lib/season.ts` (`seasonOn`, `isFestive`, `previewSeason`, `twinkle`, `bulbSpots`, `christmasTreeSpot`, `christmasTreeReach`, `christmasTreeScale3d`, `parkGap`, `santaSpot`, `sleighProgress`), `src/lib/season.test.ts`; `useSeason` in `hooks.ts`, passed as `season` in `MapProps` from `MonitorPage.tsx` |
 | 2D | `src/map/Christmas2D.tsx` (`ChristmasTreeArt`, `Pine`, `Snowman`, `HouseTrimmings`, `FairyLights` (the garland with bows and lights), `Holly` (on room names, also used by the 3D map's labels in `Map3D.tsx`), `LampTrimmings`, `Santa2D`, `Sleigh2D` with its `MagicTrail`, `twinkleStyles` on the map root); `FESTIVE_DECOR` in `src/map/decor.tsx` (the office tree's `crowdedWidth`: smaller once the room fills up); placed in `Map2D.tsx` (`ZoneRoom`, `StreetDecor`, `isCrowded`; snow on the roofs through `--snow`) |
-| 3D | `src/map/christmas3d.ts` (`createChristmasTree`, `createPine`, `createSnowman`, `createWreath`, `addLightString` (garland, bows and lights), `createSanta`, `createSleigh`, `festiveMaterials`, `lightBulbs`: bulbs are unlit materials dimmed nearly dark and back, so the twinkle shows in daylight); in `scene3d.ts` section "Christmas" (`setSeason` rebuilds the town, `addChristmasTree`, `animateChristmas`, which also draws the sleigh's sparkle trail from its path), and `addTree`, `addOffice`, `addWfh`, `addOff`, `addLampPost` |
+| 3D | `src/map/christmas3d.ts` (`createChristmasTree`, `createPine`, `createSnowman`, `createWreath`, `addLightString` (garland, bows and lights), `createSanta`, `createSleigh`, `festiveMaterials`), with the bulbs shared with Tết in `src/map/bulbs3d.ts` (`bulbMaterials`, `lightBulbs`: bulbs are unlit materials dimmed nearly dark and back, so the twinkle shows in daylight); in `scene3d.ts` section "Christmas" (`setSeason`, after which the next `update` lays the town out and builds it again, as the season is in its build key and Map3D's update effect depends on `season`; `addChristmasTree`, `animateChristmas`, which also draws the sleigh's sparkle trail from its path), and `addTree`, `addOffice`, `addWfh`, `addOff`, `addLampPost` |
 | Festive snowfall (both maps) | `festive` in `src/map/WeatherOverlay.tsx` (`FESTIVE_SNOW`) |
 | The tree in the park's gap, and any pine the big tree's branches would reach, make way for the big tree | `parkTrees(park, { festive })` in `src/lib/parkTrees.ts`, using `christmasTreeReach` and `christmasTreeScale3d` (the 3D tree's size) in `season.ts` |
 | How to add or change a seasonal look | `.claude/skills/seasonal-theme/SKILL.md` |
+
+### Tết look
+| Feature | Code |
+|---|---|
+| Tết dates (Vietnam's calendar, UTC+7) and each year's season, from Tết − 21 days to Rằm tháng Giêng (Tết + 14), as day keys; a test fails a year before the table ends | `shared/tet.ts` (`TET_DAYS`, `TET_SEASONS`, `tetSeasonOn`, `addDays`), `shared/tet.test.ts` |
+| When it shows (by the screen's own date; December stays Christmas), `?season=tet` | `seasonOn`, `isTet`, `previewSeason` in `src/lib/season.ts`; `isFestive` stays Christmas-only, so no snow, Santa or pines at Tết |
+| Main Office keeps its bottom-left seat free for the tree (both maps, from the shared layout) | `computeLayout(..., { keepCorner })` in `src/lib/layout.ts` (`seatsBesideCorner`, `freeCorner`), passed `keepCorner: isTet(season)` by `Map2D.tsx` and `scene3d.ts` |
+| The tree's spot, colours and design (branches, blossoms, buds, lanterns, envelopes, light wires and bulbs, wish-card spots) as one 100 by 100 drawing both maps use | `src/lib/tetLook.ts` (`maiTreeSpot`, `MAI_MAX_SIZE`, `TET_COLOURS`, `TET_LIGHT_COLOURS`, `MAI_*`), `src/lib/tetLook.test.ts` |
+| 2D | `src/map/Tet2D.tsx` (`MaiTreeArt`, `MaiTree2D`: decoration only, `pointer-events: none`; lights from `--lamps`); `TET_DECOR` in `src/map/decor.tsx` (the front plant makes way); placed in `Map2D.tsx` (`SEASON_DECOR`, `maiTree`) |
+| 3D | `src/map/tet3d.ts` (`maiMaterials`, `createMaiTree` with an unwired click `proxy`, `animateMaiTree`, `MAI_MODEL`, `MAI_CARD_SPOTS_3D`), bulbs from `bulbs3d.ts`; in `scene3d.ts` section "Tết" (`addMaiTree`, `MAI_FIT`: a little smaller than the 2D tree, pot at the front of the corner, only the pot `block()`ed), `addOffice` (no front plant); room camera views fit their front edge (`near` in `fitDistance`) |
 
 ### Random member picker (claw machine)
 | Feature | Code |

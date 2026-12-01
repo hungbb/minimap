@@ -1,13 +1,14 @@
 ---
 name: seasonal-theme
-description: Add, change or check a seasonal look on the Team Minimap maps (Christmas now; Tết, Halloween or another holiday next). Use when asked for holiday decorations, a seasonal theme, festive art, or when the Christmas look (tree, fairy lights, snow, Santa, sleigh) needs fixing.
+description: Add, change or check a seasonal look on the Team Minimap maps (Christmas and Tết now; Halloween or another holiday next). Use when asked for holiday decorations, a seasonal theme, festive art, or when the Christmas look (tree, fairy lights, snow, Santa, sleigh) or the Tết look (the mai tree) needs fixing.
 ---
 
 # Seasonal looks on the map
 
 A seasonal look dresses up both maps for some dates. It changes only how the map looks:
 no server code, no stored data, no setting. The Christmas look is the working example.
-Copy it.
+Copy it. Tết is the second look, and shows what to do when a look's dates don't fall on the
+same days every year.
 
 ## How the Christmas look works
 
@@ -24,7 +25,8 @@ Its dates: 1–31 December (`'christmas'`), Santa and his sleigh included. It go
 ## Rules to keep
 
 - **2D and 3D together.** Every decoration exists in both maps, in the same place. Shared
-  positions come from one function in `season.ts` (like `christmasTreeSpot`), never from
+  positions come from one function in `season.ts` (like `christmasTreeSpot`) or the look's own
+  `src/lib/<look>Look.ts` (like `maiTreeSpot`), never from
   numbers copied into both maps.
 - **The date logic is pure.** Keep it in `src/lib/season.ts` with tests: the first and last
   day, the special days, the year boundary, and the preview names.
@@ -43,7 +45,8 @@ Its dates: 1–31 December (`'christmas'`), Santa and his sleigh included. It go
   `reducedMotion` in the scene). The decorations stay, still.
 - **Twinkling shows by day too.** In 3D, a toon material lit by the sun barely changes when its
   glow changes, so fairy lights are unlit `MeshBasicMaterial`s whose colour is dimmed nearly
-  dark and back (`lightBulbs` in `christmas3d.ts`). Do the same for any new blinking light.
+  dark and back (`bulbMaterials` and `lightBulbs` in `bulbs3d.ts`, which take the look's own
+  colours). Use them for any new blinking light.
 - **Colours say the holiday.** Christmas leans on red and green with some gold
   (`LIGHT_COLOURS`, presents, bows, holly). Pick a look's colours once and use them in both maps.
 - **Night.** Lights should glow after dark: in 2D through `--night` and `--lamps`, in 3D
@@ -54,7 +57,28 @@ Its dates: 1–31 December (`'christmas'`), Santa and his sleigh included. It go
 - **Not fixed until the next day.** The look comes from `useNow`, so it changes at midnight
   without a reload.
 
-## Adding another look (for example Tết)
+## The Tết look
+
+From three weeks before Tết to Rằm tháng Giêng (Tết + 14 days), a mai tree stands in Main
+Office's bottom-left corner. Tết follows the lunar calendar, so **its dates come from a table**
+in `shared/tet.ts` (`tetSeasonOn`), worked out for Vietnam (UTC+7), which differs from the
+Chinese calendar in some years (2030). It lives in `shared/` because the server will need it
+too. A test fails a year before the table ends: extend it then, and check each new date
+against a Vietnamese source or the amlich algorithm, not a Chinese calendar.
+
+| Part | Where |
+|---|---|
+| Dates and season | `shared/tet.ts`; `seasonOn`, `isTet`, `previewSeason('tet')` in `season.ts` |
+| Colours, the tree's design and its spot | `src/lib/tetLook.ts` (one 100 by 100 drawing both maps build from; `maiTreeSpot`) |
+| 2D | `src/map/Tet2D.tsx`; `TET_DECOR` in `decor.tsx`; placed in `Map2D.tsx` |
+| 3D | `src/map/tet3d.ts`; placed and animated in `scene3d.ts`, section "Tết" |
+
+A look may need room in the layout: during Tết, Main Office keeps its bottom-left seat free
+(`computeLayout`'s `keepCorner`), so nobody sits behind the tree, in both maps. A layout change
+like that goes through the shared layout, never into one map only. `isFestive` stays
+Christmas-only, so Tết has no snow, Santa or pines.
+
+## Adding another look (for example Halloween)
 
 1. In `season.ts`, add the name to `Season`, its dates to `seasonOn`, and its preview to
    `previewSeason`. If the new look isn't the Christmas look, don't let `isFestive` return true
@@ -73,4 +97,5 @@ With `npm run dev:api` and `npm run dev` running, open these pages, in 2D (`mode
 
 - `http://localhost:5173/?season=christmas`
 - `http://localhost:5173/?season=christmas&time=night`
+- `http://localhost:5173/?season=tet` and `?season=tet&time=night`
 - `http://localhost:5173/?season=none`: the map must look exactly as it does on other days.

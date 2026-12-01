@@ -18,10 +18,13 @@ import { box, clampTo, contains, grow, hopHeight, pickSpot, steer, type Box } fr
 import type { PetShown } from '../lib/petLook.ts';
 import type { Reaction, ReactionKind } from '../lib/voteReactions.ts';
 import { parkTrees } from '../lib/parkTrees.ts';
-import { christmasTreeScale3d, christmasTreeSpot, isFestive, isTet, TREE_MODEL, santaSpot, SLEIGH_TRIP_SECONDS, sleighProgress, twinkle, type Season } from '../lib/season.ts';
-import { addLightString, lightBulbs, createChristmasTree, createPine, createSanta, createSleigh, createSnowman, createWreath, festiveMaterials, type FestiveTools } from './christmas3d.ts';
+import { christmasTreeScale3d, christmasTreeSpot, isFestive, isTet, TREE_MODEL, santaSpot, SLEIGH_TRIP_SECONDS, sleighProgress, type Season } from '../lib/season.ts';
+import { addLightString, createChristmasTree, createPine, createSanta, createSleigh, createSnowman, createWreath, festiveMaterials, type FestiveTools } from './christmas3d.ts';
 import { createTraffic, parkedTraffic, stepTraffic, stepTrafficDodge, streetRoad, type Road, type TrafficDodge } from '../lib/traffic.ts';
 import { createTraffic3D } from './traffic3d.ts';
+import { lightBulbs } from './bulbs3d.ts';
+import { animateMaiTree, createMaiTree, maiMaterials, MAI_MODEL } from './tet3d.ts';
+import { maiTreeSpot } from '../lib/tetLook.ts';
 import { createPickerCabinet } from './pickerCabinet3d.ts';
 import { createArcadeCabinet } from './arcade3d.ts';
 import { createBlimp } from './blimp3d.ts';
@@ -110,6 +113,11 @@ interface PresetView extends CameraPreset {
   h: number;
   direction: Vec3;
   tilt: number;
+  /**
+   * How much nearer the camera the area's front edge is than its middle. The whole width must
+   * fit there, where the view is narrowest, or the front corners are cut off.
+   */
+  near?: number;
 }
 
 interface Character {
@@ -551,7 +559,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     if (!festive) return;
     // Each colour twinkles in its turn, from nearly dark to full, so it shows in daylight
     // too, and the lights glow brighter after dark.
-    lightBulbs(festiveLook.bulbs, (i) => ((twinkle(i, time, reducedMotion) - 0.35) / 0.65) ** 2, lampLevel);
+    lightBulbs(festiveLook.bulbs, time, reducedMotion, lampLevel);
     festiveLook.star.emissiveIntensity = 0.55 + lampLevel * 0.6;
     if (santaWave) santaWave.rotation.z = reducedMotion ? 0 : Math.sin(time * 5) * 0.35;
     const progress = sleighProgress(time, reducedMotion);
@@ -615,6 +623,30 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     parent.add(santa.group);
     block(feet.x, feet.z, stand.size / 2, stand.size / 3);
     santaWave = santa.wave;
+  }
+
+  // ---- Tết --------------------------------------------------------------------
+  // From three weeks before Tết to Rằm tháng Giêng the mai tree stands in the corner Main Office
+  // keeps free (lib/tetLook.ts), built with the town and lit by animateMaiTree (tet3d.ts).
+  const maiLook = maiMaterials(ramp, lampGlow.map!);
+  const MAI_FIT = 0.85;
+
+  /** The mai tree, in the same spot as on the 2D map. */
+  function addMaiTree(parent: THREE.Group) {
+    const spot = maiTreeSpot(layout, places);
+    if (!spot) return;
+    // A little smaller than the 2D tree, with its pot at the front of the corner: the camera looks
+    // down from the front, so a taller tree would hide the desk of the person behind it.
+    const scale = (spot.size * MAI_FIT) / MAI_MODEL.width;
+    const at = toWorld(spot.x + spot.size / 2, spot.y - MAI_MODEL.potRadius * scale);
+    const tree = createMaiTree({ mat, mesh, look: maiLook });
+    tree.group.position.set(at.x, 1, at.z);
+    tree.group.scale.setScalar(scale);
+    parent.add(tree.group);
+    // Only the pot stands in the way: people may walk under the branches.
+    block(at.x, at.z, MAI_MODEL.potRadius * scale, MAI_MODEL.potRadius * scale);
+    // Warm light from the lanterns on the floor and the people near the tree, after dark.
+    addNightLight(parent, at.x, 4 * scale + 1, at.z + 2 * scale, { color: 0xffb060, strength: 1.6, distance: 9 * scale });
   }
 
   function addSnow(parent: THREE.Object3D, geometry: THREE.BufferGeometry, { x = 0, y = 0, z = 0, squash = 1, turn = 0 } = {}) {
@@ -886,6 +918,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       }
       if (festive) addChristmasTree(world);
     }
+    if (tet) addMaiTree(world);
 
     for (const z of layout.zones) {
       const c = zoneCenter(z);
@@ -1229,9 +1262,9 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   // ---- Camera -----------------------------------------------------------
 
   // How far back the camera must sit for an area of this size to fit on screen.
-  function fitDistance(w: number, h: number, tilt: number): number {
+  function fitDistance(w: number, h: number, tilt: number, near = 0): number {
     const span = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    return Math.max(w / (span * camera.aspect), (h * tilt) / span);
+    return Math.max(w / (span * camera.aspect) + near, (h * tilt) / span);
   }
 
   function buildPresets() {
@@ -1250,7 +1283,10 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const c = zoneCenter(z);
       // The street spans the whole map, so its view frames the middle where people stroll.
       const viewWidth = z.kind === 'street' ? z.w * 0.7 : z.w + 6;
-      presets.push({ id: z.id, name: z.name, target: [c.x, 0, c.z], w: viewWidth, h: z.h + 6, direction: [0, 0.6, 0.8], tilt: 0.85 });
+      const direction: Vec3 = [0, 0.6, 0.8];
+      // A room's front corners (an office's plant, or its mai tree at Tết) stay in view.
+      const near = z.kind === 'street' ? 0 : (z.h / 2) * direction[2];
+      presets.push({ id: z.id, name: z.name, target: [c.x, 0, c.z], w: viewWidth, h: z.h + 6, direction, tilt: 0.85, near });
     }
     reportCamera();
   }
@@ -1289,7 +1325,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     activePreset = preset.id;
     const target = new THREE.Vector3(...preset.target);
     const direction = new THREE.Vector3(...preset.direction).normalize();
-    const distance = fitDistance(preset.w, preset.h, preset.tilt);
+    const distance = fitDistance(preset.w, preset.h, preset.tilt, preset.near);
     // A tall town needs more distance than the old landscape-only orbit limit allowed.
     const overview = presets[0]!;
     const overviewDistance = fitDistance(overview.w, overview.h, overview.tilt);
@@ -1579,6 +1615,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     animateBursts(dt, time);
     animateCat(dt, time);
     animateChristmas(time);
+    if (tet) animateMaiTree(maiLook, time, lampLevel, reducedMotion);
 
     if (road) {
       const people = [...characters.values()].filter(c => !c.held).map(c => ({
@@ -2064,6 +2101,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       shadowOnly.dispose();
       snowMaterial.dispose();
       for (const material of [...festiveLook.bulbs, festiveLook.star]) material.dispose();
+      maiLook.dispose();
       sleighGlow.map?.dispose();
       sleighGlow.dispose();
       trailGeometry.dispose();
