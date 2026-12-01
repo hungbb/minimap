@@ -125,6 +125,11 @@ const Box = styled.textarea<{ $over: boolean }>`
   background: ${theme.white};
   font: 700 16px/1.35 ${theme.bodyFont};
   resize: vertical;
+  /* Grows with the wish where the browser can (a 150-character wish is 4 lines on a phone). */
+  field-sizing: content;
+  max-height: 40vh;
+
+  ${media.phone} { min-height: 112px; }
 
   &::placeholder { color: ${theme.inkSoft}; font-weight: 600; }
   &:disabled { background: #f4f2fa; }
@@ -398,7 +403,7 @@ export function TetWishesDialog(props: TetWishesDialogProps) {
           aria-describedby="tet-my-wish-hint tet-my-wish-count"
           aria-invalid={over || undefined}
           $over={over}
-          rows={3}
+          rows={4}
           value={draft}
           disabled={working}
           placeholder="Write your wish, e.g. An khang thịnh vượng!"

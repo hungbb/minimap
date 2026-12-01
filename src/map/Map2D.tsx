@@ -708,7 +708,7 @@ function isPlain(look: Ambience): boolean {
   return look.daylight === 1 && look.warmth === 0 && look.weather.gloom === 0;
 }
 
-export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, onPet, pet, wishes, onTet, onAssemble, onPicker, look, season, votes, leaders, voteMarks, reactions, mover, onMove }: MapProps) {
+export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, onPet, pet, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, look, season, votes, leaders, voteMarks, reactions, mover, onMove }: MapProps) {
   const attendance = officeAssembly(state);
   const fillRef = useRef<HTMLDivElement>(null);
   const planRef = useRef<HTMLDivElement>(null);
@@ -781,6 +781,9 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
   // An assembled office wears a ✦ mark in its top-right corner, which stays in sight.
   const mainAssembled = attendance.unlocked && Boolean(mainZone?.count);
   const bubbleSpot = bubble && maiTree ? wishBubbleSpot(layout, state.places, { pxPerUnit: scale, sizes, keepOut, assembled: mainAssembled }) : null;
+  // Tells the page whether the wish shows here, so it can show it in the side panel instead.
+  const bubbleShown = Boolean(bubble && bubbleSpot);
+  useEffect(() => onWishBubbleShown(bubbleShown), [bubbleShown, onWishBubbleShown]);
   const writer = bubble && (state.users.find((u) => u.username === bubble.wish.username) ?? { username: bubble.wish.username, nickname: bubble.wish.username, look: null });
 
   // A point on the screen, in layout units.

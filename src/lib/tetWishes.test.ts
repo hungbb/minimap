@@ -17,6 +17,7 @@ import {
   takeDownWish,
   wishCards,
   wishAgo,
+  wishPlace,
   withoutWish,
   withWish,
   type Bubble,
@@ -210,4 +211,13 @@ test('when a wish was hung, in words', () => {
   assert.equal(ago(3 * 3_600_000), '3 h ago');
   assert.equal(ago(30 * 3_600_000), 'yesterday');
   assert.equal(ago(50 * 3_600_000), '2 days ago');
+});
+
+test('a wish shows exactly once: in the map’s bubble when it fits, else in the side panel', () => {
+  assert.equal(wishPlace(true, true), 'map');
+  assert.equal(wishPlace(true, false), 'panel');
+  // No wish, or a map that hasn't said yet: neither.
+  assert.equal(wishPlace(false, false), null);
+  assert.equal(wishPlace(false, true), null);
+  assert.equal(wishPlace(true, null), null);
 });

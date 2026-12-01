@@ -228,6 +228,7 @@ export default function Map3D({
   pet,
   wishes,
   onTet,
+  onWishBubbleShown,
   onPicker,
   onAssemble,
   look,
@@ -261,6 +262,8 @@ export default function Map3D({
   const [bubble3d, setBubble3d] = useState<WishBubble3D | null>(null);
   const onTetRef = useRef(onTet);
   onTetRef.current = onTet;
+  const onWishBubbleShownRef = useRef(onWishBubbleShown);
+  onWishBubbleShownRef.current = onWishBubbleShown;
   // The page works out the cards and the bubble's wish once, so this map and the 2D one agree.
   const bubble = wishes?.bubble ?? null;
   const [personLabels, setPersonLabels] = useState<ReadonlyMap<string, HTMLElement>>(new Map());
@@ -287,6 +290,7 @@ export default function Map3D({
       onPet: (trigger) => onPetRef.current(trigger),
       onMai: (trigger) => onTetRef.current(trigger),
       onWishBubble: setBubble3d,
+      onWishBubbleVisible: (visible) => onWishBubbleShownRef.current(visible),
       onNoticeBoard: (link) => location.assign(link),
       onContextGone: () => onFailRef.current(),
       onMove: (place) => onMoveRef.current(place),
@@ -383,7 +387,7 @@ export default function Map3D({
       <SceneStage ref={stageRef} />
       {(hasWeather(look) || isFestive(season)) && <WeatherOverlay look={look} reduced={reduced} festive={isFestive(season)} />}
 
-      <CameraBar>
+      <CameraBar data-camera-bar>
         {camera.presets.map((preset) => (
           <Button
             key={preset.id}

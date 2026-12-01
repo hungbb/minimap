@@ -7,7 +7,7 @@ import { computeLayout, petSpot, standingArea, type Rect } from './layout.ts';
 import { assemblyMarkBox } from './assembly.ts';
 import {
   MAI_BLOSSOMS, MAI_BRANCHES, MAI_BULBS, MAI_CARD_SPOTS, MAI_ENVELOPES, MAI_LANTERNS, MAI_MAX_SIZE, maiTreeSpot, personBox,
-  TET_LIGHT_COLOURS, wishBubbleSpot, WISH_BUBBLE_SIZES, wishCardTilt,
+  raisedCornerBubble, TET_LIGHT_COLOURS, wishBubbleSpot, WISH_BUBBLE_SIZES, wishCardTilt,
 } from './tetLook.ts';
 import { LIGHT_COLOURS } from './season.ts';
 
@@ -182,4 +182,20 @@ test('in an assembled office the corner bubble moves aside of the ✦ mark, whic
 test('no office, no bubble', () => {
   const layout = computeLayout([], people(3, 'wfh'), { keepCorner: true });
   assert.equal(wishBubbleSpot(layout, [], { pxPerUnit: 10, sizes: ['full'] }), null);
+});
+
+test('3D: over a narrow room’s name tab, the bubble takes the back wall’s width, under the camera buttons', () => {
+  const screen = { corner: { x: 340, y: 230 }, backLeftX: 70, tabTop: 200, barBottom: 50 };
+  const sizes = ['full', 'slim', 'compact'] as const;
+  // Beside the tab there was no room; over it, 270 px wide: full fits, its bottom 6 px over the tab.
+  assert.deepEqual(raisedCornerBubble(screen, sizes), { size: 'full', width: 270, raise: 36 });
+  // Too close to the camera buttons for two lines: one line.
+  assert.equal(raisedCornerBubble({ ...screen, tabTop: 110 }, sizes)?.size, 'compact');
+  // No sky at all: the side panel takes over.
+  assert.equal(raisedCornerBubble({ ...screen, tabTop: 80 }, sizes), null);
+  // A back wall narrower than every size: none.
+  assert.equal(raisedCornerBubble({ ...screen, backLeftX: 220 }, sizes), null);
+  // The assembly ring over the wall stays in sight.
+  assert.equal(raisedCornerBubble({ ...screen, ring: { left: 180, right: 230, top: 120, bottom: 170 } }, ['full']), null);
+  assert.equal(raisedCornerBubble({ ...screen, ring: { left: 10, right: 60, top: 120, bottom: 170 } }, ['full'])?.size, 'full');
 });

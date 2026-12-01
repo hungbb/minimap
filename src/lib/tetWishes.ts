@@ -117,6 +117,19 @@ export interface MapWishes {
   bubble: ShownWish | null;
 }
 
+/**
+ * Where the wish showing now goes, so it shows exactly once: in the map's bubble when the map
+ * has room for it, otherwise in the side panel (WishPanelCard). Nowhere without a wish, and
+ * nowhere while the map hasn't said yet (`onMap` null), so the panel doesn't flash on load.
+ */
+export function wishPlace(hasWish: boolean, onMap: boolean | null): 'map' | 'panel' | null {
+  if (!hasWish || onMap === null) return null;
+  return onMap ? 'map' : 'panel';
+}
+
+/** How long the map must have had no room for the bubble before the panel shows the wish, so a camera sweeping past doesn't flicker it. */
+export const PANEL_SETTLE_MS = 1200;
+
 /** How long a new or edited wish's card glows on the tree. */
 export const FRESH_WISH_MS = 6000;
 

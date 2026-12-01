@@ -172,7 +172,7 @@ const Timer = styled.span<{ $ms: number }>`
   transform-origin: 0 50%;
   animation: ${fill} ${({ $ms }) => $ms}ms linear forwards;
 
-  ${media.reducedMotion} { display: none; }
+  ${media.reducedMotion} { display: none; animation: none; }
 `;
 
 export interface WishBubbleProps {

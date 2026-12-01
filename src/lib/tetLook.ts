@@ -313,3 +313,36 @@ export function wishBubbleSpot(
   }
   return null;
 }
+
+/** Where things are on the 3D map's screen, in pixels from its top-left, for raisedCornerBubble. */
+export interface RaisedCornerScreen {
+  /** Main Office's back-right corner, just above the wall, where a corner bubble's bottom-right goes. */
+  corner: { x: number; y: number };
+  /** Its back-left corner's x, at the same height. */
+  backLeftX: number;
+  /** The top of Main Office's name tab. */
+  tabTop: number;
+  /** The bottom of the camera buttons, which it never covers. */
+  barBottom: number;
+  /** The office assembly's ring over the wall, while it shows. */
+  ring?: { left: number; right: number; top: number; bottom: number } | null;
+}
+
+/**
+ * The 3D bubble's second corner spot: when there is no room beside Main Office's name tab, over
+ * the tab instead, right-aligned to the room's back-right corner and as wide as the room's back
+ * wall, in the sky above it, clear of the camera buttons and the assembly ring. The first size
+ * that fits, with how far above the corner its bottom is, or null (then the side panel shows the wish).
+ */
+export function raisedCornerBubble(screen: RaisedCornerScreen, sizes: readonly WishBubbleSize[]): { size: WishBubbleSize; width: number; raise: number } | null {
+  const { corner, backLeftX, tabTop, barBottom, ring } = screen;
+  const bottom = tabTop - 6;
+  for (const size of sizes) {
+    const { h, minW, maxW } = WISH_BUBBLE_SIZES[size];
+    const width = Math.min(maxW, corner.x - backLeftX);
+    const top = bottom - h;
+    const hitsRing = ring && ring.bottom > top - 8 && ring.top < bottom + 8 && ring.right > corner.x - width - 8 && ring.left < corner.x + 8;
+    if (width >= minW && top >= barBottom + 6 && !hitsRing) return { size, width: Math.round(width), raise: Math.round(corner.y - bottom) };
+  }
+  return null;
+}

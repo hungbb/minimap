@@ -232,3 +232,16 @@ function useWishBubbleTurn(wishes: readonly TetWish[] | null): ShownWish | null 
   // A single wish stays put without fading in again: the turn only changes with the wish or its words.
   return useMemo(() => (wish ? { wish, turn: `${wish.username} ${wish.at}`, more } : null), [wish, more]);
 }
+
+/**
+ * `value` once it has held for `ms`, and null until the first one has, so a flicker (a camera
+ * passing, a layout settling) doesn't flip the page back and forth.
+ */
+export function useSettled<T>(value: T, ms: number): T | null {
+  const [settled, setSettled] = useState<T | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(() => value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
