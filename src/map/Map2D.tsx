@@ -13,9 +13,11 @@ import { computeLayout, noticeBoardSpot, parkActivities, petSpot, type MapLayout
 import type { Ambience } from '../lib/ambience.ts';
 import { lookFor } from '../lib/look.ts';
 import { media, theme } from '../styles/theme.ts';
-import { DECOR, FESTIVE_DECOR, Tree, STREET_ART, Umbrella } from './decor.tsx';
+import { DECOR, FESTIVE_DECOR, TET_DECOR, Tree, STREET_ART, Umbrella, type DecorItem } from './decor.tsx';
 import { ChristmasTreeArt, FairyLights, Holly, LampTrimmings, Pine, Santa2D, Sleigh2D, twinkleStyles } from './Christmas2D.tsx';
-import { christmasTreeSpot, isFestive, santaSpot } from '../lib/season.ts';
+import { christmasTreeSpot, isFestive, isTet, santaSpot, type Season } from '../lib/season.ts';
+import { maiTreeSpot } from '../lib/tetLook.ts';
+import { MaiTree2D } from './Tet2D.tsx';
 import { ArcadeCabinet2D } from './ArcadeCabinet.tsx';
 import { OfficeCat2D } from './OfficeCat2D.tsx';
 import { parkTrees } from '../lib/parkTrees.ts';
@@ -466,7 +468,10 @@ function percent(part: number, whole: number): string {
   return `${(part / whole) * 100}%`;
 }
 
-function ZoneRoom({ zone, layout, scale, busy, crowded, snowy, festive, assembled, dropTarget, onAssemble }: { zone: Zone; layout: MapLayout; scale: number; busy: boolean; crowded: boolean; snowy: boolean; festive: boolean; assembled: boolean; dropTarget: boolean; onAssemble: (trigger: HTMLElement)=>void }) {
+/** Each season's furniture. */
+const SEASON_DECOR: Record<Season, Record<ZoneKind, DecorItem[]>> = { none: DECOR, christmas: FESTIVE_DECOR, tet: TET_DECOR };
+
+function ZoneRoom({ zone, layout, scale, busy, crowded, snowy, festive, decor, assembled, dropTarget, onAssemble }: { zone: Zone; layout: MapLayout; scale: number; busy: boolean; crowded: boolean; snowy: boolean; festive: boolean; decor: DecorItem[]; assembled: boolean; dropTarget: boolean; onAssemble: (trigger: HTMLElement)=>void }) {
   const style: CSSProperties = {
     left: percent(zone.x, layout.width),
     top: percent(zone.y, layout.height),
@@ -484,7 +489,7 @@ function ZoneRoom({ zone, layout, scale, busy, crowded, snowy, festive, assemble
       </RoomTitle>
       {snowy && <SnowCap />}
       {festive && zone.kind !== 'street' && zone.kind !== 'off' && <FairyLights units={zone.w} scale={scale} />}
-      {(festive ? FESTIVE_DECOR : DECOR)[zone.kind].map(({ art, width, left, right, top, bottom, large, sway: sways, minWidth, maxWidth, crowdedWidth }, i) => {
+      {decor.map(({ art, width, left, right, top, bottom, large, sway: sways, minWidth, maxWidth, crowdedWidth }, i) => {
         const small = crowded && crowdedWidth !== undefined;
         return (
           <DecorBox
@@ -707,6 +712,7 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
   const [dropZone, setDropZone] = useState<string | null>(null);
   const reduced = useReducedMotion();
   const festive = isFestive(season);
+  const tet = isTet(season);
   const daylight = {
     '--night': 1 - look.daylight,
     '--warm': look.warmth,
@@ -734,7 +740,8 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
     });
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
   }, [width, height]);
-  const layout = useMemo(() => computeLayout(state.places, state.users, { portrait }), [state.places, state.users, portrait]);
+  // At Tết, Main Office keeps a corner free for the mai tree.
+  const layout = useMemo(() => computeLayout(state.places, state.users, { portrait, keepCorner: tet }), [state.places, state.users, portrait, tet]);
 
   const board = noticeBoardSpot(layout);
   const catSpot = petSpot(layout, state.places);
@@ -743,6 +750,7 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
   const street = layout.zones.find((z) => z.kind === 'street');
   const christmasTree = festive ? christmasTreeSpot(layout) : null;
   const santa = christmasTree ? santaSpot(christmasTree) : null;
+  const maiTree = tet ? maiTreeSpot(layout, state.places) : null;
 
   // Fit the whole plan inside the available space, keeping its proportions.
   const scale = Math.min(width / layout.width, height / layout.height);
@@ -810,7 +818,7 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
             </Park>
           )}
           {layout.zones.map((zone) => (
-            <ZoneRoom key={zone.id} zone={zone} layout={layout} scale={scale} busy={isBusy(zone)} crowded={isCrowded(zone)} snowy={snowy} festive={festive} assembled={attendance.unlocked && zone.kind==='office' && zone.count>0} dropTarget={dropZone === zone.id} onAssemble={onAssemble} />
+            <ZoneRoom key={zone.id} zone={zone} layout={layout} scale={scale} busy={isBusy(zone)} crowded={isCrowded(zone)} snowy={snowy} festive={festive} decor={SEASON_DECOR[season][zone.kind]} assembled={attendance.unlocked && zone.kind==='office' && zone.count>0} dropTarget={dropZone === zone.id} onAssemble={onAssemble} />
           ))}
           {layout.park && parkTrees(layout.park, { festive }).map((tree, i) => (
             <div key={`park-tree-${i}`} data-park-tree aria-hidden="true"
@@ -833,6 +841,7 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
             <ArcadeCabinet2D x={percent(activities.arcade.x + activities.arcade.w / 2, layout.width)} y={percent(activities.arcade.y + activities.arcade.h, layout.height)} width={activities.arcade.w * scale} onPlay={onArcade}/>
             <PickerCabinet x={percent(activities.picker.x + activities.picker.w / 2, layout.width)} y={percent(activities.picker.y + activities.picker.h, layout.height)} width={activities.picker.w * scale} disabled={!state.users.length} onPlay={onPicker}/>
           </>}
+          {maiTree && <MaiTree2D x={percent(maiTree.x, layout.width)} y={percent(maiTree.y, layout.height)} width={maiTree.size * scale} />}
           {pet && catSpot && (
             <OfficeCat2D pet={pet} x={percent(catSpot.x, layout.width)} y={percent(catSpot.y, layout.height)} width={catSpot.size * scale} onOpen={onPet} />
           )}

@@ -1,24 +1,46 @@
-// The seasonal look of the town: Christmas, with Santa and his sleigh, all December.
-// Both maps read this, so 2D and 3D always agree. It goes by the date on this screen,
-// which hangs in the office, and needs nothing from the server.
+// The seasonal look of the town: Christmas, with Santa and his sleigh, all December, and
+// Tết around the lunar new year (shared/tet.ts). Both maps read this, so 2D and 3D always
+// agree. It goes by the date on this screen, which hangs in the office, and needs nothing
+// from the server.
 import { parkActivities, type MapLayout, type Rect } from './layout.ts';
+import { tetSeasonOn } from '../../shared/tet.ts';
 
-/** `christmas`: the December look, Santa and his sleigh included. */
-export type Season = 'none' | 'christmas';
+/**
+ * `christmas`: the December look, Santa and his sleigh included. `tet`: the mai tree, from
+ * three weeks before Tết to Rằm tháng Giêng.
+ */
+export type Season = 'none' | 'christmas' | 'tet';
 
-/** The season on a local date. */
-export function seasonOn(date: Date): Season {
-  return date.getMonth() === 11 ? 'christmas' : 'none';
+const SEASONS: readonly Season[] = ['none', 'christmas', 'tet'];
+
+/** A local date as a day key, YYYY-MM-DD. */
+function dayKey(date: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
-/** Whether the town wears its Christmas look: lights, trees, snow, presents, Santa and his sleigh. */
+/** The season on a local date. December is always Christmas. */
+export function seasonOn(date: Date): Season {
+  if (date.getMonth() === 11) return 'christmas';
+  return tetSeasonOn(dayKey(date)) ? 'tet' : 'none';
+}
+
+/**
+ * Whether the town wears its Christmas look: lights, trees, snow, presents, Santa and his
+ * sleigh. Never at Tết, which has no snow.
+ */
 export function isFestive(season: Season): boolean {
-  return season !== 'none';
+  return season === 'christmas';
+}
+
+/** Whether the town wears its Tết look: the mai tree in Main Office. */
+export function isTet(season: Season): boolean {
+  return season === 'tet';
 }
 
 /** The season a `?season=` preview shows, or null for anything else. */
 export function previewSeason(value: string | null): Season | null {
-  return value === 'none' || value === 'christmas' ? value : null;
+  return SEASONS.find((season) => season === value) ?? null;
 }
 
 /**

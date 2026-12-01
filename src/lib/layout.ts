@@ -40,6 +40,8 @@ export interface MapLayout {
   height: number;
   /** Scenery that fills the space the lobby and beach don't need. */
   park: Rect | null;
+  /** The seat Main Office keeps free in its bottom-left corner, with `keepCorner`. */
+  freeCorner: (Rect & { zoneId: string }) | null;
 }
 
 interface ZoneDef {
@@ -118,7 +120,7 @@ export function shareLength(total: number, rooms: { min: number; weight: number 
   return rooms.map((room) => room.min + (weights ? (free * room.weight) / weights : free / rooms.length));
 }
 
-function landscapeZones(places: Place[], count: Counts): Omit<MapLayout, 'seats'> {
+function landscapeZones(places: Place[], count: Counts): Omit<MapLayout, 'seats' | 'freeCorner'> {
   const [main, ...others] = places;
   const zones: Zone[] = [];
 
@@ -168,7 +170,7 @@ function landscapeZones(places: Place[], count: Counts): Omit<MapLayout, 'seats'
   return { zones, width: MAP_WIDTH, height: MAP_HEIGHT, park };
 }
 
-function portraitZones(places: Place[], count: Counts): Omit<MapLayout, 'seats'> {
+function portraitZones(places: Place[], count: Counts): Omit<MapLayout, 'seats' | 'freeCorner'> {
   const [main, ...others] = places;
   const zones: Zone[] = [];
   const gap = 3;
@@ -276,17 +278,32 @@ function roomArea(z: Zone): Rect {
   return { x: z.x + 2, y: z.y + 7, w: z.w - 4, h: z.h - 9 };
 }
 
-// Picks the grid that gives each person the most room, then centers it.
-function seatsIn(z: Zone, count: number): Omit<Seat, 'zone'>[] {
-  const area = standingArea(z);
-  let best = { cols: 1, rows: 1, score: -1, cw: MAX_CELL, ch: MAX_CELL };
-  for (let cols = 1; cols <= Math.max(count, 1); cols++) {
-    const rows = Math.ceil(count / cols) || 1;
+interface Grid {
+  cols: number;
+  rows: number;
+  /** Each slot's width and height, and the smaller of the two, which people are sized by. */
+  cw: number;
+  ch: number;
+  score: number;
+}
+
+// Picks the grid that gives each of `slots` the most room.
+function bestGrid(area: Rect, slots: number, minCols: number): Grid {
+  let best: Grid = { cols: 1, rows: 1, score: -1, cw: MAX_CELL, ch: MAX_CELL };
+  for (let cols = minCols; cols <= Math.max(slots, minCols); cols++) {
+    const rows = Math.ceil(slots / cols) || 1;
     const cw = Math.min(area.w / cols, MAX_CELL);
     const ch = Math.min(area.h / rows, MAX_CELL);
     const score = Math.min(cw, ch);
     if (score > best.score) best = { cols, rows, score, cw, ch };
   }
+  return best;
+}
+
+// Picks the grid that gives each person the most room, then centers it.
+function seatsIn(z: Zone, count: number): Omit<Seat, 'zone'>[] {
+  const area = standingArea(z);
+  const best = bestGrid(area, count, 1);
 
   const seats: Omit<Seat, 'zone'>[] = [];
   for (let i = 0; i < count; i++) {
@@ -302,7 +319,35 @@ function seatsIn(z: Zone, count: number): Omit<Seat, 'zone'>[] {
   return seats;
 }
 
-export function computeLayout(places: Place[], users: TeamUser[], { portrait = false } = {}): MapLayout {
+/**
+ * Like seatsIn, with one more slot in the grid: the bottom row's first one, which stays free
+ * for something standing in the room's bottom-left corner (the Tết mai tree). The rest of the
+ * bottom row is centred in the other columns. At least two columns, so the free slot is beside
+ * people, not under them.
+ */
+function seatsBesideCorner(z: Zone, count: number): { seats: Omit<Seat, 'zone'>[]; corner: Rect } {
+  const area = standingArea(z);
+  const { cols, rows, cw, ch, score } = bestGrid(area, count + 1, 2);
+  const left = area.x + area.w / 2 - (cols * cw) / 2;
+  const rowY = (row: number) => area.y + area.h / 2 + (row - (rows - 1) / 2) * ch;
+  // The rows above the bottom one are full: the grid has fewer than `cols` slots to spare.
+  const above = (rows - 1) * cols;
+  const inBottom = count - above;
+  const seats: Omit<Seat, 'zone'>[] = [];
+  for (let i = 0; i < count; i++) {
+    const x = i < above
+      ? left + ((i % cols) + 0.5) * cw
+      : left + cw + ((cols - 1 - inBottom) * cw) / 2 + (i - above + 0.5) * cw;
+    seats.push({ x, y: rowY(Math.min(Math.floor(i / cols), rows - 1)), cell: score });
+  }
+  return { seats, corner: { x: left, y: rowY(rows - 1) - ch / 2, w: cw, h: ch } };
+}
+
+/**
+ * `keepCorner`: Main Office (the first place) keeps the bottom-left slot of its seats free, for
+ * the Tết mai tree (lib/tetLook.ts). Both maps pass it, so they agree on every seat.
+ */
+export function computeLayout(places: Place[], users: TeamUser[], { portrait = false, keepCorner = false } = {}): MapLayout {
   // Someone whose office was removed from the data waits in the lobby.
   const zoneIds = new Set([...places.map((p) => p.id), 'wfh', 'out', 'off', 'lobby']);
   const zoneOf = (u: TeamUser) => (u.place && zoneIds.has(u.place) ? u.place : 'lobby');
@@ -317,15 +362,23 @@ export function computeLayout(places: Place[], users: TeamUser[], { portrait = f
   const { zones, width, height, park } = portrait ? portraitZones(places, count) : landscapeZones(places, count);
 
   const seats = new Map<string, Seat>();
+  let freeCorner: MapLayout['freeCorner'] = null;
   for (const z of zones) {
     // Sorted by username so people keep their spot when someone else moves.
     const inZone = [...(peopleIn.get(z.id) ?? [])].sort((a, b) => a.username.localeCompare(b.username));
     z.count = inZone.length;
-    const zoneSeats = seatsIn(z, inZone.length);
+    let zoneSeats: Omit<Seat, 'zone'>[];
+    if (keepCorner && z.id === places[0]?.id) {
+      const { seats: kept, corner } = seatsBesideCorner(z, inZone.length);
+      zoneSeats = kept;
+      freeCorner = { ...corner, zoneId: z.id };
+    } else {
+      zoneSeats = seatsIn(z, inZone.length);
+    }
     inZone.forEach((u, i) => {
       const seat = zoneSeats[i];
       if (seat) seats.set(u.username, { ...seat, zone: z });
     });
   }
-  return { zones, seats, width, height, park };
+  return { zones, seats, width, height, park, freeCorner };
 }

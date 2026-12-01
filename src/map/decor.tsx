@@ -126,6 +126,16 @@ export const FESTIVE_DECOR: Record<ZoneKind, DecorItem[]> = {
   street: [],
 };
 
+// Around Tết (lib/season.ts) the mai tree stands where an office's front plant stood
+// (Tet2D.tsx, placed by Map2D), so that plant makes way. The cat sits by the other.
+export const TET_DECOR: Record<ZoneKind, DecorItem[]> = {
+  ...DECOR,
+  office: [
+    { art: Board, right: 3, top: 2.5, width: 15, large: true },
+    { art: Plant, right: 1.5, bottom: 3, width: 7 },
+  ],
+};
+
 /** Held by people outdoors in the rain or snow. Drawn behind them, so the canopy peeks over their head. */
 export function Umbrella({ colour }: { colour: string }) {
   return (

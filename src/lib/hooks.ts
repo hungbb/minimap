@@ -146,7 +146,7 @@ export function useAmbience(weather: Weather | null, enabled = true): Ambience {
 
 /**
  * The town's seasonal look today (lib/season.ts), checked every minute so it changes at
- * midnight. Preview on this screen only: `?season=christmas` or `?season=none`.
+ * midnight. Preview on this screen only: `?season=christmas`, `?season=tet` or `?season=none`.
  */
 export function useSeason(): Season {
   const [preview] = useState(() => previewSeason(new URLSearchParams(location.search).get('season')));

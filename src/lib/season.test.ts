@@ -1,7 +1,7 @@
-// The Christmas look's dates, preview, lights, tree, Santa and sleigh.
+// The seasonal looks' dates and previews, and the Christmas lights, tree, Santa and sleigh.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bulbSpots, christmasTreeSpot, isFestive, LIGHT_COLOURS, parkGap, previewSeason, santaSpot, seasonOn, sleighProgress, twinkle } from './season.ts';
+import { bulbSpots, christmasTreeSpot, isFestive, isTet, LIGHT_COLOURS, parkGap, previewSeason, santaSpot, seasonOn, sleighProgress, twinkle } from './season.ts';
 import { computeLayout, parkActivities } from './layout.ts';
 import { parkTrees } from './parkTrees.ts';
 
@@ -19,8 +19,34 @@ test('Christmas, Santa included, runs from the first of December to the last', (
   assert.equal(isFestive('christmas'), true);
 });
 
+test('Tết runs from three weeks before Tết to Rằm tháng Giêng, on this screen’s own date', () => {
+  // Tết 2027 is 6 February.
+  assert.equal(seasonOn(new Date(2027, 0, 15, 23, 59)), 'none');
+  assert.equal(seasonOn(new Date(2027, 0, 16, 0, 0)), 'tet');
+  assert.equal(seasonOn(new Date(2027, 1, 6, 12)), 'tet');
+  assert.equal(seasonOn(new Date(2027, 1, 20, 23, 59)), 'tet');
+  assert.equal(seasonOn(new Date(2027, 1, 21, 0, 0)), 'none');
+  // Tết 2031 is 23 January, so its season starts on 2 January, right after Christmas.
+  assert.equal(seasonOn(new Date(2030, 11, 31, 23, 59)), 'christmas');
+  assert.equal(seasonOn(new Date(2031, 0, 1, 12)), 'none');
+  assert.equal(seasonOn(new Date(2031, 0, 2, 0, 0)), 'tet');
+  // Past the end of the Tết table there is no Tết look, but Christmas goes on.
+  assert.equal(seasonOn(new Date(2037, 1, 15, 12)), 'none');
+  assert.equal(seasonOn(new Date(2040, 11, 24, 12)), 'christmas');
+});
+
+test('Tết has no Christmas look: no snow, Santa or Christmas trees', () => {
+  assert.equal(isFestive('tet'), false);
+  assert.equal(isTet('tet'), true);
+  assert.equal(isTet('christmas'), false);
+  assert.equal(isTet('none'), false);
+});
+
 test('a preview takes only the names it knows', () => {
   assert.equal(previewSeason('christmas'), 'christmas');
+  assert.equal(previewSeason('tet'), 'tet');
+  assert.equal(previewSeason('tet-eve'), null);
+  assert.equal(previewSeason('Tet'), null);
   assert.equal(previewSeason('santa'), null);
   assert.equal(previewSeason('none'), 'none');
   assert.equal(previewSeason('summer'), null);

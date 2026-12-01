@@ -18,7 +18,7 @@ import { box, clampTo, contains, grow, hopHeight, pickSpot, steer, type Box } fr
 import type { PetShown } from '../lib/petLook.ts';
 import type { Reaction, ReactionKind } from '../lib/voteReactions.ts';
 import { parkTrees } from '../lib/parkTrees.ts';
-import { christmasTreeScale3d, christmasTreeSpot, isFestive, TREE_MODEL, santaSpot, SLEIGH_TRIP_SECONDS, sleighProgress, twinkle, type Season } from '../lib/season.ts';
+import { christmasTreeScale3d, christmasTreeSpot, isFestive, isTet, TREE_MODEL, santaSpot, SLEIGH_TRIP_SECONDS, sleighProgress, twinkle, type Season } from '../lib/season.ts';
 import { addLightString, lightBulbs, createChristmasTree, createPine, createSanta, createSleigh, createSnowman, createWreath, festiveMaterials, type FestiveTools } from './christmas3d.ts';
 import { createTraffic, parkedTraffic, stepTraffic, stepTrafficDodge, streetRoad, type Road, type TrafficDodge } from '../lib/traffic.ts';
 import { createTraffic3D } from './traffic3d.ts';
@@ -79,7 +79,10 @@ export interface Scene3D {
   setMover(username: string | null): void;
   /** The office cat's name, size and mood (lib/petLook.ts). Null hides it. */
   setPet(pet: PetShown | null): void;
-  /** Christmas lights, trees, snow, Santa and his sleigh all December (lib/season.ts). */
+  /**
+   * Christmas lights, trees, snow, Santa and his sleigh all December, and the Tết look
+   * (lib/season.ts). The town is rebuilt in it on the next update, as Tết changes the seats.
+   */
   setSeason(season: Season): void;
   destroy(): void;
 }
@@ -510,6 +513,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   // big tree and his sleigh flies over (lib/season.ts, christmas3d.ts).
   let season: Season = 'none';
   let festive = false;
+  // At Tết, Main Office keeps its bottom-left corner free for the mai tree (lib/tetLook.ts).
+  let tet = false;
   const festiveLook = festiveMaterials(ramp);
   const festiveTools: FestiveTools = { mat, mesh, bulbs: festiveLook.bulbs, star: festiveLook.star, snow: snowMaterial };
   let santaWave: THREE.Group | null = null;
@@ -714,7 +719,9 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const left = c.x - z.w / 2 + 0.9;
       addLightString(group, festiveTools, new THREE.Vector3(left, top, back), new THREE.Vector3(c.x + z.w / 2 - 0.5, top, back));
       addLightString(group, festiveTools, new THREE.Vector3(left, top, back), new THREE.Vector3(left, top, c.z + z.h / 2 - 0.5));
-    } else {
+    } else if (!tet) {
+      // At Tết the mai tree stands in this corner of Main Office, so the plant makes way, as
+      // on the 2D map.
       addPlant(group, c.x - z.w / 2 + 2.4, c.z + z.h / 2 - 2.4);
     }
     addNightLight(group, c.x, WALL_H + 4, c.z - z.h * 0.1, { strength: 2.6, distance: Math.max(z.w, z.h) * 0.72 });
@@ -1470,12 +1477,12 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     const reflow = portrait !== portraitLayout;
     portraitLayout = portrait;
     places = state.places;
-    layout = computeLayout(state.places, state.users, { portrait });
+    layout = computeLayout(state.places, state.users, { portrait, keepCorner: tet });
 
     // Rooms change size with their people, which means rebuilding the town.
     const attendance = officeAssembly(state);
     assembledOffices = new Set(attendance.unlocked ? attendance.members.map(user=>user.place!) : []);
-    const key = layout.zones.map((z) => [z.id, z.name, z.x, z.y, z.w, z.h].join()).join(';') + ':' + [...assembledOffices].sort().join(',');
+    const key = layout.zones.map((z) => [z.id, z.name, z.x, z.y, z.w, z.h].join()).join(';') + ':' + [...assembledOffices].sort().join(',') + ':' + season;
     const isFirstBuild = !buildKey;
     if (key !== buildKey) {
       buildKey = key;
@@ -1970,10 +1977,11 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       if (next === season) return;
       season = next;
       festive = isFestive(next);
+      tet = isTet(next);
       sleigh.visible = false;
       trail.visible = false;
-      // The trees, lights and Santa are part of the town, so it's built again.
-      if (buildKey) buildWorld();
+      // The trees, lights and Santa are part of the town, and Tết moves seats, so the next
+      // update lays the town out and builds it again (the season is in its build key).
       showWeatherDetails();
     },
 

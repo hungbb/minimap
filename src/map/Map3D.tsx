@@ -283,7 +283,7 @@ export default function Map3D({
     };
   }, []);
 
-  // Before the first update, so the town is first built in its seasonal look.
+  // Before the update below, which lays the town out and builds it in its seasonal look.
   useEffect(() => {
     sceneRef.current?.setSeason(season);
   }, [season]);
@@ -298,7 +298,7 @@ export default function Map3D({
     setArcadeSlot(arcade);
     setBoardSlot(board);
     setPetSlot(petLabel);
-  }, [state, isDimmed, portrait]);
+  }, [state, isDimmed, portrait, season]);
 
   useEffect(() => {
     sceneRef.current?.setPet(pet);
