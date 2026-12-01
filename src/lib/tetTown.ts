@@ -64,18 +64,19 @@ export const FIREWORK_LOOP_SECONDS = 40;
 /**
  * The show: two gentle waves of five, then a quiet spell, so a screen that is always on never
  * gets busy. At most three bursts are in the sky at once. Lower bursts are the smaller ones,
- * further away. The x shares stay clear of the edges, so no burst is cut in half.
+ * further away. The x shares stay clear of the edges, so no burst is cut in half, and each
+ * wave opens and ends right of Main Office, where the 3D sky has no labels in front.
  */
 export const FIREWORK_SHOW: readonly Firework[] = [
-  { at: 0, x: 0.36, height: 0.7, size: 1, colour: 'gold', kind: 'peony' },
-  { at: 1.8, x: 0.64, height: 0.5, size: 0.85, colour: 'red', tips: 'gold', kind: 'peony' },
+  { at: 0, x: 0.64, height: 0.7, size: 1, colour: 'gold', kind: 'peony' },
+  { at: 1.8, x: 0.36, height: 0.5, size: 0.85, colour: 'red', tips: 'gold', kind: 'peony' },
   { at: 3.2, x: 0.5, height: 0.95, size: 0.75, colour: 'white', kind: 'peony' },
   { at: 5.4, x: 0.8, height: 0.6, size: 1, colour: 'gold', kind: 'willow' },
   { at: 6.6, x: 0.24, height: 0.4, size: 0.8, colour: 'red', kind: 'peony' },
   { at: 15, x: 0.56, height: 0.85, size: 1.1, colour: 'red', tips: 'gold', kind: 'peony' },
   { at: 16.8, x: 0.3, height: 0.55, size: 0.85, colour: 'gold', kind: 'peony' },
-  { at: 18.3, x: 0.72, height: 0.75, size: 0.9, colour: 'white', tips: 'red', kind: 'peony' },
-  { at: 20.8, x: 0.44, height: 0.6, size: 1.15, colour: 'gold', kind: 'willow' },
+  { at: 18.3, x: 0.44, height: 0.75, size: 0.9, colour: 'white', tips: 'red', kind: 'peony' },
+  { at: 20.8, x: 0.72, height: 0.6, size: 1.15, colour: 'gold', kind: 'willow' },
   { at: 21.2, x: 0.86, height: 0.9, size: 0.7, colour: 'red', kind: 'peony' },
 ];
 

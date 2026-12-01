@@ -12,8 +12,9 @@ import { media, theme } from '../styles/theme.ts';
 import { Mochi } from './Mochi.tsx';
 import { MaiBlossomArt } from '../map/Tet2D.tsx';
 
+// The new words fade in from a quarter, not from nothing, so the card is never a blank box.
 const arrive = keyframes`
-  from { opacity: 0; transform: translateY(5px); }
+  from { opacity: .25; transform: translateY(5px); }
   to { opacity: 1; transform: none; }
 `;
 const fill = keyframes`
