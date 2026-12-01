@@ -24,6 +24,8 @@ export const TET_COLOURS = {
   pot: '#2f62c0',
   potDeep: '#24489a',
   potPattern: '#d9e6ff',
+  /** Moss on the soil: from above, bare brown soil read as a plate and hid the trunk. */
+  moss: '#5f9e45',
 } as const;
 
 /**

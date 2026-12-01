@@ -218,8 +218,8 @@ export interface MaiTree3D {
 }
 
 /**
- * Builds the mai tree once (with the town, not per frame), in about 21 draw calls: pot 2, trunk
- * 1, branches 1, blossoms 3 (ink rim, petals, hearts), lanterns 2, gold 1, envelopes 1, bulbs 5
+ * Builds the mai tree once (with the town, not per frame), in about 22 draw calls: pot 2, moss 1,
+ * trunk 1, branches 1, blossoms 3 (ink rim, petals, hearts), lanterns 2, gold 1, envelopes 1, bulbs 5
  * (one per colour), and 5 glow sprites and planes that only show after dark.
  */
 export function createMaiTree(tools: MaiTools): MaiTree3D {
@@ -235,11 +235,13 @@ export function createMaiTree(tools: MaiTools): MaiTree3D {
   rim.rotateX(Math.PI / 2);
   gold.push(placed(rim, 0, 1.66, 0));
 
-  // Trunk and soil in dark wood, branches lighter, each one merged mesh.
+  // Moss on the soil, so the dark trunk stands out from above.
+  group.add(mesh(new THREE.CylinderGeometry(1.8, 1.8, 0.05, 20), C.moss, { y: 1.65, shadow: false }));
+
+  // Trunk in dark wood, branches lighter, each one merged mesh.
   const trunk = [
     tube(BRANCH_POINTS[0]!, 0.34),
     placed(new THREE.CylinderGeometry(0.34, 0.6, 0.8, 8), 0, 2.2, 0),
-    placed(new THREE.CylinderGeometry(1.8, 1.8, 0.05, 20), 0, 1.65, 0),
   ];
   group.add(mesh(mergeGeometries(trunk.map((g) => g.toNonIndexed()))!, C.branchDark));
   const limbs = MAI_BRANCHES.slice(1).map(([width], i) => tube(BRANCH_POINTS[i + 1]!, width / 20));
@@ -302,7 +304,7 @@ export function createMaiTree(tools: MaiTools): MaiTree3D {
   const byColour: THREE.BufferGeometry[][] = TET_LIGHT_COLOURS.map(() => []);
   MAI_BULBS.forEach((p, i) => {
     const at = onBranch(p, 0.25);
-    byColour[i % TET_LIGHT_COLOURS.length]!.push(placed(new THREE.SphereGeometry(0.2, 8, 6), at.x, at.y, at.z));
+    byColour[i % TET_LIGHT_COLOURS.length]!.push(placed(new THREE.SphereGeometry(0.28, 8, 6), at.x, at.y, at.z));
   });
   byColour.forEach((geometries, i) => group.add(mesh(mergeGeometries(geometries)!, look.bulbs[i]!, { shadow: false })));
 
