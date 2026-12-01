@@ -1,6 +1,6 @@
 ---
 name: seasonal-theme
-description: Add, change or check a seasonal look on the Team Minimap maps (Christmas and Tết now; Halloween or another holiday next). Use when asked for holiday decorations, a seasonal theme, festive art, or when the Christmas look (tree, fairy lights, snow, Santa, sleigh) or the Tết look (the mai tree) needs fixing.
+description: Add, change or check a seasonal look on the Team Minimap maps (Christmas and Tết now; Halloween or another holiday next). Use when asked for holiday decorations, a seasonal theme, festive art, or when the Christmas look (tree, fairy lights, snow, Santa, sleigh) or the Tết look (the mai tree, lanterns, câu đối, fireworks) needs fixing.
 ---
 
 # Seasonal looks on the map
@@ -62,7 +62,10 @@ Its dates: 1–31 December (`'christmas'`), Santa and his sleigh included. It go
 ## The Tết look
 
 From three weeks before Tết to Rằm tháng Giêng (Tết + 14 days), a mai tree stands in Main
-Office's bottom-left corner. Tết follows the lunar calendar, so **its dates come from a table**
+Office's bottom-left corner, and the town wears red lanterns, câu đối and mai sprigs. On the
+fireworks days, Tết − 7 through mùng 3 (Tết + 2), the season is `'tet-eve'`: the same look plus
+fireworks after dark. `isTet` is true for both values and `hasFireworks` only for `'tet-eve'`;
+anything that switches on the season by name (like `SEASON_DECOR`) needs both. Tết follows the lunar calendar, so **its dates come from a table**
 in `shared/tet.ts` (`tetSeasonOn`), worked out for Vietnam (UTC+7), which differs from the
 Chinese calendar in some years (2030). It lives in `shared/` because the server will need it
 too. A test fails a year before the table ends: extend it then, and check each new date
@@ -70,10 +73,13 @@ against a Vietnamese source or the amlich algorithm, not a Chinese calendar.
 
 | Part | Where |
 |---|---|
-| Dates and season | `shared/tet.ts`; `seasonOn`, `isTet`, `previewSeason('tet')` in `season.ts` |
+| Dates and season | `shared/tet.ts` (`tetSeasonOn`, `fireworksOn`); `seasonOn`, `isTet`, `hasFireworks`, `previewSeason('tet')` and `previewSeason('tet-eve')` in `season.ts` |
 | Colours, the tree's design and its spot | `src/lib/tetLook.ts` (one 100 by 100 drawing both maps build from; `maiTreeSpot`) |
 | 2D | `src/map/Tet2D.tsx`; `TET_DECOR` in `decor.tsx`; placed in `Map2D.tsx` |
 | 3D | `src/map/tet3d.ts`; placed and animated in `scene3d.ts`, section "Tết" |
+| The town (lanterns on the lamps and the house, the house's flag and "Xuân", câu đối by Main Office's name, mai sprigs on the other names) and the fireworks: shared rules | `src/lib/tetTown.ts` (`CAU_DOI`, `FIREWORK_SHOW`, `fireworkPhase`, `fireworksLevel`) |
+| The town and fireworks, 2D | `src/map/TetTown2D.tsx` (fireworks over the street's road, CSS only); `TET_DECOR.wfh` in `decor.tsx` |
+| The town and fireworks, 3D | `src/map/tetTown3d.ts` (merged lanterns, one atlas, pooled fireworks in the sky behind the town); `scene3d.ts`, section "Tết" |
 | New Year wishes (a feature module: data, API, dialog, cards, bubble) | `server/tet/`, `src/lib/tetWishes.ts`, `wishBubbleSpot` in `tetLook.ts`; see the "Tết look" table in `AGENTS.md` |
 
 A decoration people use, like the mai tree, is a real button (2D) and a raycast target with a
@@ -81,6 +87,12 @@ name-tag button (3D), unlike the rest of the art. A look may need room in the la
 (`computeLayout`'s `keepCorner`), so nobody sits behind the tree, in both maps. A layout change
 like that goes through the shared layout, never into one map only. `isFestive` stays
 Christmas-only, so Tết has no snow, Santa or pines.
+
+Fireworks are motion and light, so they follow stricter rules than the rest: only once it is
+properly dark (`fireworksLevel` reads daylight, not the lamps, which storm clouds turn on by day),
+none in a thunderstorm, dimmer in rain, snow and fog, and none at all with reduced motion. They
+never cover a name or a control: in 2D the layer sits under people, cars and controls, in 3D they
+are behind the town and every label is HTML above the canvas.
 
 ## Adding another look (for example Halloween)
 
@@ -102,4 +114,6 @@ With `npm run dev:api` and `npm run dev` running, open these pages, in 2D (`mode
 - `http://localhost:5173/?season=christmas`
 - `http://localhost:5173/?season=christmas&time=night`
 - `http://localhost:5173/?season=tet` and `?season=tet&time=night`
+- `http://localhost:5173/?season=tet-eve&time=night` (fireworks), with `&time=dusk` (none yet),
+  `&weather=storm` (none) and reduced motion (none)
 - `http://localhost:5173/?season=none`: the map must look exactly as it does on other days.

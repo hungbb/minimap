@@ -21,7 +21,8 @@ import { ArcadePlay } from './ArcadeCabinet.tsx';
 import { NoticeBoardLink } from './NoticeBoard2D.tsx';
 import { hasWeather, WeatherOverlay } from './WeatherOverlay.tsx';
 import { MAP_LAYERS } from './layers.ts';
-import { isFestive } from '../lib/season.ts';
+import { isFestive, isTet } from '../lib/season.ts';
+import { MaiSprig } from './TetTown2D.tsx';
 import { Holly } from './Christmas2D.tsx';
 
 const View = styled.div<{ $namesOff: boolean }>`
@@ -503,6 +504,8 @@ export default function Map3D({
             <span>{zone.name}</span>
             <ZoneLabelCount>{zone.count}</ZoneLabelCount>
             {isFestive(season) && <Holly />}
+            {/* Main Office's own trim at Tết is the câu đối on its back wall, under this name. */}
+            {isTet(season) && zone.id !== state.places[0]?.id && <MaiSprig />}
             {attendance.unlocked && officeIds.has(zone.id) && zone.count>0 && <AssemblePlay data-assemble-play aria-label={`Assemble team from ${zone.name}`} aria-haspopup="dialog" style={{marginLeft:8}} onClick={event=>onAssemble(event.currentTarget)}>✦ Assemble</AssemblePlay>}
           </ZoneLabel>,
           zone.element,

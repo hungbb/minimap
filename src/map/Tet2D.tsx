@@ -36,7 +36,7 @@ function smooth(points: readonly Point[]): string {
 }
 
 /** A five-petalled mai flower, `r` from its middle to a petal's tip, turned by `turn` radians. */
-function flower(cx: number, cy: number, r: number, turn: number, inner = 1): string {
+export function flower(cx: number, cy: number, r: number, turn: number, inner = 1): string {
   const at = (angle: number, radius: number) => `${f(cx + Math.cos(angle) * radius)} ${f(cy + Math.sin(angle) * radius)}`;
   let d = '';
   for (let i = 0; i < 5; i++) {
@@ -47,7 +47,7 @@ function flower(cx: number, cy: number, r: number, turn: number, inner = 1): str
   return `${d}Z`;
 }
 
-const dot = (cx: number, cy: number, r: number) => `M${f(cx - r)} ${cy}a${r} ${r} 0 1 0 ${f(2 * r)} 0a${r} ${r} 0 1 0 ${f(-2 * r)} 0Z`;
+export const dot = (cx: number, cy: number, r: number) => `M${f(cx - r)} ${cy}a${r} ${r} 0 1 0 ${f(2 * r)} 0a${r} ${r} 0 1 0 ${f(-2 * r)} 0Z`;
 
 const BRANCH_PATHS = MAI_BRANCHES.map(([width, points]) => ({ width, d: smooth(points) }));
 const PETALS = MAI_BLOSSOMS.map(([x, y, r], i) => flower(x, y, r, (i * 0.71) % 1.25)).join('');
@@ -90,7 +90,7 @@ const Art = styled.svg`
   ${media.reducedMotion} { .mai-bulb-off { animation: none; } }
 `;
 
-function Lantern({ x, y, size }: { x: number; y: number; size: number }) {
+export function Lantern({ x, y, size }: { x: number; y: number; size: number }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${size})`}>
       <path d="M0 0v3.2" stroke={C.gold} strokeWidth="1.2" />

@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { ZoneKind } from '../lib/layout.ts';
 import { ChristmasTreeArt, HouseTrimmings, Pine, Snowman } from './Christmas2D.tsx';
+import { HouseDoorAndFlag, HouseLanterns } from './TetTown2D.tsx';
 
 const INK = '#2a2657';
 
@@ -85,6 +86,8 @@ export interface DecorItem {
   minWidth?: number;
   /** Its width once people fill the room, so it stays in its corner instead of behind them. */
   crowdedWidth?: number;
+  /** Drawn above the room's night shade, for lights that glow after dark. */
+  lit?: boolean;
 }
 
 // Positions are percentages of the zone, chosen to stay clear of the title tab.
@@ -130,6 +133,12 @@ export const FESTIVE_DECOR: Record<ZoneKind, DecorItem[]> = {
 // (Tet2D.tsx, placed by Map2D), so that plant makes way. The cat sits by the other.
 export const TET_DECOR: Record<ZoneKind, DecorItem[]> = {
   ...DECOR,
+  wfh: [
+    { art: houseArt(HouseDoorAndFlag), right: 3, top: 5, width: 25, large: true },
+    // The house's lanterns, over it and above the night shade, so they glow after dark.
+    { art: HouseLanterns, right: 3, top: 5, width: 25, large: true, lit: true },
+    { art: Tree, left: 3, bottom: 5, width: 11, sway: true },
+  ],
   office: [
     { art: Board, right: 3, top: 2.5, width: 15, large: true },
     { art: Plant, right: 1.5, bottom: 3, width: 7 },

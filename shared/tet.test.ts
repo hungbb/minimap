@@ -6,6 +6,7 @@ import {
   addDays,
   cleanWish,
   closedText,
+  fireworksOn,
   MAX_WISH,
   newestFirst,
   shortDay,
@@ -100,6 +101,16 @@ test('150 characters is the most, counted so Vietnamese accents never count twic
   assert.equal(wishLength('🧧🌼'), 2);
   assert.equal(cleanWish('🧧'.repeat(MAX_WISH)).length, MAX_WISH * 2);
   assert.throws(() => cleanWish('🧧'.repeat(MAX_WISH + 1)), WishRuleError);
+});
+
+test('wishes stay open on every fireworks day, when the map shows the `tet-eve` look', () => {
+  for (const tet of TET_DAYS) {
+    for (let d = -10; d <= 5; d++) {
+      const day = addDays(tet, d);
+      if (fireworksOn(day)) assert.equal(wishSeason(day).open, true, day);
+    }
+  }
+  assert.equal(fireworksOn('2027-01-30'), true);
 });
 
 test('wishes are open during the season, by the day given, and say when they open otherwise', () => {

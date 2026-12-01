@@ -23,7 +23,7 @@ test('Tết runs from three weeks before Tết to Rằm tháng Giêng, on this s
   // Tết 2027 is 6 February.
   assert.equal(seasonOn(new Date(2027, 0, 15, 23, 59)), 'none');
   assert.equal(seasonOn(new Date(2027, 0, 16, 0, 0)), 'tet');
-  assert.equal(seasonOn(new Date(2027, 1, 6, 12)), 'tet');
+  assert.equal(seasonOn(new Date(2027, 1, 6, 12)), 'tet-eve');
   assert.equal(seasonOn(new Date(2027, 1, 20, 23, 59)), 'tet');
   assert.equal(seasonOn(new Date(2027, 1, 21, 0, 0)), 'none');
   // Tết 2031 is 23 January, so its season starts on 2 January, right after Christmas.
@@ -45,7 +45,7 @@ test('Tết has no Christmas look: no snow, Santa or Christmas trees', () => {
 test('a preview takes only the names it knows', () => {
   assert.equal(previewSeason('christmas'), 'christmas');
   assert.equal(previewSeason('tet'), 'tet');
-  assert.equal(previewSeason('tet-eve'), null);
+  assert.equal(previewSeason('tet-eve'), 'tet-eve');
   assert.equal(previewSeason('Tet'), null);
   assert.equal(previewSeason('santa'), null);
   assert.equal(previewSeason('none'), 'none');

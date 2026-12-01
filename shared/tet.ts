@@ -52,6 +52,16 @@ export function tetSeasonOn(day: string): TetSeason | null {
   return TET_SEASONS.find((season) => season.start <= day && day <= season.end) ?? null;
 }
 
+/** Fireworks go off after dark from a week before Tết... */
+export const FIREWORK_DAYS_BEFORE = 7;
+/** ...through mùng 3. The office is closed on Giao thừa itself, so one night alone would never show on the office TV. */
+export const FIREWORK_DAYS_AFTER = 2;
+
+/** Whether `day` (YYYY-MM-DD) is one of the fireworks days, Tết − 7 through mùng 3. */
+export function fireworksOn(day: string): boolean {
+  return TET_DAYS.some((tet) => addDays(tet, -FIREWORK_DAYS_BEFORE) <= day && day <= addDays(tet, FIREWORK_DAYS_AFTER));
+}
+
 // ---- Wishes ------------------------------------------------------------------------------------
 // During the season each team member can hang one signed New Year wish on the mai tree. The
 // server checks them with these rules, and the dialog can use the same ones before sending.

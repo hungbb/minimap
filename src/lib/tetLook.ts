@@ -27,6 +27,10 @@ export const TET_COLOURS = {
   potPattern: '#d9e6ff',
   /** Moss on the soil: from above, bare brown soil read as a plate and hid the trunk. */
   moss: '#5f9e45',
+  /** Fireworks' gold: deeper than goldLight, which reads as white in a night sky. */
+  fireworkGold: '#ffc93c',
+  /** The câu đối's paper: a deeper red than the lanterns, so the gold words stand out. */
+  scroll: '#c8102e',
 } as const;
 
 /**
@@ -242,7 +246,7 @@ interface BubbleOptions {
   sizes: readonly WishBubbleSize[];
   /** Whether Main Office wears the office assembly's decorations, whose ✦ mark must stay in sight. */
   assembled?: boolean;
-  /** What else must stay in sight, in layout units: the room's name tab, and the office board while it shows. */
+  /** What else must stay in sight, in layout units: the room's name tab, the câu đối beside it, and the office board while it shows. */
   keepOut?: readonly Rect[];
 }
 

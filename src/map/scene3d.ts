@@ -18,12 +18,17 @@ import { box, clampTo, contains, grow, hopHeight, pickSpot, steer, type Box } fr
 import type { PetShown } from '../lib/petLook.ts';
 import type { Reaction, ReactionKind } from '../lib/voteReactions.ts';
 import { parkTrees } from '../lib/parkTrees.ts';
-import { christmasTreeScale3d, christmasTreeSpot, isFestive, isTet, TREE_MODEL, santaSpot, SLEIGH_TRIP_SECONDS, sleighProgress, type Season } from '../lib/season.ts';
+import { christmasTreeScale3d, christmasTreeSpot, hasFireworks, isFestive, isTet, TREE_MODEL, santaSpot, SLEIGH_TRIP_SECONDS, sleighProgress, type Season } from '../lib/season.ts';
 import { addLightString, createChristmasTree, createPine, createSanta, createSleigh, createSnowman, createWreath, festiveMaterials, type FestiveTools } from './christmas3d.ts';
 import { createTraffic, parkedTraffic, stepTraffic, stepTrafficDodge, streetRoad, type Road, type TrafficDodge } from '../lib/traffic.ts';
 import { createTraffic3D } from './traffic3d.ts';
 import { lightBulbs } from './bulbs3d.ts';
 import { animateMaiTree, createMaiTree, maiMaterials, MAI_MODEL } from './tet3d.ts';
+import {
+  animateTetTown, cauDoiX, createCauDoi, createFireworks, createHouseTrimmings, createTownLanterns, fireworkSky,
+  houseLanternSpots, lampLanternSpots, tetTownMaterials, type LanternSpot, type TownTools,
+} from './tetTown3d.ts';
+import { fireworksLevel } from '../lib/tetTown.ts';
 import { maiTreeSpot, raisedCornerBubble, wishBubbleSpot, WISH_BUBBLE_SIZES, WISH_BUBBLE_TAIL, type WishBubbleSize, type WishBubbleSpot } from '../lib/tetLook.ts';
 import type { WishCard } from '../lib/tetWishes.ts';
 import { createWishCards, type WishCards3D } from './wishCards3d.ts';
@@ -667,6 +672,15 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   // From three weeks before Tết to Rằm tháng Giêng the mai tree stands in the corner Main Office
   // keeps free (lib/tetLook.ts), built with the town and lit by animateMaiTree (tet3d.ts).
   const maiLook = maiMaterials(ramp, lampGlow.map!);
+  // The town joins in: lanterns on the lamps and the house, the câu đối, and fireworks in the sky
+  // behind the town after dark on the fireworks days (tetTown3d.ts).
+  const townLook = tetTownMaterials(ramp);
+  const townTools: TownTools = { mat, mesh, mai: maiLook, town: townLook };
+  let lanternSpots: LanternSpot[] = [];
+  // The fireworks belong to the sky, like the sleigh, so they stay when the town is rebuilt.
+  const fireworks = createFireworks();
+  scene.add(fireworks.group);
+  let fireworkLevel = 0;
   const MAI_FIT = 0.85;
   let maiProxy: THREE.Object3D | null = null;
   let maiCards: WishCards3D | null = null;
@@ -814,6 +828,10 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       group.add(mesh(new THREE.BoxGeometry(5, 2.6, 0.2), windowGlass, { x: wx, y: 3.9, z: c.z - z.h / 2 + 0.75, shadow: false }));
     }
     addPlant(group, c.x + z.w / 2 - 2.2, c.z - z.h / 2 + 2.4);
+    if (tet && z.id === places[0]?.id) {
+      // The câu đối either side of the first window, under the room's name, as on the 2D map.
+      group.add(createCauDoi(townTools, cauDoiX(c.x - z.w / 2, z.w, windows), 3.75, c.z - z.h / 2 + 0.7));
+    }
     if (festive) {
       // A little Christmas tree in place of the front plant (the cat sits by the other), and
       // lights along the tops of the walls.
@@ -863,6 +881,10 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       addLightString(group, festiveTools, corner(-1, -1), corner(-1, 1), 0.25);
       addLightString(group, festiveTools, corner(1, -1), corner(1, 1), 0.25);
     }
+    if (tet) {
+      lanternSpots.push(...houseLanternSpots(hx, hz));
+      group.add(createHouseTrimmings(townTools, hx, hz));
+    }
     addTree(group, c.x - z.w / 2 + 3, c.z + z.h / 2 - 3);
   }
 
@@ -905,6 +927,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     glow.scale.setScalar(6);
     group.add(glow);
     addNightLight(group, x, 6.6, z + 0.6, { color: 0xffd27a, strength: 2.8, distance: 17 });
+    if (tet) lanternSpots.push(...lampLanternSpots(x, z));
     if (festive) {
       // A wreath on the post, facing the camera, as on the 2D map.
       const wreath = createWreath(festiveTools);
@@ -976,7 +999,9 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     maiTop = null;
     bubbleCorner = null;
     bubbleCheckedAt = 0;
+    lanternSpots = [];
     center = { x: layout.width / 2, z: layout.height / 2 };
+    fireworks.place(fireworkSky(layout.width, layout.height));
 
     // A rounded grass island under everything.
     const shape = new THREE.Shape();
@@ -1023,6 +1048,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       world.add(object);
       zoneLabels.set(z.id, label);
     }
+    // Every lantern in the town at once: three draw calls however many there are.
+    if (tet && lanternSpots.length) world.add(createTownLanterns(townTools, lanternSpots));
 
     arcade = null; arcadeSlot = null; picker = null; pickerSlot = null;
     const activities = parkActivities(layout);
@@ -1737,7 +1764,12 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     animateBursts(dt, time);
     animateCat(dt, time);
     animateChristmas(time);
-    if (tet) animateMaiTree(maiLook, time, lampLevel, reducedMotion);
+    if (tet) {
+      animateMaiTree(maiLook, time, lampLevel, reducedMotion);
+      animateTetTown(townLook, lampLevel);
+    }
+    // Fireworks after dark on the fireworks days; step hides the show at level 0.
+    fireworks.step(time, hasFireworks(season) ? fireworkLevel : 0, reducedMotion);
     maiCards?.animate(time, reducedMotion);
 
     if (road) {
@@ -2239,6 +2271,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       lampBulb.emissiveIntensity = lamps * 0.8;
       lampGlow.opacity = lamps * 0.85;
       lampLevel = lamps;
+      fireworkLevel = fireworksLevel({ daylight, weather: now });
       applyNightLights();
       blimp.setLit(lamps);
     },
@@ -2376,6 +2409,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       snowMaterial.dispose();
       for (const material of [...festiveLook.bulbs, festiveLook.star]) material.dispose();
       maiLook.dispose();
+      townLook.dispose();
+      fireworks.dispose();
       sleighGlow.map?.dispose();
       sleighGlow.dispose();
       trailGeometry.dispose();

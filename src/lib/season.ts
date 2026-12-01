@@ -3,15 +3,16 @@
 // agree. It goes by the date on this screen, which hangs in the office, and needs nothing
 // from the server.
 import { parkActivities, type MapLayout, type Rect } from './layout.ts';
-import { tetSeasonOn } from '../../shared/tet.ts';
+import { fireworksOn, tetSeasonOn } from '../../shared/tet.ts';
 
 /**
- * `christmas`: the December look, Santa and his sleigh included. `tet`: the mai tree, from
- * three weeks before Tết to Rằm tháng Giêng.
+ * `christmas`: the December look, Santa and his sleigh included. `tet`: the mai tree and the
+ * town's lanterns, from three weeks before Tết to Rằm tháng Giêng. `tet-eve`: the same look on
+ * the fireworks days (Tết − 7 through mùng 3), with fireworks over the town after dark.
  */
-export type Season = 'none' | 'christmas' | 'tet';
+export type Season = 'none' | 'christmas' | 'tet' | 'tet-eve';
 
-const SEASONS: readonly Season[] = ['none', 'christmas', 'tet'];
+const SEASONS: readonly Season[] = ['none', 'christmas', 'tet', 'tet-eve'];
 
 /** A local date as a day key, YYYY-MM-DD. */
 function dayKey(date: Date): string {
@@ -22,7 +23,9 @@ function dayKey(date: Date): string {
 /** The season on a local date. December is always Christmas. */
 export function seasonOn(date: Date): Season {
   if (date.getMonth() === 11) return 'christmas';
-  return tetSeasonOn(dayKey(date)) ? 'tet' : 'none';
+  const day = dayKey(date);
+  if (!tetSeasonOn(day)) return 'none';
+  return fireworksOn(day) ? 'tet-eve' : 'tet';
 }
 
 /**
@@ -33,9 +36,14 @@ export function isFestive(season: Season): boolean {
   return season === 'christmas';
 }
 
-/** Whether the town wears its Tết look: the mai tree in Main Office. */
+/** Whether the town wears its Tết look: the mai tree in Main Office, lanterns and câu đối. */
 export function isTet(season: Season): boolean {
-  return season === 'tet';
+  return season === 'tet' || season === 'tet-eve';
+}
+
+/** Whether fireworks go off over the town after dark: the Tết look's fireworks days. */
+export function hasFireworks(season: Season): boolean {
+  return season === 'tet-eve';
 }
 
 /** The season a `?season=` preview shows, or null for anything else. */

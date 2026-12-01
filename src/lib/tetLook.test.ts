@@ -179,6 +179,27 @@ test('in an assembled office the corner bubble moves aside of the ✦ mark, whic
   assert.deepEqual(assemblyMarkBox({ x: 0, y: 0, w: 100, h: 50 }, 2), { x: 74, y: 28, w: 16, h: 16 });
 });
 
+test('the bubble keeps clear of the câu đối either side of Main Office’s name tab, which it covered before', () => {
+  // As the 2D map hangs them: the tab 26 px in (20 on a phone), a scroll 3 px each side of it,
+  // 13 by 52 px (9.5 by 38 on a phone). The map measures them and passes them in keepOut.
+  let covered = false;
+  for (const [shape, portrait, pxPerUnit, inset, scrollW, scrollH] of [['wide', false, 11.5, 26, 13, 52], ['tv', false, 17, 26, 13, 52], ['phone', true, 3.6, 20, 9.5, 38]] as const) {
+    for (const count of [0, 1, 3, 5, 9, 15]) {
+      const layout = computeLayout(PLACES, [...people(count), ...people(2, 'other')], { portrait, keepCorner: true });
+      const main = layout.zones.find((z) => z.id === 'main')!;
+      const title = { x: main.x + inset / pxPerUnit, y: main.y, w: (portrait ? 110 : 150) / pxPerUnit, h: 26 / pxPerUnit };
+      const scroll = (x: number) => ({ x, y: main.y, w: scrollW / pxPerUnit, h: scrollH / pxPerUnit });
+      const scrolls = [scroll(title.x - (3 + scrollW) / pxPerUnit), scroll(title.x + title.w + 3 / pxPerUnit)];
+      const sizes = shape === 'tv' ? (['big', 'full', 'narrow', 'slim', 'compact'] as const) : (['full', 'narrow', 'slim', 'compact'] as const);
+      const plain = wishBubbleSpot(layout, PLACES, { pxPerUnit, sizes, keepOut: [title] });
+      if (plain && scrolls.some((s) => overlap(plain, s))) covered = true;
+      const spot = wishBubbleSpot(layout, PLACES, { pxPerUnit, sizes, keepOut: [title, ...scrolls] });
+      if (spot) for (const s of scrolls) assert.ok(!overlap(spot, s), `${shape}, ${count}: covers a scroll`);
+    }
+  }
+  assert.ok(covered, 'without the rule the bubble sat over a scroll');
+});
+
 test('no office, no bubble', () => {
   const layout = computeLayout([], people(3, 'wfh'), { keepCorner: true });
   assert.equal(wishBubbleSpot(layout, [], { pxPerUnit: 10, sizes: ['full'] }), null);
