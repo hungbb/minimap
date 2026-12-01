@@ -29,7 +29,7 @@ import {
   houseLanternSpots, lampLanternSpots, tetTownMaterials, type LanternSpot, type TownTools,
 } from './tetTown3d.ts';
 import { fireworksLevel } from '../lib/tetTown.ts';
-import { maiTreeSpot, raisedCornerBubble, wishBubbleSpot, WISH_BUBBLE_SIZES, WISH_BUBBLE_TAIL, type WishBubbleSize, type WishBubbleSpot } from '../lib/tetLook.ts';
+import { maiTreeSpot, raisedCornerBubble, screenWishBubble, wishBubblePlanSizes, wishBubbleSizes3d, wishBubbleSpot, WISH_BUBBLE_SIZES, WISH_BUBBLE_TAIL, type WishBubbleSize, type WishBubbleSpot } from '../lib/tetLook.ts';
 import type { WishCard } from '../lib/tetWishes.ts';
 import { createWishCards, type WishCards3D } from './wishCards3d.ts';
 import { createPickerCabinet } from './pickerCabinet3d.ts';
@@ -1245,9 +1245,11 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       child.traverse((node) => {
         if (node instanceof THREE.Mesh) {
           node.geometry.dispose();
-          // Tiled floors have their own material and texture; the rest are shared.
+          // Tiled floors have their own material and texture; the rest are shared. A textured
+          // material kept for the next build (the Tết look's) is marked sharedMaterial: freeing it
+          // would make three.js upload it and compile its shader again after every rebuild.
           const material = node.material as THREE.MeshToonMaterial;
-          if (material.map || node.userData.ownedMaterial) {
+          if ((material.map && !node.userData.sharedMaterial) || node.userData.ownedMaterial) {
             material.map?.dispose();
             material.dispose();
           }
@@ -2090,11 +2092,10 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   // ---- The wish bubble -------------------------------------------------------
   // It goes where the 2D map would put it on this screen: wishBubbleSpot, at the scale the 2D
   // plan would have in this same box, says over the tree or in Main Office's top-right corner.
-  // Here that means the top of the crown, or the room's back-right corner above the wall. The
-  // size follows the screen (big on a TV, one line on a phone), no wider than 45% of Main
-  // Office on screen (55% for one line). Each frame it follows its anchor, and it hides while the anchor is off
-  // screen or the room is too small for it. Its layer is under the names, so wanderers' names
-  // stay on top of it.
+  // Here that means the top of the crown, or the room's back-right corner above the wall. Its
+  // size and width on this screen come from screenWishBubble (lib/tetLook.ts). Each frame it
+  // follows its anchor, and it hides while the anchor is off screen or the room is too small for
+  // it. Its layer is under the names, so wanderers' names stay on top of it.
 
   const projected = new THREE.Vector3();
   /** The mai tree's name tag's height on screen, which the bubble's tail stops above. */
@@ -2127,52 +2128,24 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     const zone = layout.zones.find((z) => z.id === places[0]?.id);
     if (!zone) return null;
     const plan2d = Math.min(root.clientWidth / layout.width, root.clientHeight / layout.height);
-    const wide: WishBubbleSize[] = root.clientWidth >= 1300 ? ['big', 'full', 'narrow', 'slim', 'compact'] : ['full', 'narrow', 'slim', 'compact'];
-    const spot = wishBubbleSpot(layout, places, { pxPerUnit: plan2d, sizes: wide, assembled: assembledOffices.has(zone.id) });
+    const spot = wishBubbleSpot(layout, places, { pxPerUnit: plan2d, sizes: wishBubblePlanSizes(root.clientWidth), assembled: assembledOffices.has(zone.id) });
     const mode = spot?.mode ?? 'corner';
     // Main Office's width on screen, across its middle.
     const c = toWorld(zone.x + zone.w / 2, zone.y + zone.h / 2);
     const a = onScreen(new THREE.Vector3(c.x - zone.w / 2, 1, c.z));
     const b = onScreen(new THREE.Vector3(c.x + zone.w / 2, 1, c.z));
     if (!a || !b) return null;
-    const room = Math.hypot(b.x - a.x, b.y - a.y);
     // In the corner it ends at the room's back-right and must stop short of the room's name tab.
     let free = Infinity;
     const corner = mode === 'corner' && bubbleCorner && onScreen(bubbleCorner);
     const tab = zoneLabels.get(zone.id)?.firstElementChild?.getBoundingClientRect();
     if (corner && tab?.width) free = corner.x - (tab.right - root.getBoundingClientRect().left) - 8;
-    const sizes: WishBubbleSize[] = root.clientWidth >= 1300 ? ['big', 'full', 'slim', 'compact'] : root.clientWidth >= 600 ? ['full', 'slim', 'compact'] : ['compact'];
-    // Nor may it cover the office assembly's ring: it stops short of it, on whichever side it grows.
+    const sizes = wishBubbleSizes3d(root.clientWidth);
     const ring = assemblyRingOnScreen(zone);
     const bar = cameraBarBottom();
-    const home = mode === 'tree' ? maiTop && onScreen(maiTop) : corner;
-    const anchor = ring && home;
-    for (const size of sizes) {
-      const { h, minW, maxW } = WISH_BUBBLE_SIZES[size];
-      // One line can take a little more of the room: it is short.
-      let width = Math.min(maxW, room * (size === 'compact' ? 0.55 : 0.45), free);
-      // Never up under the camera buttons. In the corner it may sit up to 24 px lower, over the
-      // back wall; otherwise a smaller size, or none.
-      let raise = 0;
-      if (home) {
-        const short = bar + 6 - (mode === 'tree' ? home.y - h - WISH_BUBBLE_TAIL - MAI_TAG_PX : home.y - h);
-        if (short > 0 && (mode === 'tree' || short > 24)) width = 0;
-        else if (short > 0) raise = -Math.ceil(short);
-      }
-      if (ring && anchor) {
-        const top = mode === 'tree' ? anchor.y - h - WISH_BUBBLE_TAIL - MAI_TAG_PX : anchor.y - h - raise;
-        const bottom = mode === 'tree' ? anchor.y - MAI_TAG_PX : anchor.y - raise;
-        if (ring.top < bottom + 8 && top - 8 < ring.bottom) {
-          // In the corner the bubble grows leftwards from the corner; over the tree, rightwards from
-          // at most 60 px left of the crown. Where the ring is at its start, this size can't go.
-          const start = mode === 'corner' ? anchor.x : anchor.x - Math.min(60, width / 2);
-          if (ring.left - 8 < start && start < ring.right + 8) width = 0;
-          else if (mode === 'corner' && ring.right < start) width = Math.min(width, start - ring.right - 8);
-          else if (mode === 'tree' && ring.left > start) width = Math.min(width, ring.left - start - 8);
-        }
-      }
-      if (width >= minW) return { size, mode, width: Math.round(width), tailX: Math.min(60, width / 2), raise };
-    }
+    const home = (mode === 'tree' ? maiTop && onScreen(maiTop) : corner) || null;
+    const fitted = screenWishBubble({ mode, room: Math.hypot(b.x - a.x, b.y - a.y), home, free, barBottom: bar, ring, tagPx: MAI_TAG_PX }, sizes);
+    if (fitted) return { ...fitted, mode };
     // In the corner, beside a narrow room's name tab there may be no room: then over the tab,
     // as wide as the room's back wall, in the sky under the camera buttons (raisedCornerBubble).
     const back = mode === 'corner' && corner && tab?.width ? onScreen(new THREE.Vector3(c.x - zone.w / 2, WALL_H + 0.6, c.z - zone.h / 2 + 0.3)) : null;

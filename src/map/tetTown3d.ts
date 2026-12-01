@@ -125,6 +125,15 @@ export interface TownLook {
   dispose(): void;
 }
 
+/**
+ * Marks a mesh made with the town's paper, which TownLook keeps from one build to the next: the
+ * scene must not free it (or its canvas texture) when it clears the town to build it again.
+ */
+function paperMesh(mesh: THREE.Mesh): THREE.Mesh {
+  mesh.userData.sharedMaterial = true;
+  return mesh;
+}
+
 export function tetTownMaterials(ramp: THREE.Texture): TownLook {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = ATLAS;
@@ -270,7 +279,7 @@ export function createCauDoi(tools: TownTools, [leftX, rightX]: [number, number]
     const nail = new THREE.Vector3(x, y + SCROLL.h / 2 + 0.5, z + 0.06);
     gold.push(rod(top.clone().setX(x - 0.5), nail, 0.025), rod(top.clone().setX(x + 0.5), nail, 0.025));
   }
-  group.add(mesh(mergeGeometries(papers)!, town.paper, { shadow: false }));
+  group.add(paperMesh(mesh(mergeGeometries(papers)!, town.paper, { shadow: false })));
   group.add(mesh(mergeGeometries(gold)!, C.gold, { shadow: false }));
   return group;
 }
@@ -288,7 +297,7 @@ export function createHouseTrimmings(tools: TownTools, hx: number, hz: number): 
   // The pole rises from the roof's right slope, which is 8.6 high there.
   const pole = new THREE.Vector3(hx + 2, 8.5, hz);
   const flag = sheet('flag', 1.65, 1.1);
-  group.add(mesh(mergeGeometries([placed(diamond, hx, 3.2, hz + 3.7), placed(flag, pole.x + 0.88, 10.4, pole.z)])!, town.paper, { shadow: false }));
+  group.add(paperMesh(mesh(mergeGeometries([placed(diamond, hx, 3.2, hz + 3.7), placed(flag, pole.x + 0.88, 10.4, pole.z)])!, town.paper, { shadow: false })));
   group.add(mesh(rod(pole, pole.clone().setY(11), 0.06), mat(INK)));
   return group;
 }

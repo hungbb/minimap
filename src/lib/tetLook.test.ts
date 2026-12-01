@@ -7,7 +7,7 @@ import { computeLayout, petSpot, standingArea, type Rect } from './layout.ts';
 import { assemblyMarkBox } from './assembly.ts';
 import {
   MAI_BLOSSOMS, MAI_BRANCHES, MAI_BULBS, MAI_CARD_SPOTS, MAI_ENVELOPES, MAI_LANTERNS, MAI_MAX_SIZE, maiTreeSpot, personBox,
-  raisedCornerBubble, TET_LIGHT_COLOURS, wishBubbleSpot, WISH_BUBBLE_SIZES, wishCardTilt,
+  raisedCornerBubble, screenWishBubble, TET_LIGHT_COLOURS, wishBubblePlanSizes, wishBubbleSizes3d, wishBubbleSpot, WISH_BUBBLE_SIZES, wishCardTilt,
 } from './tetLook.ts';
 import { LIGHT_COLOURS } from './season.ts';
 
@@ -219,4 +219,56 @@ test('3D: over a narrow room’s name tab, the bubble takes the back wall’s wi
   // The assembly ring over the wall stays in sight.
   assert.equal(raisedCornerBubble({ ...screen, ring: { left: 180, right: 230, top: 120, bottom: 170 } }, ['full']), null);
   assert.equal(raisedCornerBubble({ ...screen, ring: { left: 10, right: 60, top: 120, bottom: 170 } }, ['full'])?.size, 'full');
+});
+
+test('3D: each screen tries the sizes that suit it, big only on a wide one', () => {
+  assert.deepEqual(wishBubbleSizes3d(1920), ['big', 'full', 'slim', 'compact']);
+  assert.deepEqual(wishBubbleSizes3d(1024), ['full', 'slim', 'compact']);
+  assert.deepEqual(wishBubbleSizes3d(390), ['compact']);
+  assert.equal(wishBubblePlanSizes(1920)[0], 'big');
+  assert.ok(!wishBubblePlanSizes(1024).includes('big'));
+});
+
+test('3D: the bubble takes at most 45% of Main Office on screen (55% for one line), and stops short of its name tab', () => {
+  const tree = { mode: 'tree' as const, home: { x: 300, y: 400 }, free: Infinity, barBottom: 56, tagPx: 22 };
+  // A wide room: the biggest size, capped at its own widest.
+  assert.deepEqual(screenWishBubble({ ...tree, room: 1200 }, ['big', 'full']), { size: 'big', width: 440, tailX: 60, raise: 0 });
+  // 600 px of room: 45% is 270, too narrow for big (300), so full.
+  assert.deepEqual(screenWishBubble({ ...tree, room: 600 }, ['big', 'full']), { size: 'full', width: 270, tailX: 60, raise: 0 });
+  // 300 px: two lines would be 135, under every two-line size; one line may take 55%, 165.
+  assert.deepEqual(screenWishBubble({ ...tree, room: 300 }, ['full', 'slim', 'compact']), { size: 'compact', width: 165, tailX: 60, raise: 0 });
+  // In the corner, the room left beside the name tab is the limit.
+  const corner = { ...tree, mode: 'corner' as const, room: 1200, free: 250 };
+  assert.deepEqual(screenWishBubble(corner, ['big', 'full']), { size: 'full', width: 250, tailX: 60, raise: 0 });
+  assert.equal(screenWishBubble({ ...corner, free: 140 }, ['big', 'full', 'slim', 'compact']), null);
+});
+
+test('3D: the bubble never goes up under the camera buttons', () => {
+  // Over the tree, a size that would reach under the buttons is skipped for a shorter one.
+  const tree = { mode: 'tree' as const, room: 1200, free: Infinity, barBottom: 56, tagPx: 22 };
+  // full needs 72 + 12 + 22 + 6 = 112 px above the crown's top, beyond the buttons' 56: y 168.
+  assert.equal(screenWishBubble({ ...tree, home: { x: 300, y: 168 } }, ['full'])?.size, 'full');
+  assert.equal(screenWishBubble({ ...tree, home: { x: 300, y: 160 } }, ['full', 'compact'])?.size, 'compact');
+  // In the corner it may sit up to 24 px lower, over the back wall, rather than shrink.
+  const corner = { ...tree, mode: 'corner' as const, free: Infinity };
+  assert.deepEqual(screenWishBubble({ ...corner, home: { x: 900, y: 124 } }, ['full']), { size: 'full', width: 360, tailX: 60, raise: -10 });
+  assert.equal(screenWishBubble({ ...corner, home: { x: 900, y: 100 } }, ['full']), null);
+  // Off screen, nothing to stay under: only the width counts.
+  assert.equal(screenWishBubble({ ...corner, home: null }, ['full'])?.size, 'full');
+});
+
+test('3D: the bubble stops short of the assembly ring, on whichever side it grows', () => {
+  const ring = { left: 500, right: 560, top: 300, bottom: 360 };
+  // In the corner it grows leftwards from x 900: it stops 8 px short of the ring's right.
+  const corner = { mode: 'corner' as const, room: 1200, home: { x: 900, y: 380 }, free: Infinity, barBottom: 56, tagPx: 22, ring };
+  assert.equal(screenWishBubble(corner, ['full'])?.width, 332);
+  // A ring right where it starts: that size can't go.
+  assert.equal(screenWishBubble({ ...corner, ring: { ...ring, left: 880, right: 940 } }, ['full']), null);
+  // Over the tree it grows rightwards from 60 px left of the crown, so it stops short of a ring to the right.
+  const tree = { ...corner, mode: 'tree' as const, home: { x: 300, y: 420 }, ring: { left: 450, right: 510, top: 300, bottom: 360 } };
+  // It starts at x 240 and the ring is at 450, so 202 px are left: too narrow for full, enough for one line.
+  assert.equal(screenWishBubble(tree, ['full']), null);
+  assert.deepEqual(screenWishBubble(tree, ['full', 'compact']), { size: 'compact', width: 202, tailX: 60, raise: 0 });
+  // A ring well away from it changes nothing.
+  assert.equal(screenWishBubble({ ...corner, ring: { left: 10, right: 60, top: 300, bottom: 360 } }, ['full'])?.width, 360);
 });

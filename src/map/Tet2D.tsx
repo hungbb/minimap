@@ -197,7 +197,7 @@ const Spot = styled.div`
   pointer-events: none;
 `;
 
-// With wishes (milestone 2) the whole tree is the button that opens them.
+// The whole tree is the button that opens the New Year wishes.
 const TreeButton = styled.button`
   position: absolute;
   z-index: 2;

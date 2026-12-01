@@ -140,7 +140,7 @@ export const MAI_BULBS: readonly Point[] = [
 ];
 
 /**
- * Where milestone 2's wish cards hang, in the order they fill (newest wish first), as the point
+ * Where the wish cards hang, in the order they fill (newest wish first), as the point
  * where each card's string meets the branch. A card hangs below its spot: about 7 units wide
  * and 5 tall, its top 1.5 units under the spot. None of them covers a lantern or an envelope.
  */
@@ -318,6 +318,80 @@ export function wishBubbleSpot(
   return null;
 }
 
+/** A box on the 3D map's screen, in pixels from its top-left. */
+export interface ScreenBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The sizes the 2D plan tries when the 3D map asks wishBubbleSpot whether the bubble goes over the
+ * tree or in the corner, on a screen this wide: `big` only on a wide one.
+ */
+export function wishBubblePlanSizes(screenWidth: number): WishBubbleSize[] {
+  return screenWidth >= 1300 ? ['big', 'full', 'narrow', 'slim', 'compact'] : ['full', 'narrow', 'slim', 'compact'];
+}
+
+/** The sizes the 3D bubble tries on a screen this wide: big on a wall TV, one line on a phone. */
+export function wishBubbleSizes3d(screenWidth: number): WishBubbleSize[] {
+  return screenWidth >= 1300 ? ['big', 'full', 'slim', 'compact'] : screenWidth >= 600 ? ['full', 'slim', 'compact'] : ['compact'];
+}
+
+/** Where things are on the 3D map's screen, in pixels from its top-left, for screenWishBubble. */
+export interface WishBubbleScreen {
+  /** Over the tree, or in Main Office's back-right corner (from wishBubbleSpot). */
+  mode: WishBubbleSpot['mode'];
+  /** Main Office's width on screen, across its middle. */
+  room: number;
+  /** What the bubble hangs from: the top of the crown, or the room's back-right corner just above the wall. Null when it is off screen. */
+  home: { x: number; y: number } | null;
+  /** In the corner: the room left between the room's name tab and the corner. Infinity when unknown. */
+  free: number;
+  /** The bottom of the camera buttons, which it never covers. */
+  barBottom: number;
+  /** The office assembly's ring over the wall, while it shows. */
+  ring?: ScreenBox | null;
+  /** The tree's name tag's height: over the tree, the tail's tip stops just above it. */
+  tagPx: number;
+}
+
+/**
+ * The 3D bubble's size and width on this screen, or null when no size fits (then the raised
+ * corner, or the side panel). No wider than 45% of Main Office on screen (55% for one line, which
+ * is short), never up under the camera buttons (in the corner it may sit up to 24 px lower, over
+ * the back wall: a negative `raise`), and never over the assembly's ring: it stops short of it on
+ * whichever side it grows (leftwards from the corner; rightwards over the tree, from at most 60 px
+ * left of the crown).
+ */
+export function screenWishBubble(screen: WishBubbleScreen, sizes: readonly WishBubbleSize[]): { size: WishBubbleSize; width: number; tailX: number; raise: number } | null {
+  const { mode, room, home, free, barBottom, ring, tagPx } = screen;
+  const tree = mode === 'tree';
+  for (const size of sizes) {
+    const { h, minW, maxW } = WISH_BUBBLE_SIZES[size];
+    let width = Math.min(maxW, room * (size === 'compact' ? 0.55 : 0.45), free);
+    let raise = 0;
+    if (home) {
+      const short = barBottom + 6 - (tree ? home.y - h - WISH_BUBBLE_TAIL - tagPx : home.y - h);
+      if (short > 0 && (tree || short > 24)) width = 0;
+      else if (short > 0) raise = -Math.ceil(short);
+    }
+    if (ring && home) {
+      const top = tree ? home.y - h - WISH_BUBBLE_TAIL - tagPx : home.y - h - raise;
+      const bottom = tree ? home.y - tagPx : home.y - raise;
+      if (ring.top < bottom + 8 && top - 8 < ring.bottom) {
+        const start = tree ? home.x - Math.min(60, width / 2) : home.x;
+        if (ring.left - 8 < start && start < ring.right + 8) width = 0;
+        else if (!tree && ring.right < start) width = Math.min(width, start - ring.right - 8);
+        else if (tree && ring.left > start) width = Math.min(width, ring.left - start - 8);
+      }
+    }
+    if (width >= minW) return { size, width: Math.round(width), tailX: Math.min(60, width / 2), raise };
+  }
+  return null;
+}
+
 /** Where things are on the 3D map's screen, in pixels from its top-left, for raisedCornerBubble. */
 export interface RaisedCornerScreen {
   /** Main Office's back-right corner, just above the wall, where a corner bubble's bottom-right goes. */
@@ -329,7 +403,7 @@ export interface RaisedCornerScreen {
   /** The bottom of the camera buttons, which it never covers. */
   barBottom: number;
   /** The office assembly's ring over the wall, while it shows. */
-  ring?: { left: number; right: number; top: number; bottom: number } | null;
+  ring?: ScreenBox | null;
 }
 
 /**

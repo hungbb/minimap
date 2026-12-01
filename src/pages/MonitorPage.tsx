@@ -626,7 +626,11 @@ export function MonitorPage() {
   // panel shows the same wish, so it always shows, once. Settled first, so it doesn't flicker.
   const [bubbleOnMap, setBubbleOnMap] = useState<boolean | null>(null);
   const onWishBubbleShown = useCallback((shown: boolean) => setBubbleOnMap(shown), []);
-  const wishInPanel = useSettled(wishPlace(Boolean(wishes?.bubble), bubbleOnMap) === 'panel', PANEL_SETTLE_MS) === true;
+  // Only the move into the panel waits (a camera sweeping past mustn't flicker it); when the map
+  // has room again the panel lets go at once, so the wish never shows twice.
+  const toPanel = wishPlace(Boolean(wishes?.bubble), bubbleOnMap) === 'panel';
+  const settledInPanel = useSettled(toPanel, PANEL_SETTLE_MS) === true;
+  const wishInPanel = toPanel && settledInPanel;
   const [tetDialog, setTetDialog] = useState<{ trigger: HTMLElement; focus: string | null } | null>(null);
   const openTet = useCallback((trigger: HTMLElement, focus?: string) => {
     setSelection(null);

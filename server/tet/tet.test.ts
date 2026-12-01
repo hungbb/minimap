@@ -281,6 +281,40 @@ test('two quick edits behind a slow save are kept in order, and the last one win
   assert.equal(Object.getPrototypeOf({}), Object.prototype);
 });
 
+test('a take-down sent while a hang is still saving takes that wish down, and an empty one saves nothing', async () => {
+  let release = () => {};
+  const saves: TetData[] = [];
+  const tet = createTet({
+    saved: { season: SEASON_2027.tet, wishes: [['bob', { text: 'Của Bob', at: '2027-01-17T00:00:00.000Z' }]] },
+    save: async (data) => {
+      saves.push(structuredClone(data));
+      if (saves.length === 1) await new Promise<void>((done) => (release = done));
+    },
+    team: team(),
+    now: () => IN_SEASON,
+    timeZone: 'Asia/Ho_Chi_Minh',
+  });
+  // The admin's take-down of Bob's wish is saving slowly, so Lan's hang waits in the queue,
+  // not yet applied, when Lan's take-down arrives.
+  const adminTakeDown = tet.handle(request('DELETE', '/api/tet/wish/bob'));
+  await new Promise((done) => setTimeout(done, 10));
+  const hung = tet.handle(request('PUT', '/api/tet/wish', { text: 'Một' }));
+  await new Promise((done) => setTimeout(done, 10));
+  const takenDown = tet.handle(request('DELETE', '/api/tet/wish'));
+  await new Promise((done) => setTimeout(done, 10));
+  release();
+  assert.deepEqual((await adminTakeDown)?.body, { removed: true });
+  assert.equal((await hung)?.status, 200);
+  assert.deepEqual((await takenDown)?.body, { removed: true });
+  assert.deepEqual(tet.view().wishes, []);
+  assert.deepEqual(saves.at(-1)?.wishes, []);
+
+  // Nothing left to take down: no save, and the reply says so.
+  const count = saves.length;
+  assert.deepEqual((await tet.handle(request('DELETE', '/api/tet/wish')))?.body, { removed: false });
+  assert.equal(saves.length, count);
+});
+
 test('tick deletes a past season’s wishes once, and tells open maps when a season opens', async () => {
   const clock = { now: new Date('2027-02-20T10:00:00Z') };
   const saves: TetData[] = [];

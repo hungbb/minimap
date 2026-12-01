@@ -124,7 +124,7 @@ function depthAt([x, y]: Point): number {
 const onBranch = ([x, y]: Point, forward = 0) => toModel(x, y, depthAt([x, y]) + forward);
 
 /**
- * Where milestone 2's wish cards hang in the model, in MAI_CARD_SPOTS's order: the point where
+ * Where the wish cards hang in the model, in MAI_CARD_SPOTS's order: the point where
  * each card's string meets its branch, brought forward past the front blossoms (which sit up to
  * 0.45 in front of their branch) so the cards aren't hidden. A card (0.7 wide, 0.5 tall) hangs
  * 0.15 below, facing +z.
@@ -318,6 +318,8 @@ export function createMaiTree(tools: MaiTools): MaiTree3D {
   const pool = new THREE.Mesh(new THREE.CircleGeometry(4.6, 24), look.pool);
   pool.rotation.x = -Math.PI / 2;
   pool.position.y = 0.03;
+  // Its material and the glow texture are kept and shared, so a rebuild must not free them.
+  pool.userData.sharedMaterial = true;
   group.add(pool);
 
   const proxy = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 2.2, 9.6, 10), new THREE.MeshBasicMaterial());

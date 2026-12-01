@@ -77,6 +77,11 @@ export function createWishCards({ mat, glowTexture }: Tools): WishCards3D {
 
   // Instance i draws shown[i], at its own spot on the tree.
   let shown: readonly WishCard[] = [];
+  /**
+   * When each fresh wish (by username) started, kept between calls: the fresh set changes when
+   * any glow starts or ends, and a card already swinging must not start again, or glow longer.
+   */
+  let started = new Map<string, number>();
   /** When each fresh card (by its instance) started to swing. */
   let freshSince = new Map<number, number>();
   /** Fresh cards still swinging, by instance. */
@@ -105,12 +110,15 @@ export function createWishCards({ mat, glowTexture }: Tools): WishCards3D {
     group,
     set(cards, fresh, time) {
       shown = cards.slice(0, MAX);
-      freshSince = new Map(shown.flatMap((card, i) => (fresh.has(card.username) ? [[i, time] as const] : [])));
+      const newly = [...fresh].filter((username) => !started.has(username));
+      started = new Map([...fresh].map((username) => [username, started.get(username) ?? time]));
+      freshSince = new Map(shown.flatMap((card, i) => (started.has(card.username) ? [[i, started.get(card.username)!] as const] : [])));
       for (const mesh of [...meshes, frame]) mesh.count = shown.length;
       shown.forEach((card, i) => place(i, wishCardTilt(card.spot)));
       flush();
-      swinging = new Set(freshSince.keys());
-      if (freshSince.size) glowStart = time;
+      // A card swings once, from when it became fresh, and only a new card starts the glow again.
+      swinging = new Set([...freshSince].flatMap(([i, since]) => (time - since < SWING_SECONDS ? [i] : [])));
+      if (newly.length) glowStart = time;
       sprites.forEach((sprite, i) => {
         const card = shown[i];
         sprite.visible = Boolean(card && freshSince.has(i));

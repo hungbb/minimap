@@ -133,16 +133,20 @@ export function createTet({ saved, save: store, team, onChange = () => {}, now =
 
   // Changes go one at a time, and a reply only says a change is stored once it is. A change
   // that fails, or fails to save, is undone. Each change starts by dropping another season's wishes.
-  function change<T>(task: () => T): Promise<T> {
+  // `changed` says whether the task changed anything; when it didn't (and no season was dropped),
+  // nothing is saved or sent.
+  function change<T>(task: () => T, changed: (result: T) => boolean = () => true): Promise<T> {
     const run = writing.then(async () => {
       const before = { season, wishes: new Map(wishes) };
       try {
         const tet = currentTet();
-        if (season !== tet) {
+        const dropped = season !== tet;
+        if (dropped) {
           season = tet;
           wishes = new Map();
         }
         const result = task();
+        if (!dropped && !changed(result)) return result;
         await store(toJson());
         shownTet = tet;
         onChange(view());
@@ -183,10 +187,13 @@ export function createTet({ saved, save: store, team, onChange = () => {}, now =
     return name;
   }
 
-  /** Takes a wish down. Taking down one that isn't there changes nothing, so a double tap is fine. */
+  /**
+   * Takes a wish down. Taking down one that isn't there changes nothing, so a double tap is fine.
+   * The check waits in the queue behind earlier writes: a hang still being saved is there to take
+   * down, so a later take-down never loses to it.
+   */
   async function takeDown(username: string): Promise<ApiResponse> {
-    if (!view().wishes.some((w) => w.username === username)) return jsonResponse(200, { removed: false });
-    const removed = await change(() => wishes.delete(username));
+    const removed = await change(() => wishes.delete(username), (deleted) => deleted);
     return jsonResponse(200, { removed });
   }
 
