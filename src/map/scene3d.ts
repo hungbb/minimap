@@ -24,7 +24,9 @@ import { createTraffic, parkedTraffic, stepTraffic, stepTrafficDodge, streetRoad
 import { createTraffic3D } from './traffic3d.ts';
 import { lightBulbs } from './bulbs3d.ts';
 import { animateMaiTree, createMaiTree, maiMaterials, MAI_MODEL } from './tet3d.ts';
-import { maiTreeSpot } from '../lib/tetLook.ts';
+import { maiTreeSpot, wishBubbleSpot, WISH_BUBBLE_SIZES, WISH_BUBBLE_TAIL, type WishBubbleSize, type WishBubbleSpot } from '../lib/tetLook.ts';
+import type { WishCard } from '../lib/tetWishes.ts';
+import { createWishCards, type WishCards3D } from './wishCards3d.ts';
 import { createPickerCabinet } from './pickerCabinet3d.ts';
 import { createArcadeCabinet } from './arcade3d.ts';
 import { createBlimp } from './blimp3d.ts';
@@ -59,6 +61,10 @@ export interface SceneLabels {
   board: HTMLElement | null;
   /** Where the office cat's name and button go. */
   pet: HTMLElement | null;
+  /** Where the mai tree's name tag and button go, at Tết. */
+  mai: HTMLElement | null;
+  /** Where the wish bubble goes: under every name, moved by the scene to its spot each frame. */
+  wishBubble: HTMLElement | null;
 }
 
 export interface Scene3D {
@@ -87,6 +93,10 @@ export interface Scene3D {
    * (lib/season.ts). The town is rebuilt in it on the next update, as Tết changes the seats.
    */
   setSeason(season: Season): void;
+  /** The wish cards on the mai tree (wishCards in lib/tetWishes.ts), and which are new or just edited. */
+  setWishes(cards: readonly WishCard[], fresh: ReadonlySet<string>): void;
+  /** Whether there is a wish for the bubble to show. */
+  setWishBubble(on: boolean): void;
   destroy(): void;
 }
 
@@ -94,6 +104,10 @@ interface SceneOptions {
   onArcade: (trigger: HTMLElement) => void;
   /** A click on the office cat. */
   onPet: (trigger: HTMLElement) => void;
+  /** A click on the mai tree, at Tết. */
+  onMai: (trigger: HTMLElement) => void;
+  /** Where the wish bubble fits now, and how big, or null when it doesn't (wishBubbleSpot). */
+  onWishBubble: (bubble: WishBubble3D | null) => void;
   onPicker: (trigger: HTMLElement) => void;
   /** A click on the notice board: the /vote page, or one vote on it. */
   onNoticeBoard: (link: string) => void;
@@ -106,6 +120,14 @@ interface SceneOptions {
 }
 
 type Vec3 = [number, number, number];
+
+/** The wish bubble's size and shape on the 3D map, in pixels (from wishBubbleSpot). */
+export interface WishBubble3D {
+  size: WishBubbleSize;
+  mode: WishBubbleSpot['mode'];
+  width: number;
+  tailX: number;
+}
 
 interface PresetView extends CameraPreset {
   target: Vec3;
@@ -276,6 +298,8 @@ const CAT_LABEL_CELL = 15; // The biggest seat a room gives, for sizing the cat'
 const CROWDED_CELL = 6; // Below this, people stay put: there's no room to wander.
 const STUCK_SECONDS = 3;
 const WALL_H = 5;
+/** The ✦ ring an assembled office wears over its back wall: its size, and its centre's height above the wall. */
+const ASSEMBLY_RING = { radius: 1.2, tube: 0.14, height: 2 } as const;
 const INK = 0x2a2657;
 
 // ---- Shared materials and helpers ---------------------------------------
@@ -303,7 +327,7 @@ function checkerTexture(a: string, b: string) {
   return texture;
 }
 
-export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onPet, onPicker, onNoticeBoard, onMove }: SceneOptions): Scene3D {
+export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onPet, onMai, onWishBubble, onPicker, onNoticeBoard, onMove }: SceneOptions): Scene3D {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let reducedMotion = motion.matches;
   const ramp = toonRamp();
@@ -366,6 +390,13 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
   const labels = new CSS2DRenderer();
   Object.assign(labels.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+  // The wish bubble has its own layer between the scene and the names, so no name is ever under it.
+  const bubbleLayer = document.createElement('div');
+  Object.assign(bubbleLayer.style, { position: 'absolute', inset: '0', overflow: 'hidden', pointerEvents: 'none' });
+  const bubbleSlot = document.createElement('div');
+  Object.assign(bubbleSlot.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'auto', visibility: 'hidden' });
+  bubbleLayer.append(bubbleSlot);
+  root.append(bubbleLayer);
   root.append(labels.domElement);
 
   const sky = new THREE.HemisphereLight(0xffffff, 0xcfc2ff, 1.9);
@@ -630,6 +661,16 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   // keeps free (lib/tetLook.ts), built with the town and lit by animateMaiTree (tet3d.ts).
   const maiLook = maiMaterials(ramp, lampGlow.map!);
   const MAI_FIT = 0.85;
+  let maiProxy: THREE.Object3D | null = null;
+  let maiCards: WishCards3D | null = null;
+  let maiSlot: HTMLElement | null = null;
+  let wishCardList: readonly WishCard[] = [];
+  // Where the bubble's tail points (the top of the crown), and the room's back-right corner.
+  let maiTop: THREE.Vector3 | null = null;
+  let bubbleCorner: THREE.Vector3 | null = null;
+  let bubbleOn = false;
+  let bubbleView: WishBubble3D | null = null;
+  let bubbleCheckedAt = 0;
 
   /** The mai tree, in the same spot as on the 2D map. */
   function addMaiTree(parent: THREE.Group) {
@@ -643,8 +684,36 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     tree.group.position.set(at.x, 1, at.z);
     tree.group.scale.setScalar(scale);
     parent.add(tree.group);
-    // Only the pot stands in the way: people may walk under the branches.
-    block(at.x, at.z, MAI_MODEL.potRadius * scale, MAI_MODEL.potRadius * scale);
+    maiProxy = tree.proxy;
+
+    // The wish cards hang in the tree's own space, so they scale with it.
+    maiCards = createWishCards({ mat, glowTexture: lampGlow.map! });
+    tree.group.add(maiCards.group);
+    maiCards.set(wishCardList, new Set(), performance.now() / 1000);
+
+    // Nobody walks under the crown: the whole corner seat the layout keeps for the tree is in the
+    // way, for people and the cat. Nobody sits there, so it costs no one their spot, the tree
+    // never hides anyone, and a click on the crown is always the tree's.
+    const corner = layout.freeCorner;
+    if (corner) {
+      const c = toWorld(corner.x + corner.w / 2, corner.y + corner.h / 2);
+      block(c.x, c.z, corner.w / 2, corner.h / 2);
+    }
+
+    // Its name tag and button sit on top of the crown, as the cat's name sits over its head: on a
+    // phone the name tab of the room in front can cover the pot. The bubble's tail points at the tag.
+    const anchor = document.createElement('div');
+    maiSlot = document.createElement('div');
+    Object.assign(maiSlot.style, { display: 'flex', justifyContent: 'center' });
+    anchor.append(maiSlot);
+    const tag = new CSS2DObject(anchor);
+    tag.position.set(0, MAI_MODEL.height * 0.97, 0);
+    tag.center.set(0.5, 1);
+    tree.group.add(tag);
+    maiTop = new THREE.Vector3(at.x, 1 + MAI_MODEL.height * scale * 0.97, at.z);
+    const z = layout.zones.find((zone) => zone.id === spot.zoneId)!;
+    const back = toWorld(z.x + z.w - 1, z.y);
+    bubbleCorner = new THREE.Vector3(back.x, WALL_H + 0.6, back.z + 0.3);
     // Warm light from the lanterns on the floor and the people near the tree, after dark.
     addNightLight(parent, at.x, 4 * scale + 1, at.z + 2 * scale, { color: 0xffb060, strength: 1.6, distance: 9 * scale });
   }
@@ -891,6 +960,13 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     santaWave = null;
     zoneLabels.clear();
     scenery = [];
+    maiProxy = null;
+    maiCards?.dispose();
+    maiCards = null;
+    maiSlot = null;
+    maiTop = null;
+    bubbleCorner = null;
+    bubbleCheckedAt = 0;
     center = { x: layout.width / 2, z: layout.height / 2 };
 
     // A rounded grass island under everything.
@@ -924,7 +1000,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const c = zoneCenter(z);
       BUILDERS[z.kind](world, z, c);
       if (assembledOffices.has(z.id)) {
-        const ring = mesh(new THREE.TorusGeometry(1.2,.14,10,48),0xffdb7d,{x:c.x,y:WALL_H+2,z:c.z-z.h/2});
+        const ring = mesh(new THREE.TorusGeometry(ASSEMBLY_RING.radius,ASSEMBLY_RING.tube,10,48),0xffdb7d,{x:c.x,y:WALL_H+ASSEMBLY_RING.height,z:c.z-z.h/2});
         world.add(ring);
         world.add(mesh(new THREE.OctahedronGeometry(.65),0xffe9a8,{x:c.x,y:WALL_H+2,z:c.z-z.h/2+.15}));
         const bulbs=Math.max(3,Math.floor(z.w/4));
@@ -1291,7 +1367,16 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     reportCamera();
   }
 
+  // In a room's own view the other rooms' name tabs step aside, so none covers this room's front
+  // corners (the mai tree, the plant), as the tab of the room in front does on a phone. They
+  // come back when the camera is moved or another view is picked.
+  function showZoneLabels() {
+    const room = activePreset && layout.zones.some((z) => z.id === activePreset) ? activePreset : null;
+    for (const [id, label] of zoneLabels) label.style.visibility = room && id !== room ? 'hidden' : '';
+  }
+
   function reportCamera() {
+    showZoneLabels();
     onCamera({ presets: presets.map(({ id, name }) => ({ id, name })), active: activePreset });
   }
 
@@ -1358,15 +1443,23 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
-    const meshes = [...characters.values()].map((c) => c.group);
+    const meshes: THREE.Object3D[] = [...characters.values()].map((c) => c.group);
     if (arcade) meshes.push(arcade);
     if (picker) meshes.push(picker);
     if (noticeBoard) meshes.push(noticeBoard.group);
     if (officeCat?.group.visible) meshes.push(officeCat.group);
     if (blimp.group.visible) meshes.push(blimp.group);
-    const hit = raycaster.intersectObjects(meshes, true).find(
-      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.noticeBoard || h.object.userData.resultBanner,
+    if (maiProxy) meshes.push(maiProxy);
+    const hits = raycaster.intersectObjects(meshes, true);
+    let hit = hits.find(
+      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
     );
+    // The tree's click shape is a big invisible cone round the crown: someone seen through it wins.
+    if (hit?.object.userData.maiTree) hit = hits.find((h) => h.object.userData.username || h.object.userData.pet) ?? hit;
+    if (hit?.object.userData.maiTree && maiSlot) {
+      onMai(maiSlot.querySelector<HTMLElement>('[data-mai-tree]') ?? maiSlot);
+      return;
+    }
     if (hit?.object.userData.resultBanner && voteMarks?.result) {
       onNoticeBoard(voteLink(voteMarks.result.vote.id));
       return;
@@ -1593,7 +1686,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const element = zoneLabels.get(id);
       return element ? [{ id, name, count, element }] : [];
     });
-    return { people: labelElements, zones, arcade: arcadeSlot, picker: pickerSlot, board: noticeBoard?.slot ?? null, pet: officeCat?.slot ?? null };
+    return { people: labelElements, zones, arcade: arcadeSlot, picker: pickerSlot, board: noticeBoard?.slot ?? null, pet: officeCat?.slot ?? null, mai: maiSlot, wishBubble: bubbleSlot };
   }
 
   // ---- Animation --------------------------------------------------------
@@ -1616,6 +1709,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     animateCat(dt, time);
     animateChristmas(time);
     if (tet) animateMaiTree(maiLook, time, lampLevel, reducedMotion);
+    maiCards?.animate(time, reducedMotion);
 
     if (road) {
       const people = [...characters.values()].filter(c => !c.held).map(c => ({
@@ -1928,7 +2022,116 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     animate(dt, now / 1000);
     animateWeather(now / 1000);
     renderer.render(scene, camera);
+    placeWishBubble(now / 1000);
     labels.render(scene, camera);
+  }
+
+  // ---- The wish bubble -------------------------------------------------------
+  // It goes where the 2D map would put it on this screen: wishBubbleSpot, at the scale the 2D
+  // plan would have in this same box, says over the tree or in Main Office's top-right corner.
+  // Here that means the top of the crown, or the room's back-right corner above the wall. The
+  // size follows the screen (big on a TV, one line on a phone), no wider than 45% of Main
+  // Office on screen (55% for one line). Each frame it follows its anchor, and it hides while the anchor is off
+  // screen or the room is too small for it. Its layer is under the names, so wanderers' names
+  // stay on top of it.
+
+  const projected = new THREE.Vector3();
+  /** The mai tree's name tag's height on screen, which the bubble's tail stops above. */
+  const MAI_TAG_PX = 22;
+  function onScreen(point: THREE.Vector3): { x: number; y: number } | null {
+    projected.copy(point).project(camera);
+    if (projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) return null;
+    return { x: ((projected.x + 1) / 2) * root.clientWidth, y: ((1 - projected.y) / 2) * root.clientHeight };
+  }
+
+  /** The assembled office's ✦ ring over its back wall, on screen, which the bubble leaves in sight. Null when it isn't there or is off screen. */
+  function assemblyRingOnScreen(zone: Zone): { left: number; right: number; top: number; bottom: number } | null {
+    if (!assembledOffices.has(zone.id)) return null;
+    const c = zoneCenter(zone);
+    const r = ASSEMBLY_RING.radius + ASSEMBLY_RING.tube;
+    const corners = [[-r, -r], [r, -r], [-r, r], [r, r]].map(([dx, dy]) => onScreen(new THREE.Vector3(c.x + dx!, WALL_H + ASSEMBLY_RING.height + dy!, c.z - zone.h / 2)));
+    if (corners.some((p) => !p)) return null;
+    const xs = corners.map((p) => p!.x);
+    const ys = corners.map((p) => p!.y);
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  }
+
+  function pickWishBubble(): WishBubble3D | null {
+    const zone = layout.zones.find((z) => z.id === places[0]?.id);
+    if (!zone) return null;
+    const plan2d = Math.min(root.clientWidth / layout.width, root.clientHeight / layout.height);
+    const wide: WishBubbleSize[] = root.clientWidth >= 1300 ? ['big', 'full', 'narrow', 'slim', 'compact'] : ['full', 'narrow', 'slim', 'compact'];
+    const spot = wishBubbleSpot(layout, places, { pxPerUnit: plan2d, sizes: wide, assembled: assembledOffices.has(zone.id) });
+    const mode = spot?.mode ?? 'corner';
+    // Main Office's width on screen, across its middle.
+    const c = toWorld(zone.x + zone.w / 2, zone.y + zone.h / 2);
+    const a = onScreen(new THREE.Vector3(c.x - zone.w / 2, 1, c.z));
+    const b = onScreen(new THREE.Vector3(c.x + zone.w / 2, 1, c.z));
+    if (!a || !b) return null;
+    const room = Math.hypot(b.x - a.x, b.y - a.y);
+    // In the corner it ends at the room's back-right and must stop short of the room's name tab.
+    let free = Infinity;
+    const corner = mode === 'corner' && bubbleCorner && onScreen(bubbleCorner);
+    const tab = zoneLabels.get(zone.id)?.firstElementChild?.getBoundingClientRect();
+    if (corner && tab?.width) free = corner.x - (tab.right - root.getBoundingClientRect().left) - 8;
+    const sizes: WishBubbleSize[] = root.clientWidth >= 1300 ? ['big', 'full', 'slim', 'compact'] : root.clientWidth >= 600 ? ['full', 'slim', 'compact'] : ['compact'];
+    // Nor may it cover the office assembly's ring: it stops short of it, on whichever side it grows.
+    const ring = assemblyRingOnScreen(zone);
+    const anchor = ring && (mode === 'tree' ? maiTop && onScreen(maiTop) : corner);
+    for (const size of sizes) {
+      const { h, minW, maxW } = WISH_BUBBLE_SIZES[size];
+      // One line can take a little more of the room: it is short.
+      let width = Math.min(maxW, room * (size === 'compact' ? 0.55 : 0.45), free);
+      if (ring && anchor) {
+        const top = mode === 'tree' ? anchor.y - h - WISH_BUBBLE_TAIL - MAI_TAG_PX : anchor.y - h;
+        const bottom = mode === 'tree' ? anchor.y - MAI_TAG_PX : anchor.y;
+        if (ring.top < bottom + 8 && top - 8 < ring.bottom) {
+          // In the corner the bubble grows leftwards from the corner; over the tree, rightwards from
+          // at most 60 px left of the crown. Where the ring is at its start, this size can't go.
+          const start = mode === 'corner' ? anchor.x : anchor.x - Math.min(60, width / 2);
+          if (ring.left - 8 < start && start < ring.right + 8) width = 0;
+          else if (mode === 'corner' && ring.right < start) width = Math.min(width, start - ring.right - 8);
+          else if (mode === 'tree' && ring.left > start) width = Math.min(width, ring.left - start - 8);
+        }
+      }
+      if (width >= minW) return { size, mode, width: Math.round(width), tailX: Math.min(60, width / 2) };
+    }
+    return null;
+  }
+
+  function placeWishBubble(time: number) {
+    if (!bubbleOn || !maiTop || !bubbleCorner) {
+      bubbleSlot.style.visibility = 'hidden';
+      if (bubbleView) {
+        bubbleView = null;
+        onWishBubble(null);
+      }
+      return;
+    }
+    // Four times a second: the camera may have moved.
+    if (time - bubbleCheckedAt > 0.25) {
+      bubbleCheckedAt = time;
+      const next = pickWishBubble();
+      const key = (v: WishBubble3D | null) => (v ? `${v.mode} ${v.size} ${Math.round(v.width / 8)}` : '');
+      if (key(next) !== key(bubbleView)) {
+        bubbleView = next;
+        onWishBubble(next);
+      }
+    }
+    const anchor = bubbleView && (bubbleView.mode === 'tree' ? maiTop : bubbleCorner);
+    const at = anchor && onScreen(anchor);
+    const box = bubbleSlot.firstElementChild as HTMLElement | null;
+    if (!bubbleView || !at || !box) {
+      bubbleSlot.style.visibility = 'hidden';
+      return;
+    }
+    const h = WISH_BUBBLE_SIZES[bubbleView.size].h;
+    const tree = bubbleView.mode === 'tree';
+    const left = tree ? at.x - bubbleView.tailX : at.x - box.offsetWidth;
+    // Over the tree, the tail's tip stops just above the name tag.
+    const top = tree ? at.y - h - WISH_BUBBLE_TAIL - MAI_TAG_PX : at.y - h;
+    bubbleSlot.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    bubbleSlot.style.visibility = 'visible';
   }
 
   function resize() {
@@ -2008,6 +2211,15 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       if (!officeCat) return;
       officeCat.group.visible = Boolean(next);
       if (next) officeCat.set(next);
+    },
+
+    setWishes(cards, fresh) {
+      wishCardList = cards;
+      maiCards?.set(cards, fresh, performance.now() / 1000);
+    },
+
+    setWishBubble(on) {
+      bubbleOn = on;
     },
 
     setSeason(next) {
@@ -2114,6 +2326,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       renderer.forceContextLoss(); // Browsers allow only a few live 3D contexts.
       renderer.domElement.remove();
       labels.domElement.remove();
+      bubbleLayer.remove();
     },
   };
 }

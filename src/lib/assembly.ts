@@ -1,5 +1,19 @@
 // Shared office attendance, entrance timing, and formation rules.
 import type { TeamState } from '../../shared/types.ts';
+import type { Rect } from './layout.ts';
+
+/**
+ * The ✦ mark in an assembled office's top-right corner on the 2D map (OfficeDecor), in pixels:
+ * its box's right edge from the room's outer right edge, its top from the room's outer top, and
+ * its side. Kept here, so the wish bubble (wishBubbleSpot) knows where it is and leaves it in sight.
+ */
+export const ASSEMBLY_MARK = { right: 20, top: 56, size: 32 } as const;
+
+/** The ✦ mark's box in layout units, for a room drawn at `pxPerUnit`. */
+export function assemblyMarkBox(zone: Rect, pxPerUnit: number): Rect {
+  const { right, top, size } = ASSEMBLY_MARK;
+  return { x: zone.x + zone.w - (right + size) / pxPerUnit, y: zone.y + top / pxPerUnit, w: size / pxPerUnit, h: size / pxPerUnit };
+}
 
 // Heroes finish crossing their doorways and the pre-finale camera sweep settles by this point.
 export const ARRIVAL_MS = 6500;

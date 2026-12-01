@@ -1,4 +1,4 @@
-// Tests for Tết wishes in the browser: the dialog's calls, and the cards and bubble both maps draw.
+// Tests for Tết wishes in the browser: the dialog's calls and count, the cards and bubble both maps draw, and the words.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { TetView, TetWish } from '../../shared/tet.ts';
@@ -8,10 +8,15 @@ import {
   BUBBLE_MS,
   bubbleAt,
   bubbleWish,
+  changedWishes,
+  draftLength,
   hangWish,
+  maiTagText,
+  maiTreeLabel,
   MAX_CARDS,
   takeDownWish,
   wishCards,
+  wishAgo,
   withoutWish,
   withWish,
   type Bubble,
@@ -173,4 +178,36 @@ test('a wish taken down gives way at once, and the bubble hides when none are le
   assert.equal(bubbleAt([wish('a', 1)], after, 1000 + BUBBLE_MS)!.username, 'a');
   assert.equal(bubbleAt([], after, 2000), null);
   assert.equal(bubbleWish([wish('a', 1)], null), null);
+});
+
+test('changed wishes: none on first load, then the new and edited ones', () => {
+  const before = [wish('lan', 1), wish('minh', 2)];
+  assert.deepEqual(changedWishes(null, before), []);
+  assert.deepEqual(changedWishes(before, [wish('lan', 5), wish('minh', 2), wish('an', 6)]).sort(), ['an', 'lan']);
+  assert.deepEqual(changedWishes(before, [wish('minh', 2)]), []);
+});
+
+test('the dialog counts a draft as the server will, never as a text box’s maxLength', () => {
+  assert.equal(draftLength('  An  khang\n thịnh vượng  '), 'An khang thịnh vượng'.length);
+  assert.equal(draftLength('e\u0323\u0302'), 1);
+  assert.equal(draftLength('🧧🌼'), 2);
+  assert.equal(draftLength('   '), 0);
+});
+
+test('the tree’s name and tag say how many wishes, and what to do', () => {
+  assert.equal(maiTreeLabel(0), 'Mai tree, no New Year wishes yet. Open to hang the first one.');
+  assert.equal(maiTreeLabel(1), 'Mai tree, 1 New Year wish. Open to read them and hang yours.');
+  assert.equal(maiTreeLabel(5), 'Mai tree, 5 New Year wishes. Open to read them and hang yours.');
+  assert.deepEqual([maiTagText(0), maiTagText(1), maiTagText(6)], ['Mai · Hang a wish', 'Mai · 1 wish', 'Mai · 6 wishes']);
+});
+
+test('when a wish was hung, in words', () => {
+  const now = new Date('2027-01-20T12:00:00Z');
+  const ago = (ms: number) => wishAgo(new Date(now.getTime() - ms).toISOString(), now);
+  assert.equal(ago(20_000), 'just now');
+  assert.equal(ago(-60_000), 'just now');
+  assert.equal(ago(5 * 60_000), '5 min ago');
+  assert.equal(ago(3 * 3_600_000), '3 h ago');
+  assert.equal(ago(30 * 3_600_000), 'yesterday');
+  assert.equal(ago(50 * 3_600_000), '2 days ago');
 });

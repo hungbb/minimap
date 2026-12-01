@@ -1,10 +1,14 @@
 // The Tết mai tree's corner: Main Office keeps its bottom-left seat free, and the tree fills it
-// without standing behind anyone or the cat.
+// without standing behind anyone or the cat. And the wish bubble, which never covers anyone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Place, TeamUser } from '../../shared/types.ts';
 import { computeLayout, petSpot, standingArea, type Rect } from './layout.ts';
-import { MAI_BLOSSOMS, MAI_BRANCHES, MAI_BULBS, MAI_CARD_SPOTS, MAI_ENVELOPES, MAI_LANTERNS, MAI_MAX_SIZE, maiTreeSpot, TET_LIGHT_COLOURS } from './tetLook.ts';
+import { assemblyMarkBox } from './assembly.ts';
+import {
+  MAI_BLOSSOMS, MAI_BRANCHES, MAI_BULBS, MAI_CARD_SPOTS, MAI_ENVELOPES, MAI_LANTERNS, MAI_MAX_SIZE, maiTreeSpot, personBox,
+  TET_LIGHT_COLOURS, wishBubbleSpot, WISH_BUBBLE_SIZES, wishCardTilt,
+} from './tetLook.ts';
 import { LIGHT_COLOURS } from './season.ts';
 
 const office = (id: string): Place => ({ id, name: id, kind: 'office' });
@@ -102,4 +106,80 @@ test('one design for both maps, inside the drawing, the same on every screen', (
   // The blossoms come from a seeded random, so 2D and 3D, and every screen, draw the same ones.
   assert.equal(MAI_BLOSSOMS.length, 126);
   assert.deepEqual(MAI_BLOSSOMS[0], [39.29, 54.97, 4.5]);
+});
+
+test('each card leans by its spot, a little, the same on every screen', () => {
+  const tilts = MAI_CARD_SPOTS.map((_, i) => wishCardTilt(i));
+  assert.ok(tilts.every((t) => Math.abs(t) <= 6));
+  assert.ok(new Set(tilts).size > 1);
+  assert.deepEqual(tilts, MAI_CARD_SPOTS.map((_, i) => wishCardTilt(i)));
+});
+
+test('the tree’s corner, which the 3D map blocks so nobody walks under the crown, costs nobody a seat', () => {
+  for (const portrait of [false, true]) {
+    for (const count of [0, 1, 5, 9, 15]) {
+      const users = [...people(count), ...people(2, 'other')];
+      const layout = computeLayout(PLACES, users, { portrait, keepCorner: true });
+      const corner = layout.freeCorner!;
+      assert.equal(layout.seats.size, users.length);
+      for (const seat of layout.seats.values()) assert.ok(!overlap({ x: seat.x - seat.cell / 2, y: seat.y - seat.cell / 2, w: seat.cell, h: seat.cell }, corner));
+      const cat = petSpot(layout, PLACES)!;
+      assert.ok(!overlap({ x: cat.x - cat.size / 2, y: cat.y - cat.size, w: cat.size, h: cat.size }, corner));
+    }
+  }
+});
+
+// The wish bubble, at the scales of a laptop, a wall TV and a phone.
+for (const [shape, portrait, pxPerUnit] of [['wide', false, 11.5], ['tv', false, 17], ['phone', true, 3.6]] as const) {
+  for (const count of [0, 1, 3, 5, 9, 15]) {
+    for (const assembled of [false, true]) {
+      test(`${shape}, ${count} in Main Office${assembled ? ', assembled' : ''}: the bubble covers nobody and stays in the room`, () => {
+        const users = [...people(count), ...people(2, 'other')];
+        const layout = computeLayout(PLACES, users, { portrait, keepCorner: true });
+        const main = layout.zones.find((z) => z.id === 'main')!;
+        const sizes = shape === 'tv' ? (['big', 'full', 'narrow', 'slim', 'compact'] as const) : (['full', 'narrow', 'slim', 'compact'] as const);
+        const title = { x: main.x, y: main.y, w: 180 / pxPerUnit, h: 30 / pxPerUnit };
+        const spot = wishBubbleSpot(layout, PLACES, { pxPerUnit, sizes, keepOut: [title], assembled });
+        if (!spot) return assert.equal(shape, 'phone', 'only a phone may have no room for a bubble');
+        assert.ok(spot.x >= main.x && spot.y >= main.y && spot.x + spot.w <= main.x + main.w && spot.y + spot.h <= main.y + main.h);
+        assert.ok(spot.w * pxPerUnit >= WISH_BUBBLE_SIZES[spot.size].minW - 1e-6 && spot.w * pxPerUnit <= WISH_BUBBLE_SIZES[spot.size].maxW + 1e-6);
+        for (const seat of layout.seats.values()) {
+          if (seat.zone.id === 'main') assert.ok(!overlap(spot, personBox(seat, pxPerUnit)), `covers someone at ${seat.x}, ${seat.y}`);
+        }
+        const tree = maiTreeSpot(layout, PLACES)!;
+        assert.ok(!overlap(spot, { x: tree.x, y: tree.y - tree.size, w: tree.size, h: tree.size }));
+        assert.ok(!overlap(spot, title));
+        if (assembled) assert.ok(!overlap(spot, assemblyMarkBox(main, pxPerUnit)), 'covers the assembly’s ✦ mark');
+      });
+    }
+  }
+}
+
+test('a quiet office: the bubble stands over the tree; a full one: in the top-right corner', () => {
+  const sizes = ['full', 'narrow', 'slim', 'compact'] as const;
+  const quiet = computeLayout(PLACES, [...people(1), ...people(2, 'other')], { keepCorner: true });
+  assert.equal(wishBubbleSpot(quiet, PLACES, { pxPerUnit: 11.5, sizes })?.mode, 'tree');
+  const full = computeLayout(PLACES, [...people(15), ...people(2, 'other')], { keepCorner: true });
+  assert.equal(wishBubbleSpot(full, PLACES, { pxPerUnit: 11.5, sizes })?.mode, 'corner');
+});
+
+test('in an assembled office the corner bubble moves aside of the ✦ mark, which it covered before', () => {
+  const sizes = ['full', 'narrow', 'slim', 'compact'] as const;
+  const layout = computeLayout(PLACES, [...people(15), ...people(2, 'other')], { keepCorner: true });
+  const main = layout.zones.find((z) => z.id === 'main')!;
+  const mark = assemblyMarkBox(main, 11.5);
+  const plain = wishBubbleSpot(layout, PLACES, { pxPerUnit: 11.5, sizes })!;
+  assert.ok(overlap(plain, mark), 'without the rule the bubble sat over the mark');
+  // It moves aside, just left of the mark, keeping its size.
+  const kept = wishBubbleSpot(layout, PLACES, { pxPerUnit: 11.5, sizes, assembled: true })!;
+  assert.ok(!overlap(kept, mark));
+  assert.deepEqual([kept.mode, kept.size], [plain.mode, plain.size]);
+  assert.ok(kept.x + kept.w <= mark.x);
+  // The mark sits 20 px in from the room's right edge and 56 px down, 32 px across.
+  assert.deepEqual(assemblyMarkBox({ x: 0, y: 0, w: 100, h: 50 }, 2), { x: 74, y: 28, w: 16, h: 16 });
+});
+
+test('no office, no bubble', () => {
+  const layout = computeLayout([], people(3, 'wfh'), { keepCorner: true });
+  assert.equal(wishBubbleSpot(layout, [], { pxPerUnit: 10, sizes: ['full'] }), null);
 });

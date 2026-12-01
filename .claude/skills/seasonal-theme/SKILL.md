@@ -5,8 +5,10 @@ description: Add, change or check a seasonal look on the Team Minimap maps (Chri
 
 # Seasonal looks on the map
 
-A seasonal look dresses up both maps for some dates. It changes only how the map looks:
-no server code, no stored data, no setting. The Christmas look is the working example.
+A seasonal look dresses up both maps for some dates. Usually it changes only how the map looks:
+no server code, no stored data, no setting. A look may also come with a feature module of its
+own, as Tết's New Year wishes do (`server/tet/`, built like any feature in AGENTS.md's "API and
+data" rules); keep the look's art apart from it, and let the feature's data drive the art. The Christmas look is the working example.
 Copy it. Tết is the second look, and shows what to do when a look's dates don't fall on the
 same days every year.
 
@@ -72,8 +74,10 @@ against a Vietnamese source or the amlich algorithm, not a Chinese calendar.
 | Colours, the tree's design and its spot | `src/lib/tetLook.ts` (one 100 by 100 drawing both maps build from; `maiTreeSpot`) |
 | 2D | `src/map/Tet2D.tsx`; `TET_DECOR` in `decor.tsx`; placed in `Map2D.tsx` |
 | 3D | `src/map/tet3d.ts`; placed and animated in `scene3d.ts`, section "Tết" |
+| New Year wishes (a feature module: data, API, dialog, cards, bubble) | `server/tet/`, `src/lib/tetWishes.ts`, `wishBubbleSpot` in `tetLook.ts`; see the "Tết look" table in `AGENTS.md` |
 
-A look may need room in the layout: during Tết, Main Office keeps its bottom-left seat free
+A decoration people use, like the mai tree, is a real button (2D) and a raycast target with a
+name-tag button (3D), unlike the rest of the art. A look may need room in the layout: during Tết, Main Office keeps its bottom-left seat free
 (`computeLayout`'s `keepCorner`), so nobody sits behind the tree, in both maps. A layout change
 like that goes through the shared layout, never into one map only. `isFestive` stays
 Christmas-only, so Tết has no snow, Santa or pines.

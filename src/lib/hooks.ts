@@ -4,7 +4,7 @@ import type { CelebrateView } from '../../shared/celebrate.ts';
 import type { FundPerson } from '../../shared/fund.ts';
 import type { PetView } from '../../shared/pet.ts';
 import type { PointsView } from '../../shared/points.ts';
-import type { TetView } from '../../shared/tet.ts';
+import type { TetView, TetWish } from '../../shared/tet.ts';
 import type { VoteView } from '../../shared/vote.ts';
 import { ambience, DAY, defaultSun, PREVIEW_WEATHER, previewTime, type Ambience, type WeatherInput } from './ambience.ts';
 import { subscribe } from './api.ts';
@@ -12,6 +12,7 @@ import { withCelebration } from './celebrateLook.ts';
 import { replaceSavedMember, type MemberUpdates } from './memberUpdates.ts';
 import { previewSeason, seasonOn, type Season } from './season.ts';
 import { withFund } from './fundLook.ts';
+import { bubbleAt, bubbleWish, BUBBLE_MS, changedWishes, FRESH_WISH_MS, wishCards, type Bubble, type MapWishes, type ShownWish, type WishCard } from './tetWishes.ts';
 
 /**
  * The team's live state, the team's votes (public views, without anyone's picks), birthdays
@@ -27,6 +28,8 @@ export function useTeamState(): {
   pet: PetView | null;
   points: PointsView | null;
   tet: TetView | null;
+  /** Shows a wishes change the server confirmed at once, before its live update comes. */
+  onTetSaved: (view: TetView) => void;
 } & MemberUpdates {
   const [raw, setState] = useState<TeamState | null>(null);
   const [votes, setVotes] = useState<VoteView[] | null>(null);
@@ -54,7 +57,8 @@ export function useTeamState(): {
     setState(current => current ? { ...current, users: replaceSavedMember(current.users, user) } : current);
   }, []);
   const onFundSaved = useCallback<MemberUpdates['onFundSaved']>((people) => setFund(people), []);
-  return { state, online, votes, fund, celebrate, pet, points, tet, onUserSaved, onFundSaved };
+  const onTetSaved = useCallback((view: TetView) => setTet(view), []);
+  return { state, online, votes, fund, celebrate, pet, points, tet, onTetSaved, onUserSaved, onFundSaved };
 }
 
 export function useElementSize(ref: RefObject<HTMLElement | null>): { width: number; height: number } {
@@ -157,4 +161,74 @@ export function useSeason(): Season {
   const now = useNow(60_000);
   const day = now.toDateString();
   return useMemo(() => preview ?? seasonOn(new Date(day)), [preview, day]);
+}
+
+/**
+ * What both maps draw of the Tết wishes, worked out once on the page so they always agree: the
+ * cards on the tree (each keeping its spot), which are new, and the wish the bubble shows. Null
+ * when there are no wishes to show (outside Tết, or before they load).
+ */
+export function useMapWishes(wishes: TetWish[] | null): MapWishes | null {
+  // Each list's cards are placed from the last ones, so a card never jumps to another branch.
+  const lastCards = useRef<WishCard[]>([]);
+  const cards = useMemo(() => {
+    const next = wishCards(wishes ?? [], lastCards.current);
+    lastCards.current = next;
+    return next;
+  }, [wishes]);
+  const fresh = useFreshWishes(wishes);
+  const bubble = useWishBubbleTurn(wishes);
+  return useMemo(() => (wishes ? { count: wishes.length, cards, fresh, bubble } : null), [wishes, cards, fresh, bubble]);
+}
+
+/**
+ * The usernames whose wish is new or was edited in the last FRESH_WISH_MS, from one live list to
+ * the next. Empty for the list a screen opens with, so opening the map doesn't light every card.
+ */
+function useFreshWishes(wishes: readonly TetWish[] | null): ReadonlySet<string> {
+  const before = useRef<readonly TetWish[] | null>(null);
+  // Username → when its glow ends.
+  const [fresh, setFresh] = useState<ReadonlyMap<string, number>>(new Map());
+  useEffect(() => {
+    if (!wishes) return;
+    const changed = changedWishes(before.current, wishes);
+    before.current = wishes;
+    if (!changed.length) return;
+    const until = Date.now() + FRESH_WISH_MS;
+    setFresh((current) => new Map([...current, ...changed.map((name) => [name, until] as const)]));
+  }, [wishes]);
+  // Each glow goes when its time is up.
+  useEffect(() => {
+    if (!fresh.size) return;
+    const timer = setTimeout(() => {
+      setFresh((current) => new Map([...current].filter(([, end]) => end > Date.now())));
+    }, Math.min(...fresh.values()) - Date.now() + 50);
+    return () => clearTimeout(timer);
+  }, [fresh]);
+  return useMemo(() => new Set(fresh.keys()), [fresh]);
+}
+
+/** Which wish the bubble shows (bubbleAt), moving on every BUBBLE_MS. Null with no wishes. */
+function useWishBubbleTurn(wishes: readonly TetWish[] | null): ShownWish | null {
+  const list = wishes ?? [];
+  const latest = useRef(list);
+  latest.current = list;
+  const [bubble, setBubble] = useState<Bubble | null>(null);
+  // At once when the wishes change: a new one goes next in line, and a taken-down one gives way.
+  useEffect(() => {
+    const now = Date.now();
+    setBubble((current) => bubbleAt(latest.current, current, now));
+  }, [wishes]);
+  useEffect(() => {
+    if (!bubble) return;
+    const timer = setTimeout(() => {
+      const now = Date.now();
+      setBubble((current) => bubbleAt(latest.current, current, now));
+    }, Math.max(0, bubble.since + BUBBLE_MS - Date.now()) + 20);
+    return () => clearTimeout(timer);
+  }, [bubble]);
+  const wish = bubbleWish(list, bubble);
+  const more = list.length > 1;
+  // A single wish stays put without fading in again: the turn only changes with the wish or its words.
+  return useMemo(() => (wish ? { wish, turn: `${wish.username} ${wish.at}`, more } : null), [wish, more]);
 }

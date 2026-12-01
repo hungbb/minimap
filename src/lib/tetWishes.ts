@@ -1,8 +1,9 @@
 // Tết wishes in the browser. The calls the wishes dialog makes (hang or edit my wish, take it
 // down, the admin's take-down), and the pure rules both maps use, so they agree: which wishes
-// hang as cards on the mai tree, in which spots, and which wish the bubble by the tree shows.
+// hang as cards on the mai tree, in which spots, which are new, which wish the bubble by the
+// tree shows, and the words for the tree and the dialog.
 
-import { cleanWish, newestFirst, WishRuleError, type TetView, type TetWish } from '../../shared/tet.ts';
+import { cleanWish, newestFirst, tidyWish, wishLength, WishRuleError, type TetView, type TetWish } from '../../shared/tet.ts';
 import { api, errorText } from './api.ts';
 import { MAI_CARD_SPOTS } from './tetLook.ts';
 
@@ -43,6 +44,11 @@ export function takeDownWish(token: string, request: Request = api): Promise<Wis
 export function adminTakeDownWish(password: string, username: string, request: Request = api): Promise<WishOutcome<boolean>> {
   const url = `/api/tet/wish/${encodeURIComponent(username)}`;
   return attempt(async () => (await request<{ removed: boolean }>('DELETE', url, undefined, { 'x-admin-password': password })).removed);
+}
+
+/** How long a draft counts, as the server will count it once tidied: never a text box's maxLength, which counts an emoji twice. */
+export function draftLength(text: string): number {
+  return wishLength(tidyWish(text));
 }
 
 /** The view with a wish the server confirmed, so the dialog shows it before the live update comes. */
@@ -92,6 +98,36 @@ export function wishCards(wishes: readonly TetWish[], previous: readonly WishCar
     }
     return { ...wish, spot };
   });
+}
+
+/** The wish the bubble shows. `turn` changes when another wish, or new words, show, to restart the fade and the timer line. */
+export interface ShownWish {
+  wish: TetWish;
+  turn: string;
+  /** Whether another wish follows, so the timer line is worth showing. */
+  more: boolean;
+}
+
+/** What both maps draw of the wishes, worked out once (useMapWishes in hooks.ts), so they always agree. */
+export interface MapWishes {
+  count: number;
+  cards: readonly WishCard[];
+  /** Usernames whose card is new or just edited, so it swings and glows. */
+  fresh: ReadonlySet<string>;
+  bubble: ShownWish | null;
+}
+
+/** How long a new or edited wish's card glows on the tree. */
+export const FRESH_WISH_MS = 6000;
+
+/**
+ * The usernames whose wish is new or was edited between two lists, so their cards can glow.
+ * None for the first list (`before` null): a screen that has just opened doesn't light up every card.
+ */
+export function changedWishes(before: readonly TetWish[] | null, after: readonly TetWish[]): string[] {
+  if (!before) return [];
+  const old = new Map(before.map((w) => [w.username, w.at]));
+  return after.filter((w) => old.get(w.username) !== w.at).map((w) => w.username);
 }
 
 // ---- The bubble by the tree --------------------------------------------------------------------
@@ -149,4 +185,29 @@ export function bubbleAt(wishes: readonly TetWish[], bubble: Bubble | null, now:
 /** The wish the bubble shows, or null to hide it. */
 export function bubbleWish(wishes: readonly TetWish[], bubble: Bubble | null): TetWish | null {
   return (bubble && wishes.find((w) => w.username === bubble.username)) ?? null;
+}
+
+// ---- Words -------------------------------------------------------------------------------------
+
+const newYearWishes = (count: number) => `${count} New Year ${count === 1 ? 'wish' : 'wishes'}`;
+
+/** The tree's name for screen readers, on both maps. */
+export function maiTreeLabel(count: number): string {
+  return count ? `Mai tree, ${newYearWishes(count)}. Open to read them and hang yours.` : 'Mai tree, no New Year wishes yet. Open to hang the first one.';
+}
+
+/** The tree's name tag on both maps: "Mai · 5 wishes". */
+export function maiTagText(count: number): string {
+  return count ? `Mai · ${count} ${count === 1 ? 'wish' : 'wishes'}` : 'Mai · Hang a wish';
+}
+
+/** When a wish was hung or edited, in words: "just now", "5 min ago", "3 h ago", "yesterday", "2 days ago". */
+export function wishAgo(at: string, now: Date): string {
+  const minutes = Math.floor((now.getTime() - Date.parse(at)) / 60_000);
+  if (!(minutes >= 1)) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? 'yesterday' : `${days} days ago`;
 }

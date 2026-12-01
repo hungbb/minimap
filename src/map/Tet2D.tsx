@@ -1,13 +1,16 @@
 // The 2D map's Tết look (lib/season.ts): a yellow apricot tree (cây mai) in a glazed pot in
 // Main Office, with red lanterns, red, warm-white and amber fairy lights and lì xì envelopes.
 // Its lanterns, lights and crown glow after dark (--lamps), with a warm pool of light under it.
-// The design itself lives in lib/tetLook.ts, so the 3D tree (tet3d.ts) matches it.
-import type { CSSProperties } from 'react';
+// The design itself lives in lib/tetLook.ts, so the 3D tree (tet3d.ts) matches it. With wishes,
+// the whole tree is the button that opens them, with its name tag on the pot, and the wish cards
+// (WishCards2D.tsx) hang on it. Also the small mai pieces the bubble and the dialog use.
+import type { CSSProperties, ReactNode } from 'react';
 import styled, { keyframes } from 'styled-components';
 import {
   MAI_BLOSSOMS, MAI_BRANCHES, MAI_BUDS, MAI_BULBS, MAI_ENVELOPES, MAI_LANTERNS, MAI_LIGHT_WIRES,
   TET_COLOURS as C, TET_LIGHT_COLOURS, type Point,
 } from '../lib/tetLook.ts';
+import { maiTagText, maiTreeLabel } from '../lib/tetWishes.ts';
 import { TWINKLE_SECONDS } from '../lib/season.ts';
 import { media } from '../styles/theme.ts';
 
@@ -114,8 +117,11 @@ function Envelope({ x, y, tilt }: { x: number; y: number; tilt: number }) {
   );
 }
 
-/** The mai tree's art, 100 by 100, with its pot's foot at the bottom middle. */
-export function MaiTreeArt() {
+/**
+ * The mai tree's art, 100 by 100, with its pot's foot at the bottom middle. `cards` (the wish
+ * cards, WishCards2D.tsx) go over the blossoms and under the lì xì, lanterns and bulbs.
+ */
+export function MaiTreeArt({ cards }: { cards?: ReactNode } = {}) {
   return (
     <Art viewBox="0 0 100 100" aria-hidden="true">
       {/* Warm light pooled on the floor under the tree, after dark. */}
@@ -151,6 +157,8 @@ export function MaiTreeArt() {
       <path d={PETALS} fill={C.blossom} stroke={C.blossomEdge} strokeWidth=".5" strokeLinejoin="round" />
       <path d={HEARTS} fill={C.blossomDeep} />
       <path d={EYES} fill={C.blossomEye} />
+
+      {cards}
 
       {MAI_ENVELOPES.map(([x, y, tilt], i) => <Envelope key={i} x={x} y={y} tilt={tilt} />)}
 
@@ -189,16 +197,121 @@ const Spot = styled.div`
   pointer-events: none;
 `;
 
+// With wishes (milestone 2) the whole tree is the button that opens them.
+const TreeButton = styled.button`
+  position: absolute;
+  z-index: 2;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  transform: translate(0, -100%);
+  cursor: pointer;
+  transition: transform .15s ease-out, filter .15s ease-out;
+
+  /* Lifts a little and glows gold, like picking up a lantern. */
+  &:hover, &:focus-visible {
+    transform: translate(0, calc(-100% - 2px));
+    filter: drop-shadow(0 0 6px rgb(255 216 58 / .8));
+  }
+  &:focus-visible {
+    outline: 3px solid ${INK};
+    outline-offset: 2px;
+  }
+  &:active { transform: translate(0, -100%); }
+
+  ${media.reducedMotion} {
+    transition: none;
+    &:hover, &:focus-visible { transform: translate(0, -100%); }
+  }
+`;
+
+/** "Mai · 5 wishes" on the pot, like the cat's name, in the red and gold of a wish card. */
+export const MaiTag = styled.span`
+  display: inline-block;
+  padding: 0 6px;
+  border: 1.5px solid ${INK};
+  border-radius: 6px;
+  background: ${C.lanternDeep};
+  box-shadow: inset 0 0 0 1px ${C.gold};
+  color: #fff;
+  font: 800 10px/1.35 'Baloo 2', 'Segoe UI', system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+`;
+
+const TagSpot = styled.span`
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translate(-50%, -60%);
+`;
+
 interface MaiTree2DProps {
   /** The bottom-left corner of the tree's box, as CSS lengths. */
   x: string;
   y: string;
   /** The box's side from maiTreeSpot, in pixels. */
   width: number;
+  /** How many wishes hang on the tree, for its name. */
+  count?: number;
+  /** Opens the wishes dialog. Without it the tree is decoration only, and clicks go through it. */
+  onOpen?: (trigger: HTMLElement) => void;
+  /** The wish cards (WishCardsArt). */
+  cards?: ReactNode;
 }
 
-/** The mai tree standing in Main Office. Decoration only, so clicks go through it. */
-export function MaiTree2D({ x, y, width }: MaiTree2DProps) {
+/** The mai tree standing in Main Office: a button that opens the wishes, with its name tag. */
+export function MaiTree2D({ x, y, width, count = 0, onOpen, cards }: MaiTree2DProps) {
   const style: CSSProperties = { left: x, top: y, width: Math.min(MAX_PX, Math.max(MIN_PX, width)) };
-  return <Spot data-mai-tree aria-hidden="true" style={style}><MaiTreeArt /></Spot>;
+  if (!onOpen) return <Spot data-mai-tree aria-hidden="true" style={style}><MaiTreeArt cards={cards} /></Spot>;
+  return (
+    <TreeButton
+      type="button"
+      data-mai-tree
+      aria-haspopup="dialog"
+      aria-label={maiTreeLabel(count)}
+      style={style}
+      onClick={(event) => onOpen(event.currentTarget)}
+    >
+      <MaiTreeArt cards={cards} />
+      <TagSpot aria-hidden="true"><MaiTag>{maiTagText(count)}</MaiTag></TagSpot>
+    </TreeButton>
+  );
+}
+
+// ---- Small pieces for the wishes' bubble and dialog ---------------------------------------------
+
+/** One mai blossom, drawn like the tree's, 20 by 20 round its middle. */
+export function MaiBlossomArt({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="-10 -10 20 20" aria-hidden="true">
+      <path d={flower(0, 0, 8.2, 0)} fill={C.blossom} stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+      <path d={flower(0, 0, 3.6, 0, 1.6)} fill={C.blossomDeep} />
+      <circle r="1.2" fill={C.blossomEye} />
+    </svg>
+  );
+}
+
+const SPRIG_BLOSSOMS: [number, number, number, number][] = [[14, 25, 5.2, 0.2], [30, 14, 6, 0.9], [47, 9, 5.4, 0.5], [55, 20, 4.4, 1.1], [24, 30, 3.8, 0.7]];
+const SPRIG_PETALS = SPRIG_BLOSSOMS.map(([x, y, r, t]) => flower(x, y, r, t)).join('');
+const SPRIG_HEARTS = SPRIG_BLOSSOMS.map(([x, y, r, t]) => flower(x, y, r * 0.42, t, 1.6)).join('');
+
+/** A mai sprig with a little lantern, 64 by 44, for the wishes dialog's header. */
+export function MaiSprigArt({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 64 44" aria-hidden="true">
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 41Q14 32 24 27T44 14t16-9M24 27q2-8 6-13M44 14q8 2 11 6" stroke={INK} strokeWidth="4.2" />
+        <path d="M3 41Q14 32 24 27T44 14t16-9M24 27q2-8 6-13M44 14q8 2 11 6" stroke={C.branch} strokeWidth="2.2" />
+      </g>
+      <path d="M38 18v5" stroke={C.gold} strokeWidth="1.2" />
+      <g transform="translate(38 21.5) scale(.62)"><Lantern x={0} y={0} size={1} /></g>
+      <path d={SPRIG_PETALS} fill={INK} stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+      <path d={SPRIG_PETALS} fill={C.blossom} stroke={C.blossomEdge} strokeWidth=".5" strokeLinejoin="round" />
+      <path d={SPRIG_HEARTS} fill={C.blossomDeep} />
+      <path d={dot(60, 5, 1.6) + dot(9, 36, 1.4)} fill={C.bud} stroke={INK} strokeWidth=".8" />
+    </svg>
+  );
 }

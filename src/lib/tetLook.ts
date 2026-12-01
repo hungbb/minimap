@@ -1,9 +1,10 @@
 // The Tết look's shared rules (lib/season.ts), for both maps: its colours, where the mai tree
 // stands in Main Office, and the tree's design (branches, blossoms, lanterns, envelopes, lights
 // and wish-card spots) as one 100 by 100 drawing, which the 2D art draws as it is and the 3D
-// model (tet3d.ts) builds from.
+// model (tet3d.ts) builds from, and where the wish bubble goes (wishBubbleSpot).
 import type { Place } from '../../shared/types.ts';
-import type { MapLayout } from './layout.ts';
+import { assemblyMarkBox } from './assembly.ts';
+import { petSpot, type MapLayout, type Rect } from './layout.ts';
 
 /** One set of Tết colours, used by both maps. */
 export const TET_COLOURS = {
@@ -146,6 +147,11 @@ export const MAI_CARD_SPOTS: readonly Point[] = [
   [45, 10.5], [46.5, 44.5], [49.5, 21.5], [12.5, 35], [35, 51], [66, 52.5],
 ];
 
+/** A card's lean in degrees, from -6 to 6, fixed by its spot, so it looks hung by hand but never moves between screens. */
+export function wishCardTilt(spot: number): number {
+  return (((spot * 7) % 5) - 2) * 3;
+}
+
 // ---- Where it stands -------------------------------------------------------------------------
 
 /** The mai tree's largest side, in layout units: as wide as the biggest seat a room gives. */
@@ -173,4 +179,137 @@ export function maiTreeSpot(layout: Pick<MapLayout, 'zones' | 'freeCorner'>, pla
   const y = z.y + z.h - 1;
   // No bigger than the biggest seat, so a nearly empty room doesn't get a giant.
   return { zoneId: z.id, x, y, size: Math.min(corner.x + corner.w - x, y - corner.y, MAI_MAX_SIZE) };
+}
+
+// ---- Where the wish bubble goes ----------------------------------------------------------------
+
+/** A bubble size on screen in pixels: its height without the tail, and the narrowest and widest it may be. */
+export interface BubbleSize {
+  h: number;
+  minW: number;
+  maxW: number;
+  /** Lines of wish text before the ellipsis. */
+  lines: 1 | 2 | 3;
+}
+
+/**
+ * The bubble's sizes, in the order to try them: big on a wall TV, full on a laptop, narrow (three
+ * short lines) over the tree in a small quiet office, slim (two lines, the name inline) for the
+ * strip above the first row, and one line where there is little room (a phone). The map leaves
+ * out `big` when the plan is under 1300 px wide.
+ */
+export const WISH_BUBBLE_SIZES = {
+  big: { h: 86, minW: 300, maxW: 440, lines: 2 },
+  full: { h: 72, minW: 240, maxW: 360, lines: 2 },
+  narrow: { h: 88, minW: 168, maxW: 240, lines: 3 },
+  slim: { h: 52, minW: 200, maxW: 360, lines: 2 },
+  compact: { h: 34, minW: 150, maxW: 280, lines: 1 },
+} as const satisfies Record<string, BubbleSize>;
+export type WishBubbleSize = keyof typeof WISH_BUBBLE_SIZES;
+
+/** The tail under the bubble when it stands over the tree, in pixels. */
+export const WISH_BUBBLE_TAIL = 12;
+
+/**
+ * A person's badge on the 2D map (status, Mochi and name) around their seat, in layout units.
+ * Badge.tsx draws it at most 124 by 98 px, scaled like Person in Map2D (--s).
+ */
+export function personBox(seat: { x: number; y: number; cell: number }, pxPerUnit: number): Rect {
+  const s = Math.max(0.5, Math.min((seat.cell * pxPerUnit) / 100, 1.15));
+  const w = (124 * s) / pxPerUnit;
+  const h = (98 * s) / pxPerUnit;
+  return { x: seat.x - w / 2, y: seat.y - h / 2, w, h };
+}
+
+/** Where the bubble goes, in layout units: its box (tail included), its size and which way it points. */
+export interface WishBubbleSpot {
+  zoneId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  size: WishBubbleSize;
+  /** `tree`: just over the tree, its tail pointing down at the crown. `corner`: Main Office's top-right corner. */
+  mode: 'tree' | 'corner';
+  /** Tree mode: where the tail's tip is, in pixels from the bubble's left edge. */
+  tailX: number;
+}
+
+interface BubbleOptions {
+  /** Pixels per layout unit: the 2D map's scale (3D asks what 2D would do at the same size). */
+  pxPerUnit: number;
+  /** The sizes to try, in order (see WISH_BUBBLE_SIZES). */
+  sizes: readonly WishBubbleSize[];
+  /** Whether Main Office wears the office assembly's decorations, whose ✦ mark must stay in sight. */
+  assembled?: boolean;
+  /** What else must stay in sight, in layout units: the room's name tab, and the office board while it shows. */
+  keepOut?: readonly Rect[];
+}
+
+const grown = (r: Rect, by: number): Rect => ({ x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by });
+
+/**
+ * Where the wish bubble goes in both maps. It never covers a person's badge, the tree, the cat,
+ * the office assembly's ✦ mark or anything in `keepOut`, and stays inside Main Office. It tries
+ * just over the tree first (free in a quiet office), in each size in turn, then the room's
+ * top-right corner (above the seats, where the office board stands until the room fills), and
+ * takes as much width as is free there, up to the size's widest. Null when nothing fits: the map
+ * shows no bubble, and the tree still opens the dialog.
+ */
+export function wishBubbleSpot(
+  layout: Pick<MapLayout, 'zones' | 'freeCorner' | 'seats'>,
+  places: Place[],
+  { pxPerUnit, sizes, assembled = false, keepOut = [] }: BubbleOptions,
+): WishBubbleSpot | null {
+  const tree = maiTreeSpot(layout, places);
+  const zone = tree && layout.zones.find((z) => z.id === tree.zoneId);
+  if (!tree || !zone || pxPerUnit <= 0) return null;
+  const inner: Rect = { x: zone.x + 1, y: zone.y + 1, w: zone.w - 2, h: zone.h - 2 };
+  const right = inner.x + inner.w;
+  const treeBox: Rect = { x: tree.x, y: tree.y - tree.size, w: tree.size, h: tree.size };
+  const gap = 4 / pxPerUnit;
+  // The tree counts only for the corner: over the tree, the tail's tip touches its crown.
+  const blocked: Rect[] = keepOut.map((r) => grown(r, gap));
+  const mark = assembled ? grown(assemblyMarkBox(zone, pxPerUnit), gap) : null;
+  if (mark) blocked.push(mark);
+  for (const seat of layout.seats.values()) if (seat.zone.id === zone.id) blocked.push(grown(personBox(seat, pxPerUnit), gap));
+  const cat = petSpot(layout, places);
+  if (cat) blocked.push(grown({ x: cat.x - cat.size / 2, y: cat.y - cat.size, w: cat.size, h: cat.size }, gap));
+
+  // How wide a box of this height can be, from `x` rightwards (or from `x` leftwards), before it
+  // meets something it must not cover. 0 when something is in the way at `x` itself.
+  const across = (x: number, y: number, h: number, rightwards: boolean, also: Rect[] = []): number => {
+    if (y < inner.y - 1e-9 || y + h > inner.y + inner.h + 1e-9) return 0;
+    let room = rightwards ? right - x : x - inner.x;
+    for (const b of [...blocked, ...also]) {
+      if (!(b.y < y + h && y < b.y + b.h)) continue;
+      if (b.x < x && x < b.x + b.w) return 0;
+      if (rightwards && b.x >= x) room = Math.min(room, b.x - x);
+      if (!rightwards && b.x + b.w <= x) room = Math.min(room, x - (b.x + b.w));
+    }
+    return room;
+  };
+
+  // Over the tree first, in any size, its tail's tip at the top of the crown.
+  for (const size of sizes) {
+    const px = WISH_BUBBLE_SIZES[size];
+    const h = (px.h + WISH_BUBBLE_TAIL) / pxPerUnit;
+    const x = Math.max(treeBox.x, inner.x);
+    const w = Math.min(px.maxW / pxPerUnit, across(x, treeBox.y - h, h, true));
+    if (w >= px.minW / pxPerUnit - 1e-9) {
+      const tailX = Math.min(Math.max((treeBox.x + treeBox.w / 2 - x) * pxPerUnit, 22), w * pxPerUnit - 22);
+      return { zoneId: zone.id, x, y: treeBox.y - h, w, h, size, mode: 'tree', tailX };
+    }
+  }
+  // Then the top-right corner, with no tail. In an assembled office it may also end just left
+  // of the ✦ mark, so a bubble that would cover the mark moves aside rather than shrinking to one line.
+  for (const size of sizes) {
+    const px = WISH_BUBBLE_SIZES[size];
+    const h = px.h / pxPerUnit;
+    for (const end of mark ? [right, mark.x] : [right]) {
+      const w = Math.min(px.maxW / pxPerUnit, across(end, inner.y, h, false, [grown(treeBox, gap)]));
+      if (w >= px.minW / pxPerUnit - 1e-9) return { zoneId: zone.id, x: end - w, y: inner.y, w, h, size, mode: 'corner', tailX: 0 };
+    }
+  }
+  return null;
 }

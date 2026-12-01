@@ -18,7 +18,8 @@ import { wishReactions } from '../lib/celebrateLook.ts';
 import { moverFor, withMove, type PendingMove } from '../lib/dragMove.ts';
 import { newFeed, petShown } from '../lib/petLook.ts';
 import { topLeaders } from '../lib/noticeBoard.ts';
-import { useAmbience, useNow, useReducedMotion, useSeason, useTeamState } from '../lib/hooks.ts';
+import { useAmbience, useMapWishes, useNow, useReducedMotion, useSeason, useTeamState } from '../lib/hooks.ts';
+import { isTet } from '../lib/season.ts';
 import { closeTime, diffUpdates, mergeUpdates, seedUpdates, visibleUpdates, type RecentUpdate } from '../lib/recentUpdates.ts';
 import { reactions as planReactions, type VoteSnapshot } from '../lib/voteReactions.ts';
 import { shownStatus } from '../lib/status.ts';
@@ -34,6 +35,8 @@ const Map3D = lazy(() => import('../map/Map3D.tsx'));
 // The celebration and arcade load only when their map buttons are pressed.
 const TeamAssemble = lazy(() => import('../components/TeamAssemble.tsx').then((m) => ({ default: m.TeamAssemble })));
 const MemberDialog = lazy(() => import('../components/MemberDialog.tsx').then(m => ({default:m.MemberDialog})));
+// The New Year wishes, opened from the mai tree at Tết.
+const TetWishes = lazy(() => import('../components/TetWishes.tsx').then((m) => ({ default: m.TetWishes })));
 const RandomPicker = lazy(() => import('../components/RandomPicker.tsx').then(m => ({ default: m.RandomPicker })));
 const Basketball = lazy(() => import('../components/Basketball.tsx').then((m) => ({ default: m.Basketball })));
 
@@ -420,7 +423,7 @@ function PeopleList({ state, people, filter, selected, onPick }: {
 }
 
 export function MonitorPage() {
-  const { state: liveState, online, votes, celebrate, pet: petView, points, onUserSaved, onFundSaved } = useTeamState();
+  const { state: liveState, online, votes, celebrate, pet: petView, points, tet: tetView, onTetSaved, onUserSaved, onFundSaved } = useTeamState();
   // Someone logged in on this browser can drag their own character to another room.
   const session = useSession(liveState);
   const login = session.auth;
@@ -597,6 +600,19 @@ export function MonitorPage() {
   // The notice board's points note. Compared as text, so a new board with the same leaders doesn't redraw the 3D board.
   const leadersText = JSON.stringify(state ? topLeaders(points, state.users) : null);
   const leaders = useMemo(() => JSON.parse(leadersText) as ReturnType<typeof topLeaders>, [leadersText]);
+  // At Tết: the wishes' cards and bubble, worked out once here so both maps show the same.
+  const wishes = useMapWishes(isTet(season) ? tetView?.wishes ?? null : null);
+  const [tetDialog, setTetDialog] = useState<{ trigger: HTMLElement; focus: string | null } | null>(null);
+  const openTet = useCallback((trigger: HTMLElement, focus?: string) => {
+    setSelection(null);
+    setTetDialog({ trigger, focus: focus ?? null });
+  }, []);
+  const closeTet = useCallback(() => setTetDialog(null), []);
+  // Log in from the wishes: the login dialog takes over, and gives focus back to the tree.
+  function loginFromTet() {
+    if (tetDialog) setMemberDialog({ account: false, trigger: tetDialog.trigger });
+    setTetDialog(null);
+  }
   const [petAnchor, setPetAnchor] = useState<HTMLElement | null>(null);
   const closePet = useCallback(() => setPetAnchor(null), []);
   const openPet = useCallback((trigger: HTMLElement) => {
@@ -657,7 +673,7 @@ export function MonitorPage() {
     if (state && selection && !selectedUser) closeCard();
   }, [state, selection, selectedUser, closeCard]);
 
-  const mapProps = state && { state, isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, leaders, voteMarks, reactions, mover, onMove: moveMe };
+  const mapProps = state && { state, isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, wishes, onTet: openTet, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, leaders, voteMarks, reactions, mover, onMove: moveMe };
 
   return (
     <Page>
@@ -788,6 +804,23 @@ export function MonitorPage() {
         <Guard what="the random picker" onFail={closePicker}>
           <Suspense fallback={null}>
             <RandomPicker users={users} initialView={mode} trigger={pickerTrigger.current} onClose={closePicker}/>
+          </Suspense>
+        </Guard>
+      )}
+
+      {state && tetDialog && tetView && (
+        <Guard what="the New Year wishes" onFail={closeTet}>
+          <Suspense fallback={null}>
+            <TetWishes
+              view={tetView}
+              users={state.users}
+              login={login ?? null}
+              onSaved={onTetSaved}
+              onLogin={loginFromTet}
+              focus={tetDialog.focus}
+              trigger={tetDialog.trigger}
+              onClose={closeTet}
+            />
           </Suspense>
         </Guard>
       )}

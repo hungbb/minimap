@@ -102,10 +102,15 @@ export function wishLength(text: string): number {
 // single spaces before this check, so they are allowed.
 const FORBIDDEN = /[\p{Cc}\p{Cs}‪-‮⁦-⁩]/u;
 
-/** A wish as it is stored: plain text, trimmed, with line breaks and runs of spaces made single spaces. */
+/** Text tidied as a wish is stored: NFC, trimmed, with line breaks and runs of spaces made single spaces. */
+export function tidyWish(text: string): string {
+  return text.normalize('NFC').replace(/\s+/g, ' ').trim();
+}
+
+/** A wish as it is stored (tidyWish), or a WishRuleError saying what to fix. */
 export function cleanWish(value: unknown): string {
   if (typeof value !== 'string') throw new WishRuleError('Write your wish as text.');
-  const text = value.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const text = tidyWish(value);
   if (!text) throw new WishRuleError('Write a wish first.');
   if (FORBIDDEN.test(text)) throw new WishRuleError('Your wish has a hidden control character. Type it again without it.');
   if (wishLength(text) > MAX_WISH) throw new WishRuleError(`Your wish is too long. Keep it to ${MAX_WISH} characters.`);
@@ -124,10 +129,14 @@ export function shortDay(day: string): string {
   return `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 }
 
+/** When wishes open, from the next season's first day (TetView.opensOn), or that they're closed when there is none. */
+export function opensText(opensOn: string | undefined): string {
+  return opensOn ? `Wishes open on ${shortDay(opensOn)}.` : 'Wishes are closed for now.';
+}
+
 /** Why wishes can't be hung on `day`, which is outside the season: when they open next. */
 export function closedText(day: string): string {
-  const next = nextTetSeason(day);
-  return next ? `Wishes open on ${shortDay(next.start)}.` : 'Wishes are closed for now.';
+  return opensText(nextTetSeason(day)?.start);
 }
 
 /** Whether wishes are open on `day` (the team's calendar), and if not, when they open. */
