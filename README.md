@@ -30,7 +30,7 @@ You need [Node.js](https://nodejs.org) 24 or newer.
 
 4. Open http://localhost:8080/admin, add some usernames, then claim one at http://localhost:8080/me.
 
-Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, and reward points in `data/points.json`. Delete those files while the server is stopped to start over.
+Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, reward points in `data/points.json`, and Tết wishes in `data/tet.json`. Delete those files while the server is stopped to start over.
 
 ## Develop
 
@@ -106,7 +106,7 @@ The container restarts by itself after a crash or reboot. Data is kept in the Do
 
 **Back up the data**
 
-This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json` and the cat's `pet.json`. **Download backup** on the Admin page also saves all six, in one file.
+This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json`, the cat's `pet.json`, the reward points' `points.json` and the Tết wishes' `tet.json`. **Download backup** on the Admin page also saves all eight, in one file.
 
 ```bash
 docker compose cp minimap:/app/data ./backup
@@ -212,6 +212,17 @@ Tết follows the lunar calendar, so its dates come from a table in `shared/tet.
 While the tree stands, Main Office keeps its bottom-left seat free for it, so nobody sits behind it. In a full room people are a little smaller than usual. The front plant makes way in every office. As with Christmas, the dates follow the screen showing the map, and with reduced motion turned on the lights stay steady.
 
 To preview it, add `?season=tet` to the map's address, for example `/?mode=3d&season=tet&time=night`. `?season=none` shows the ordinary look during Tết.
+
+**New Year wishes.** During the season each person who is logged in can hang one New Year wish on the tree, always signed with their name, and edit it or take it down. Anyone can read them without logging in, so the office TV shows them too. A wish is plain text of 1 to 150 characters: line breaks and extra spaces become single spaces, and hidden control characters are refused. Accented Vietnamese letters count once each, however the keyboard typed them. The admin can take down anyone's wish. Whether wishes are open follows the team's `TZ`, not the screen's date; outside the season, writing is refused with the day they open, such as "Wishes open on 16 Jan.". When the season ends, every wish is deleted, so the tree starts bare each year. Wishes are kept in `data/tet.json` on Node.js and under the `tet` key on Cloudflare, go into the admin's backup under `tet`, and leave with a deleted person.
+
+| Route | Who | Does |
+|---|---|---|
+| `GET /api/tet` | anyone | `{ season: { start, tet, end } \| null, open, opensOn?, wishes: [{ username, text, at }] }`, newest first. `opensOn` is the next season's first day while wishes are closed |
+| `PUT /api/tet/wish` `{ "text": "..." }` | logged in | Hangs or edits my wish, and replies with it as stored. An edit moves it to the front |
+| `DELETE /api/tet/wish` | logged in | Takes my wish down: `{ "removed": true }`, or `false` when there was none |
+| `DELETE /api/tet/wish/:username` | admin (`x-admin-password`) | Takes anyone's wish down, the same way |
+
+Open maps get the same view as `GET /api/tet` as the `tet` event on `/api/events`.
 
 ## Settings
 

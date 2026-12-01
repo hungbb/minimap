@@ -10,6 +10,7 @@ import { createCelebrate } from './celebrate/core.ts';
 import { createFund } from './fund/core.ts';
 import { createPet } from './pet/core.ts';
 import { createPoints } from './points/core.ts';
+import { createTet } from './tet/core.ts';
 import { FUND_EVERY_MS } from '../shared/fund.ts';
 import { createVote } from './vote/core.ts';
 import { ApiError, createCore, MAX_BODY, WEATHER_EVERY_MS, type ApiRequest, type JsonBody } from './core.ts';
@@ -65,6 +66,7 @@ export function createApp({ dataFile, publicDir = path.join(ROOT, 'dist'), ...op
   const petFile = path.join(path.dirname(dataFile), 'pet.json');
   const celebrateFile = path.join(path.dirname(dataFile), 'celebrate.json');
   const pointsFile = path.join(path.dirname(dataFile), 'points.json');
+  const tetFile = path.join(path.dirname(dataFile), 'tet.json');
 
   // Points start and end stays when people move. They are created after the core, so this
   // does nothing until then.
@@ -149,6 +151,21 @@ data: ${JSON.stringify(view)}
   core.attach(points.feature);
   teamChanged = () => void points.observe();
 
+  // New Year wishes on the Tết tree too. The team's time zone decides when the season opens.
+  const tet = createTet({
+    saved: readFile(tetFile),
+    save: (data) => writeFile(tetFile, data),
+    team: core.team,
+    onChange: (view) => sendAll(tetEvent(view)),
+    now: options.now,
+    timeZone: options.timeZone,
+  });
+  core.attach(tet.feature);
+
+  function tetEvent(view: unknown): string {
+    return `event: tet\ndata: ${JSON.stringify(view)}\n\n`;
+  }
+
   function pointsEvent(view: unknown): string {
     return `event: points\ndata: ${JSON.stringify(view)}\n\n`;
   }
@@ -178,7 +195,7 @@ data: ${JSON.stringify(people)}
 
   async function answer(req: ApiRequest) {
     return (await basketball.handle(req)) ?? (await votes.handle(req)) ?? (await fund.handle(req)) ?? (await celebrate.handle(req))
-      ?? (await pet.handle(req)) ?? (await points.handle(req)) ?? (await core.handle(req));
+      ?? (await pet.handle(req)) ?? (await points.handle(req)) ?? (await tet.handle(req)) ?? (await core.handle(req));
   }
 
   function readJson(req: Req, maxBytes = MAX_BODY): Promise<JsonBody> {
@@ -220,6 +237,7 @@ data: ${JSON.stringify(people)}
     res.write(celebrateEvent(celebrate.view()));
     res.write(petEvent(pet.view()));
     res.write(pointsEvent(points.view()));
+    res.write(tetEvent(tet.view()));
     sseClients.add(res);
     req.on('close', () => sseClients.delete(res));
   }
@@ -305,6 +323,7 @@ data: ${JSON.stringify(people)}
     celebrate.tick();
     void pet.tick();
     void points.tick();
+    void tet.tick();
   }
 
   function start(port: number): Promise<number> {

@@ -2,7 +2,8 @@
 // lunar calendar, so the dates come from a table, worked out for Vietnam's own time zone
 // (UTC+7). That differs from the Chinese calendar in some years: in 2030 the new moon falls
 // just before midnight in Hà Nội and just after it in Beijing. Every date here is a day key,
-// YYYY-MM-DD, so whoever calls decides whose calendar day it is.
+// YYYY-MM-DD, so whoever calls decides whose calendar day it is. It also holds the rules for
+// the New Year wishes people hang on the mai tree, which the server and the browser share.
 
 /**
  * Mùng 1 Tết, the first day of the lunar year, in Vietnam. Past the last one there is no Tết
@@ -49,4 +50,96 @@ export const TET_SEASONS: readonly TetSeason[] = TET_DAYS.map((tet) => ({
 export function tetSeasonOn(day: string): TetSeason | null {
   // Day keys sort as text, so plain comparisons work.
   return TET_SEASONS.find((season) => season.start <= day && day <= season.end) ?? null;
+}
+
+// ---- Wishes ------------------------------------------------------------------------------------
+// During the season each team member can hang one signed New Year wish on the mai tree. The
+// server checks them with these rules, and the dialog can use the same ones before sending.
+
+/** The longest wish, in characters. 150 keeps the bubble by the tree at two lines. */
+export const MAX_WISH = 150;
+/** The most wishes kept, whatever happens: one per member, and never more than this. */
+export const MAX_WISHES = 500;
+
+/** One wish, signed by its writer. `at` is when it was hung or last edited (an ISO instant). */
+export interface TetWish {
+  username: string;
+  text: string;
+  at: string;
+}
+
+/** What everyone sees, logged in or not (GET /api/tet and the `tet` live event). */
+export interface TetView {
+  /** This year's season while it lasts, by the team's calendar. */
+  season: TetSeason | null;
+  /** Whether wishes can be hung now: only during the season. */
+  open: boolean;
+  /** When closed, the day the next season opens (YYYY-MM-DD). Left out when the table has none. */
+  opensOn?: string;
+  /** The season's wishes, newest first. */
+  wishes: TetWish[];
+}
+
+/** A wish broke a rule. The message says what to fix. The server turns it into a 400. */
+export class WishRuleError extends Error {}
+
+/**
+ * The length of a wish as the rules count it: in code points, after cleanWish has put the text
+ * in NFC form. NFC joins a letter and its accents into one code point wherever Unicode has one,
+ * and every Vietnamese letter has one, so "ệ" counts once even when a keyboard typed it as e and
+ * two combining marks. Counting grapheme clusters (Intl.Segmenter) would also count emoji such
+ * as 👨‍👩‍👧 once, but its rules change between ICU versions, so a browser and the server could
+ * disagree about the same text, and one cluster can hide hundreds of marks. Code points give the
+ * same answer everywhere and keep a stored wish small. Don't use a text box's maxLength for this:
+ * it counts UTF-16 units, so an emoji counts twice.
+ */
+export function wishLength(text: string): number {
+  return [...text].length;
+}
+
+// Control characters (C0, DEL, C1), lone surrogates, and the bidi controls that could make the
+// writer's name or the next wish read backwards. Spaces, tabs and line breaks are collapsed into
+// single spaces before this check, so they are allowed.
+const FORBIDDEN = /[\p{Cc}\p{Cs}‪-‮⁦-⁩]/u;
+
+/** A wish as it is stored: plain text, trimmed, with line breaks and runs of spaces made single spaces. */
+export function cleanWish(value: unknown): string {
+  if (typeof value !== 'string') throw new WishRuleError('Write your wish as text.');
+  const text = value.normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (!text) throw new WishRuleError('Write a wish first.');
+  if (FORBIDDEN.test(text)) throw new WishRuleError('Your wish has a hidden control character. Type it again without it.');
+  if (wishLength(text) > MAX_WISH) throw new WishRuleError(`Your wish is too long. Keep it to ${MAX_WISH} characters.`);
+  return text;
+}
+
+/** The first season that starts after `day`, or null when the table has none left. */
+export function nextTetSeason(day: string): TetSeason | null {
+  return TET_SEASONS.find((season) => season.start > day) ?? null;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A day key in words, such as "16 Jan". The same in every browser, unlike toLocaleDateString. */
+export function shortDay(day: string): string {
+  return `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+}
+
+/** Why wishes can't be hung on `day`, which is outside the season: when they open next. */
+export function closedText(day: string): string {
+  const next = nextTetSeason(day);
+  return next ? `Wishes open on ${shortDay(next.start)}.` : 'Wishes are closed for now.';
+}
+
+/** Whether wishes are open on `day` (the team's calendar), and if not, when they open. */
+export function wishSeason(day: string): Pick<TetView, 'season' | 'open' | 'opensOn'> {
+  const season = tetSeasonOn(day);
+  if (season) return { season, open: true };
+  const next = nextTetSeason(day);
+  return next ? { season: null, open: false, opensOn: next.start } : { season: null, open: false };
+}
+
+/** Newest first; a tie goes by username, so every map and the server agree on the order. */
+export function newestFirst(a: TetWish, b: TetWish): number {
+  if (a.at !== b.at) return a.at < b.at ? 1 : -1;
+  return a.username < b.username ? -1 : a.username > b.username ? 1 : 0;
 }

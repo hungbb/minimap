@@ -9,7 +9,7 @@ A small React + TypeScript app that shows where the team works today, on a 2D an
 - **Node.js** (`server/server.ts`): data is kept in a JSON file, `data/data.json`. Used locally and in Docker.
 - **Cloudflare Workers** (`worker/index.ts`): the same data is kept as one value (key `data`) in the `Minimap` Durable Object named `team`. Only `main` is deployed.
 
-Features with their own data live in their own folder (`server/basketball/`, `server/vote/`, `server/fund/`, `server/celebrate/`, `server/pet/`, `server/points/`) and keep their own file (`data/basketball.json`, `data/vote.json`, `data/fund.json`, `data/celebrate.json`, `data/pet.json`, `data/points.json`) or storage key (`basketball`, `vote`, `fund`, `celebrate`, `pet`, `points`).
+Features with their own data live in their own folder (`server/basketball/`, `server/vote/`, `server/fund/`, `server/celebrate/`, `server/pet/`, `server/points/`, `server/tet/`) and keep their own file (`data/basketball.json`, `data/vote.json`, `data/fund.json`, `data/celebrate.json`, `data/pet.json`, `data/points.json`, `data/tet.json`) or storage key (`basketball`, `vote`, `fund`, `celebrate`, `pet`, `points`, `tet`).
 
 `core.ts` never knows where data comes from or goes to. The host hands it `saved`, `save()` and `onChange()`, and does the same for each feature. A feature's `save()` may return a promise: on Cloudflare it resolves once the write is stored.
 
@@ -95,14 +95,14 @@ Paths are from the project root. Function names are given instead of line number
 |---|---|
 | Team API routes, data shape (`Data`), validation, `ApiError` | `server/core.ts`: `createCore` → `route()`; the routes are `if (route === 'METHOD /api/...')` blocks; `handle()` and `errorResponse` turn errors into JSON |
 | What features may use from the team | `core.ts`: `Team` (`core.team`: `player`, `members`, `sign`, `requireAdmin`, `places`, `whereabouts`, `resetAt`), `TeamFeature` (`core.attach`), `backupError`, `safeEqual` |
-| Node server: static files, data files, SSE, timers | `server/server.ts`: `createApp` (`readFile` / `writeFile`, `answer`, `openEvents`, `sendAll`, `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `teamChanged`, `serveStatic`, `runTimedChanges`, `start`) |
-| Cloudflare Worker + Durable Object | `worker/index.ts`: default `fetch` (routing, `PAGES`), class `Minimap` (storage keys `data`, `basketball`, `vote`, `fund`, `celebrate`, `pet` and `points`, `alarm`, `syncAlarm`, `runTimedChanges`, `refreshFundIfDue`, SSE, ping), `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent` |
+| Node server: static files, data files, SSE, timers | `server/server.ts`: `createApp` (`readFile` / `writeFile`, `answer`, `openEvents`, `sendAll`, `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `tetEvent`, `teamChanged`, `serveStatic`, `runTimedChanges`, `start`) |
+| Cloudflare Worker + Durable Object | `worker/index.ts`: default `fetch` (routing, `PAGES`), class `Minimap` (storage keys `data`, `basketball`, `vote`, `fund`, `celebrate`, `pet`, `points` and `tet`, `alarm`, `syncAlarm`, `runTimedChanges`, `refreshFundIfDue`, SSE, ping), `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `tetEvent` |
 | Cloudflare settings (vars, bindings, build) | `wrangler.jsonc` |
-| Docker | `Dockerfile`, `docker-compose.yml` (data volume `minimap-data` → `/app/data`, holding `data.json`, `basketball.json`, `vote.json`, `fund.json`, `celebrate.json`, `pet.json` and `points.json`), `.dockerignore` |
+| Docker | `Dockerfile`, `docker-compose.yml` (data volume `minimap-data` → `/app/data`, holding `data.json`, `basketball.json`, `vote.json`, `fund.json`, `celebrate.json`, `pet.json`, `points.json` and `tet.json`), `.dockerignore` |
 | Types sent to the browser | `shared/types.ts` (`TeamState`, `TeamUser` (its `fund` and `celebration` are added by the browser, never sent), `ScheduledChange`, `Weather`, ...) |
 | Character design limits (server and editor) | `shared/look.ts` |
 | Frontend entry and page switch | `src/main.tsx` |
-| Fetch, live updates, errors in the browser | `src/lib/api.ts` (`api`, `subscribe`, which also takes features' named events such as `vote`, `fund`, `celebrate`, `pet` and `points`, `errorText`), `src/lib/hooks.ts` (`useTeamState` gives the state, with each user's fund standing and today's celebration added, the votes, the fund, the celebrations, the office cat and the points board, `useNow`, `useAmbience`, ...) |
+| Fetch, live updates, errors in the browser | `src/lib/api.ts` (`api`, `subscribe`, which also takes features' named events such as `vote`, `fund`, `celebrate`, `pet`, `points` and `tet`, `errorText`), `src/lib/hooks.ts` (`useTeamState` gives the state, with each user's fund standing and today's celebration added, the votes, the fund, the celebrations, the office cat, the points board and the Tết wishes, `useNow`, `useAmbience`, ...) |
 | Styles and shared controls | `src/styles/theme.ts`, `src/styles/ui.ts`, `src/styles/GlobalStyle.ts` |
 | 3D support and lost-context fallback | `src/lib/webgl.ts` (`supportsWebGL`), `src/lib/contextLoss.ts` (`watchContextLoss`, 10 s wait) |
 | CI (read-only token, safe for pull requests from forks) | `.github/workflows/check.yml` |
@@ -278,6 +278,13 @@ Paths are from the project root. Function names are given instead of line number
 | The tree's spot, colours and design (branches, blossoms, buds, lanterns, envelopes, light wires and bulbs, wish-card spots) as one 100 by 100 drawing both maps use | `src/lib/tetLook.ts` (`maiTreeSpot`, `MAI_MAX_SIZE`, `TET_COLOURS`, `TET_LIGHT_COLOURS`, `MAI_*`), `src/lib/tetLook.test.ts` |
 | 2D | `src/map/Tet2D.tsx` (`MaiTreeArt`, `MaiTree2D`: decoration only, `pointer-events: none`; lights from `--lamps`); `TET_DECOR` in `src/map/decor.tsx` (the front plant makes way); placed in `Map2D.tsx` (`SEASON_DECOR`, `maiTree`) |
 | 3D | `src/map/tet3d.ts` (`maiMaterials`, `createMaiTree` with an unwired click `proxy`, `animateMaiTree`, `MAI_MODEL`, `MAI_CARD_SPOTS_3D`), bulbs from `bulbs3d.ts`; in `scene3d.ts` section "Tết" (`addMaiTree`, `MAI_FIT`: a little smaller than the 2D tree, pot at the front of the corner, only the pot `block()`ed), `addOffice` (no front plant); room camera views fit their front edge (`near` in `fitDistance`) |
+| Wish rules shared by browser and server (one signed wish each, 1 to 150 code points after NFC, no control characters, open only in season by the team's `TZ`, "Wishes open on 16 Jan.", newest first) | `shared/tet.ts` (`cleanWish`, `wishLength`, `WishRuleError`, `wishSeason`, `nextTetSeason`, `closedText`, `newestFirst`, `MAX_WISH`, `MAX_WISHES`, `TetWish`, `TetView`), `shared/tet.test.ts` |
+| Wishes API: read (anyone), hang or edit, take down, admin take-down; queue with undo | `server/tet/core.ts`: `createTet` → `route()` with `GET /api/tet`, `PUT /api/tet/wish`, `DELETE /api/tet/wish`, `DELETE /api/tet/wish/:username` (admin); `change` (drops another season's wishes first, then queue, save, undo), `view`, `tick` |
+| Stored data | `TetData` (`season`: the Tết day the wishes belong to, `wishes` as pairs, at most 500): `data/tet.json` on Node, key `tet` on Cloudflare. No alarm: `view()` leaves out another season's wishes, and `tick` (run from `runTimedChanges` in both hosts) deletes them, saves and tells open maps, and tells them when a season opens |
+| Backup part, deleted people | `server/tet/core.ts`: `feature` (`checkWishes`, `forget`) |
+| Live updates | `onChange` → `event: tet` on `/api/events`, also sent when a stream opens; `useTeamState` gives it as `tet` |
+| Browser calls for the dialog, and what both maps draw: the cards (newest 24, each keeping its spot) and the bubble (8 s a wish, newest first, a new or edited wish next) | `src/lib/tetWishes.ts` (`hangWish`, `takeDownWish`, `adminTakeDownWish`, `withWish`, `withoutWish`, `wishCards`, `MAX_CARDS`, `bubbleAt`, `bubbleWish`, `BUBBLE_MS`), `src/lib/tetWishes.test.ts`. Work the cards and bubble out once in `MonitorPage.tsx` and pass them to both maps |
+| Tests | `shared/tet.test.ts`, `server/tet/tet.test.ts`, `src/lib/tetWishes.test.ts`, `src/lib/tetLook.test.ts`, the Tết wishes test in `worker/worker.test.ts` |
 
 ### Random member picker (claw machine)
 | Feature | Code |
@@ -297,7 +304,7 @@ Paths are from the project root. Function names are given instead of line number
 | What | Where |
 |---|---|
 | Test runner (fails when no tests run) | `scripts/run-tests.ts`, its own test `scripts/run-tests.test.ts` |
-| API tests (through a real Node server) | `server/server.test.ts` (`setup()` makes a temp data file), `server/basketball/basketball.test.ts`, `server/vote/vote.test.ts`, `server/celebrate/celebrate.test.ts`, `server/pet/pet.test.ts`, `server/points/points.test.ts` |
+| API tests (through a real Node server) | `server/server.test.ts` (`setup()` makes a temp data file), `server/basketball/basketball.test.ts`, `server/vote/vote.test.ts`, `server/celebrate/celebrate.test.ts`, `server/pet/pet.test.ts`, `server/points/points.test.ts`, `server/tet/tet.test.ts` |
 | Worker tests (real workerd) | `worker/worker.test.ts` |
 | Pure logic tests | `src/lib/*.test.ts`, `shared/*.test.ts` |
 | 20 pretend users | `scripts/sample-team.ts` (`npm run test-members`) |
