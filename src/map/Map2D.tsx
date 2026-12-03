@@ -451,8 +451,10 @@ const PersonBox = styled.div<{ $dimmed: boolean; $moving: boolean; $strolling: b
     `}
   }
 
-  /* Your own character can be picked up, also by touch, so the page mustn't scroll or select text instead. */
+  /* Your own character can be picked up, also by touch, so the page mustn't scroll or select text instead.
+     It also sits above the people around it, so your highlighted name is never hidden under theirs. */
   ${({ $draggable }) => $draggable && css`
+    z-index: 4;
     touch-action: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -676,6 +678,7 @@ function Person({ user, seat, layout, scale, dimmed, selected, onSelect, umbrell
         user={user}
         selected={selected}
         waiting={waiting}
+        me={Boolean(drag)}
         onSelect={onSelect}
         figure={
           <BadgeFigure $selected={selected}>

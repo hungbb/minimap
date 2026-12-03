@@ -46,7 +46,7 @@ export const BadgeFigure = styled.span<{ $selected?: boolean }>`
   `}
 `;
 
-export const BadgeName = styled.span<{ $selected?: boolean }>`
+export const BadgeName = styled.span<{ $selected?: boolean; $me?: boolean }>`
   position: relative;
   z-index: 3;
   max-width: 110px;
@@ -61,6 +61,13 @@ export const BadgeName = styled.span<{ $selected?: boolean }>`
   line-height: 1.35;
   white-space: nowrap;
   text-overflow: ellipsis;
+
+  /* Your own name, so you can find yourself at a glance among everyone else's. */
+  ${({ $me }) => $me && css`
+    background: ${theme.focus};
+    color: ${theme.white};
+    box-shadow: 0 0 0 2px ${theme.butter};
+  `}
 `;
 
 const BadgeStatus = styled.span`
@@ -134,11 +141,13 @@ interface BadgeProps {
   dimmed?: boolean;
   /** Invited to a vote shown on the map, and hasn't voted yet. */
   waiting?: boolean;
+  /** The person logged in on this browser: their name stands out so they can find themselves. */
+  me?: boolean;
   onSelect: SelectHandler;
 }
 
 // A person's name with their status: shown if short, behind a "!" if long.
-export function Badge({ user, figure, floating, selected, dimmed, waiting = false, onSelect }: BadgeProps) {
+export function Badge({ user, figure, floating, selected, dimmed, waiting = false, me = false, onSelect }: BadgeProps) {
   const status = shownStatus(user);
   const kind = statusKind(status);
   return (
@@ -148,7 +157,7 @@ export function Badge({ user, figure, floating, selected, dimmed, waiting = fals
       $dimmed={dimmed}
       data-badge
       data-username={user.username}
-      aria-label={`${status ? `${user.nickname}: ${status}` : user.nickname}${waiting ? ", hasn't voted yet" : ''}`}
+      aria-label={`${status ? `${user.nickname}: ${status}` : user.nickname}${me ? ' (you)' : ''}${waiting ? ", hasn't voted yet" : ''}`}
       onClick={(event) => onSelect(user.username, event.currentTarget)}
     >
       {kind === 'short' && <BadgeStatus>{status}</BadgeStatus>}
@@ -159,7 +168,7 @@ export function Badge({ user, figure, floating, selected, dimmed, waiting = fals
       )}
       <BallotMark on={waiting} />
       {figure}
-      <BadgeName $selected={selected}>{user.nickname}</BadgeName>
+      <BadgeName $selected={selected} $me={me} data-me={me || undefined}>{user.nickname}</BadgeName>
     </BadgeButton>
   );
 }
