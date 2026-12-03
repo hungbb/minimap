@@ -50,7 +50,8 @@ const View = styled.div<{ $namesOff: boolean }>`
   ${({ $namesOff }) =>
     $namesOff &&
     css`
-      ${BadgeName} {
+      /* Your own name stays, so you can still find yourself. */
+      ${BadgeName}:not([data-me]) {
         display: none;
       }
     `}
@@ -522,6 +523,7 @@ export default function Map3D({
             floating
             dimmed={isDimmed(user)}
             selected={selected === user.username}
+            me={user.username === mover}
             onSelect={onSelect}
           />,
           label,
