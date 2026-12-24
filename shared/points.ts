@@ -58,7 +58,7 @@ export interface Adjustment {
 export interface PointsView {
   settings: PointsSettings;
   day: string;
-  /** Everyone's balance, highest first, with the points they have earned today and not claimed yet. */
+  /** Everyone's balance, in no order of rank, with the points they have earned today and not claimed yet. */
   board: { username: string; balance: number; toClaim: number }[];
   /** The morning reset, when unclaimed points are lost. */
   resetAt: string;

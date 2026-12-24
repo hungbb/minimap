@@ -1,9 +1,10 @@
 // The office cat on the 2D map: it sits on the main office floor, curls up asleep when nobody
-// is in, shows its mood on its face, and hops when someone feeds it. Clicking it opens its card.
-import type { CSSProperties } from 'react';
+// is in, shows its mood on its face, and hops when someone feeds it. Now and then it trots over to
+// someone it likes and greets them, with hearts (see useCatVisit.ts). Clicking it opens its card.
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import { moodText, type PetMood } from '../../shared/pet.ts';
-import { CAT, STAGE_SCALE, type PetShown } from '../lib/petLook.ts';
+import { CAT, GREETINGS, STAGE_SCALE, type Greeting, type PetShown } from '../lib/petLook.ts';
 
 const INK = '#2a2657';
 
@@ -27,6 +28,44 @@ const drift = keyframes`
   to { opacity: 0; transform: translate(6px, -10px); }
 `;
 
+const trot = keyframes`
+  to { transform: translateY(-9%) rotate(3deg); }
+`;
+const purr = keyframes`
+  from { transform: translateX(-1%); }
+  to { transform: translateX(1%); }
+`;
+const rub = keyframes`
+  from { transform: translateX(-9%) rotate(-7deg); }
+  to { transform: translateX(9%) rotate(9deg); }
+`;
+const roll = keyframes`
+  0%, 100% { transform: none; }
+  15%, 45%, 75% { transform: rotate(165deg); }
+  30%, 60%, 85% { transform: rotate(198deg); }
+`;
+const heartUp = keyframes`
+  from { opacity: 0; transform: translate(-50%, 0) scale(.4); }
+  20% { opacity: 1; }
+  to { opacity: 0; transform: translate(calc(-50% + var(--dx)), -46px) scale(1.15); }
+`;
+
+const Heart = styled.i`
+  position: absolute;
+  left: 50%;
+  top: 10%;
+  opacity: 0;
+  color: #ff4f87;
+  font-size: 15px;
+  font-style: normal;
+  line-height: 1;
+  pointer-events: none;
+  animation: ${heartUp} 1.5s ease-out forwards;
+`;
+
+/** How long the cat takes to trot over to someone, in ms. */
+export const TROT_MS = 1600;
+
 const Spot = styled.button<{ $mood: PetMood }>`
   position: absolute;
   z-index: 3;
@@ -34,7 +73,10 @@ const Spot = styled.button<{ $mood: PetMood }>`
   border: 0;
   background: transparent;
   transform: translate(-50%, -100%);
+  transition: left ${TROT_MS}ms linear, top ${TROT_MS}ms linear;
   cursor: pointer;
+
+  [data-reflow] & { transition: none; }
 
   /* Big enough to tap, even for a kitten. */
   &::before {
@@ -65,7 +107,11 @@ const Spot = styled.button<{ $mood: PetMood }>`
   [data-cat-z] { animation: ${drift} 2.4s ease-out infinite; }
   [data-cat-z]:nth-of-type(2) { animation-delay: 1.2s; }
   &[data-cheer] [data-cat-hop] { animation: ${hop} 0.8s ease-out; }
-  [data-cat-hop] { transform-box: fill-box; }
+  [data-cat-hop] { transform-box: fill-box; transform-origin: 50% 60%; }
+  &[data-act='trot'] [data-cat-hop] { animation: ${trot} .22s ease-in-out infinite alternate; }
+  &[data-act='purr'] [data-cat-hop] { animation: ${purr} .09s linear infinite alternate; }
+  &[data-act='rub'] [data-cat-hop] { animation: ${rub} .55s ease-in-out infinite alternate; }
+  &[data-act='roll'] [data-cat-hop] { animation: ${roll} ${GREETINGS.roll.seconds}s ease-in-out; }
 
   ${({ $mood }) =>
     $mood === 'sleeping' &&
@@ -169,16 +215,41 @@ interface OfficeCat2DProps {
   y: string;
   /** A grown cat's width, in pixels. */
   width: number;
+  /** What it is doing beside the person it visits, or `trot` on the way there. */
+  act?: Greeting | 'trot' | null;
+  /** Beside someone, or on the way: in front of them, without its name over theirs. */
+  visiting?: boolean;
   onOpen: (trigger: HTMLElement) => void;
 }
 
-export function OfficeCat2D({ pet, x, y, width, onOpen }: OfficeCat2DProps) {
-  const style = { left: x, top: y, width: Math.max(18, width * STAGE_SCALE[pet.stage]) } as CSSProperties;
+/** Hearts that float up once from whatever holds them. A new key plays them again. */
+export function Hearts({ count }: { count: number }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, i) => (
+        <Heart key={i} data-heart aria-hidden="true" style={{ '--dx': `${((i * 29) % 56) - 28}px`, animationDelay: `${i * 0.11}s`, fontSize: 12 + ((i * 7) % 9) } as CSSProperties}>
+          ♥
+        </Heart>
+      ))}
+    </>
+  );
+}
+
+export function OfficeCat2D({ pet, x, y, width, act = null, visiting = false, onOpen }: OfficeCat2DProps) {
+  // A few hearts for each feed after the map opened.
+  const firstCheer = useRef(pet.cheer);
+  const [fedAt, setFedAt] = useState(0);
+  useEffect(() => {
+    if (pet.cheer > firstCheer.current) setFedAt(pet.cheer);
+  }, [pet.cheer]);
+  const hearts = act && act !== 'trot' ? GREETINGS[act].hearts : 0;
+  const style = { left: x, top: y, width: Math.max(18, width * STAGE_SCALE[pet.stage]), zIndex: visiting ? 4 : undefined } as CSSProperties;
   return (
     <Spot
       type="button"
       data-office-cat
-      data-cheer={pet.cheer > 0 || undefined}
+      data-cheer={(pet.cheer > 0 && !act) || undefined}
+      data-act={act ?? undefined}
       $mood={pet.mood}
       style={style}
       aria-haspopup="dialog"
@@ -188,7 +259,9 @@ export function OfficeCat2D({ pet, x, y, width, onOpen }: OfficeCat2DProps) {
       {/* A new key restarts the hop each time someone feeds it. Only the art is keyed: the card
           keeps this button as its anchor, and keyboard focus stays on it. */}
       <CatArt key={pet.cheer} mood={pet.mood} />
-      <Name>{pet.name}</Name>
+      {!visiting && <Name>{pet.name}</Name>}
+      {fedAt > 0 && <Hearts key={`fed-${fedAt}`} count={4} />}
+      {hearts > 0 && <Hearts key={act} count={hearts} />}
     </Spot>
   );
 }

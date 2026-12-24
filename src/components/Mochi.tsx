@@ -1,14 +1,16 @@
+// The 2D character: its body and face, what it wears from the shop, its fund look and its party hat.
 import { useId, type ReactNode } from 'react';
 import styled from 'styled-components';
 import type { CelebrationKind } from '../../shared/celebrate.ts';
-import type { Accessory } from '../../shared/look.ts';
+import type { Accessory, Stroke } from '../../shared/look.ts';
 import type { TeamUser } from '../../shared/types.ts';
 import { BALLOON, PARTY_DOTS, PARTY_HAT } from '../lib/celebrateLook.ts';
 import { strokePath } from '../lib/drawing.ts';
-import { CLOUD, fundArt, GOLD, GOLD_DARK, RAIN, userFundTier } from '../lib/fundLook.ts';
-import { lookFor, type Look } from '../lib/look.ts';
-import { MUSTACHE_SMILE_DROP, wornStrokes } from '../lib/wornItems.ts';
+import { CLOUD, fundArt, GOLD, GOLD_DARK, RAIN } from '../lib/fundLook.ts';
+import { userLook, type Look } from '../lib/look.ts';
+import { SKINS, wearArt } from '../lib/shopArt.ts';
 import { theme } from '../styles/theme.ts';
+import { AURA_BEHIND, AURA_FRONT, BACK_ART, HEAD_ART, HEAD_BEHIND, SKIN_STARS } from './WearArt.tsx';
 
 const INK = theme.ink;
 
@@ -60,14 +62,6 @@ const ACCESSORY_ART: Record<Accessory, ReactNode> = {
 
 // These sit behind the head; the others sit on top of it.
 const BEHIND_HEAD = new Set<Accessory>(['ears', 'party']);
-
-const HAT = (
-  <>
-    <rect x="18" y="1" width="28" height="13" rx="2" fill={INK} />
-    <rect x="18" y="9" width="28" height="4" fill="#ff6f9f" />
-    <ellipse cx="32" cy="14" rx="21" ry="3" fill={INK} />
-  </>
-);
 
 // The fund's top hat: taller than the everyday hat, with a gold band.
 const TOP_HAT = (
@@ -134,82 +128,101 @@ const MOUTHS = { smile: 'q4 4 8 0', frown: 'm0 4q4-4 8 0', flat: 'm1 2h6' } as c
 
 const BODY_PATH = 'M32 13c15 0 24 13 24 27 0 12-10 18-24 18S8 52 8 40c0-14 9-27 24-27Z';
 
+function Lines({ strokes }: { strokes: readonly Stroke[] }) {
+  return (
+    <>
+      {strokes.map((stroke, i) => (
+        <path key={i} d={strokePath(stroke)} fill="none" stroke={stroke.color} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />
+      ))}
+    </>
+  );
+}
+
 /** The character's shapes, for placing inside an SVG. */
-export function MochiArt({ look }: { look: Pick<Look, 'color' | 'accessory' | 'wearing' | 'strokes'> & Partial<Pick<Look, 'fund' | 'party'>> }) {
-  const { color, accessory, wearing, strokes } = look;
+export function MochiArt({ look }: { look: Pick<Look, 'color' | 'accessory'> & Partial<Pick<Look, 'fund' | 'party' | 'wear'>> }) {
+  const { accessory } = look;
   const fund = fundArt(look.fund ?? null);
-  // A party hat wins on the day. Otherwise the fund's headwear wins over the person's hat, and
-  // any of them takes the place of the automatic accessory.
+  const wear = wearArt(look.wear);
+  const skin = wear.skin ? SKINS[wear.skin] : undefined;
+  // Cat ears and the automatic ears take the body's color, which is the top of a special skin.
+  const color = skin ? skin.top : look.color;
+  // A party hat wins on the day. Otherwise the fund's headwear wins over what the person wears,
+  // and any of them takes the place of the automatic accessory.
   const party = look.party ?? null;
   const headwear = party ? null : fund.headwear;
-  const hasHat = !party && !headwear && wearing.includes('hat');
-  const art = party || hasHat || headwear ? null : ACCESSORY_ART[accessory];
-  const onBody = [...strokes, ...fund.strokes];
+  const head = !party && !headwear ? wear.head : null;
+  const art = party || head || headwear ? null : ACCESSORY_ART[accessory];
   const behind = BEHIND_HEAD.has(accessory);
-  const clipId = useId();
+  const id = useId();
+  const clip = `url(#${id}c)`;
+  // The fund's mouth wins over a bought one, so nobody can smile a debt away.
+  const ownMouth = wear.mouth && fund.mouth === 'smile';
   return (
     <g style={{ color }}>
+      <clipPath id={`${id}c`}>
+        <path d={BODY_PATH} />
+      </clipPath>
+      {skin && (
+        <linearGradient id={`${id}g`} x1="0" y1="0" x2="0.6" y2="1">
+          <stop offset="0" stopColor={skin.top} />
+          <stop offset="1" stopColor={skin.bottom} />
+        </linearGradient>
+      )}
+      {wear.aura && AURA_BEHIND[wear.aura]}
+      {wear.back && BACK_ART[wear.back]}
+      {head && HEAD_BEHIND[head]}
       {behind && art}
-      <path d={BODY_PATH} fill={color} stroke={INK} strokeWidth="3" />
-      <circle cx="23" cy="36" r="3.3" fill={INK} />
-      <circle cx="41" cy="36" r="3.3" fill={INK} />
-      <path
-        d={`M28 ${wearing.includes('mustache') ? 41 + MUSTACHE_SMILE_DROP : 41}${MOUTHS[fund.mouth]}`}
-        fill="none"
-        stroke={INK}
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-      <ellipse cx="16.5" cy="43" rx="4" ry="2.6" fill="#ff7b9c" opacity=".55" />
-      <ellipse cx="47.5" cy="43" rx="4" ry="2.6" fill="#ff7b9c" opacity=".55" />
-      {onBody.length > 0 && (
+      <path d={BODY_PATH} fill={skin ? `url(#${id}g)` : color} stroke={INK} strokeWidth="3" />
+      {skin?.stars && (
+        <g clipPath={clip}>
+          {SKIN_STARS.map(([x, y], i) => (
+            <circle key={i} data-wear="twinkle" style={{ animationDelay: `${i * 0.2}s` }} cx={x} cy={y} r="1" fill="#fff" />
+          ))}
+        </g>
+      )}
+      {skin?.shine && (
+        <g clipPath={clip}>
+          <path d="M14 10h8L8 62H0Z" fill="#fff" opacity=".45" />
+        </g>
+      )}
+      <g clipPath={clip}>
+        <Lines strokes={wear.clipped} />
+      </g>
+      {!wear.eyes && (
         <>
-          <clipPath id={clipId}>
-            <path d={BODY_PATH} />
-          </clipPath>
-          <g clipPath={`url(#${clipId})`}>
-            {onBody.map((stroke, i) => (
-              <path
-                key={i}
-                d={strokePath(stroke)}
-                fill="none"
-                stroke={stroke.color}
-                strokeWidth={stroke.width}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ))}
-          </g>
+          <circle cx="23" cy="36" r="3.3" fill={INK} />
+          <circle cx="41" cy="36" r="3.3" fill={INK} />
         </>
       )}
-      {wornStrokes(wearing).map((stroke, i) => (
-        <path
-          key={i}
-          d={strokePath(stroke)}
-          fill="none"
-          stroke={stroke.color}
-          strokeWidth={stroke.width}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ))}
+      {!ownMouth && <path d={`M28 ${41 + wear.mouthDrop}${MOUTHS[fund.mouth]}`} fill="none" stroke={INK} strokeWidth="2.5" strokeLinecap="round" />}
+      {!wear.cheeks && (
+        <>
+          <ellipse cx="16.5" cy="43" rx="4" ry="2.6" fill="#ff7b9c" opacity=".55" />
+          <ellipse cx="47.5" cy="43" rx="4" ry="2.6" fill="#ff7b9c" opacity=".55" />
+        </>
+      )}
+      <Lines strokes={ownMouth ? wear.strokes : wear.strokes.filter((stroke) => !wear.mouthStrokes.includes(stroke))} />
+      <g clipPath={clip}>
+        <Lines strokes={fund.strokes} />
+      </g>
       {!behind && art}
-      {hasHat && HAT}
+      {head && HEAD_ART[head]}
       {headwear === 'tophat' && TOP_HAT}
       {headwear === 'crown' && CROWN}
       {party && PARTY_HAT_ART}
       {fund.cloud && RAIN_CLOUD}
       {fund.fly && FLY}
       {fund.sparkles && SPARKLES}
+      {wear.aura && AURA_FRONT[wear.aura]}
       {party && <Balloon kind={party} />}
     </g>
   );
 }
 
-export function Mochi({ user }: { user: Pick<TeamUser, 'username' | 'look' | 'fund' | 'celebration'> }) {
+export function Mochi({ user }: { user: Pick<TeamUser, 'username' | 'look' | 'fund' | 'celebration' | 'wear'> }) {
   return (
     <MochiSvg viewBox="0 0 64 62" aria-hidden="true">
-      <MochiArt look={lookFor(user.username, user.look, userFundTier(user), user.celebration ?? null)} />
+      <MochiArt look={userLook(user)} />
     </MochiSvg>
   );
 }

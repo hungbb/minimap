@@ -1,6 +1,8 @@
 // A character starts from its username, so it stays the same until someone decorates it.
 import type { CelebrationKind } from '../../shared/celebrate.ts';
-import type { FundTier } from '../../shared/fund.ts';
+import { shownTier, type FundTier } from '../../shared/fund.ts';
+import type { Equipped } from '../../shared/shop.ts';
+import type { TeamUser } from '../../shared/types.ts';
 import { ACCESSORIES, type Accessory, type CharacterDesign } from '../../shared/look.ts';
 
 export const DEFAULT_COLORS = ['#ff9cc2', '#ffc46b', '#ffe27a', '#9fe89a', '#7fe0d6', '#8fc9ff', '#b7a6ff', '#f5a6f0'] as const;
@@ -13,6 +15,8 @@ export interface Look extends CharacterDesign {
   fund: FundTier | null;
   /** A birthday or work anniversary today: a party hat and a balloon (see celebrateLook.ts). */
   party: CelebrationKind | null;
+  /** What they wear from the shop (see shopArt.ts). */
+  wear: Equipped;
 }
 
 function hash(text: string): number {
@@ -25,10 +29,16 @@ function hash(text: string): number {
 }
 
 export function defaultDesign(username: string): CharacterDesign {
-  return { color: DEFAULT_COLORS[hash(username) % DEFAULT_COLORS.length] ?? DEFAULT_COLORS[0], wearing: [], strokes: [] };
+  return { color: DEFAULT_COLORS[hash(username) % DEFAULT_COLORS.length] ?? DEFAULT_COLORS[0] };
 }
 
-export function lookFor(username: string, design?: CharacterDesign | null, fund: FundTier | null = null, party: CelebrationKind | null = null): Look {
+export function lookFor(
+  username: string,
+  design?: CharacterDesign | null,
+  fund: FundTier | null = null,
+  party: CelebrationKind | null = null,
+  wear: Equipped = {},
+): Look {
   const h = hash(username);
   return {
     ...(design ?? defaultDesign(username)),
@@ -36,7 +46,13 @@ export function lookFor(username: string, design?: CharacterDesign | null, fund:
     phase: (h >>> 16) % 7,
     fund,
     party,
+    wear,
   };
+}
+
+/** How a user's character looks now: their color, what they wear, their fund look and today's party. */
+export function userLook(user: Pick<TeamUser, 'username' | 'look' | 'fund' | 'celebration' | 'wear'>): Look {
+  return lookFor(user.username, user.look, shownTier(user.fund), user.celebration ?? null, user.wear);
 }
 
 export const SHORT_STATUS = 14;

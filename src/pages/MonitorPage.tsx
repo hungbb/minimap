@@ -17,7 +17,6 @@ import { api, ApiFailure, errorText } from '../lib/api.ts';
 import { wishReactions } from '../lib/celebrateLook.ts';
 import { moverFor, withMove, type PendingMove } from '../lib/dragMove.ts';
 import { newFeed, petShown } from '../lib/petLook.ts';
-import { topLeaders } from '../lib/noticeBoard.ts';
 import { useAmbience, useMapWishes, useNow, useReducedMotion, useSeason, useSettled, useTeamState } from '../lib/hooks.ts';
 import { isTet } from '../lib/season.ts';
 import { PANEL_SETTLE_MS, wishPlace, type ShownWish } from '../lib/tetWishes.ts';
@@ -617,9 +616,6 @@ export function MonitorPage() {
     lastPet.current = petView;
   }, [petView]);
   const pet = useMemo(() => (state ? petShown(petView, state, cheer) : null), [petView, state, cheer]);
-  // The notice board's points note. Compared as text, so a new board with the same leaders doesn't redraw the 3D board.
-  const leadersText = JSON.stringify(state ? topLeaders(points, state.users) : null);
-  const leaders = useMemo(() => JSON.parse(leadersText) as ReturnType<typeof topLeaders>, [leadersText]);
   // At Tết: the wishes' cards and bubble, worked out once here so both maps show the same.
   const wishes = useMapWishes(isTet(season) ? tetView?.wishes ?? null : null);
   // When the map has no room for the wish bubble, or the 3D camera looks elsewhere, the side
@@ -702,7 +698,7 @@ export function MonitorPage() {
     if (state && selection && !selectedUser) closeCard();
   }, [state, selection, selectedUser, closeCard]);
 
-  const mapProps = state && { state, isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, leaders, voteMarks, reactions, mover, onMove: moveMe };
+  const mapProps = state && { state, isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
 
   return (
     <Page>

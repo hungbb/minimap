@@ -37,17 +37,19 @@ async function setup(t: TestContext) {
     for (const username of usernames) {
       await api('POST', '/api/admin/users', { username }, ADMIN);
       tokens.set(username, (await api('POST', '/api/claim', { username, pin: '1234' })).json.token);
+      await api('POST', '/api/points/admin/adjust', { username, amount: 1000, reason: 'Cat food' }, ADMIN);
+      await api('POST', '/api/shop/buy', { item: 'food.kibble', quantity: 10 }, as(username));
     }
   }
   const as = (username: string) => ({ Authorization: `Bearer ${tokens.get(username)}` });
   const view = async (): Promise<PetView> => (await api('GET', '/api/pet')).json;
-  const feed = (username: string) => api('POST', '/api/pet/feed', {}, as(username));
+  const feed = (username: string, food = 'kibble') => api('POST', '/api/pet/feed', { food }, as(username));
   async function restart() {
     await app.stop();
     app = createApp(options);
     port = await app.start(0);
   }
-  return { api, join, view, feed, restart, clock, petFile, dataFile };
+  return { api, as, join, view, feed, restart, clock, petFile, dataFile };
 }
 
 test('a new team starts with a kitten named Miu', async (t) => {
@@ -56,12 +58,12 @@ test('a new team starts with a kitten named Miu', async (t) => {
   assert.deepEqual([pet.name, pet.stage, pet.fed, pet.goodDays, pet.toGrow], ['Miu', 'kitten', [], 0, 5]);
 });
 
-test('people feed it once a day after logging in, and the feeds are saved in its own file', async (t) => {
+test('people feed it after logging in, count once each, and the feeds are saved in its own file', async (t) => {
   const { api, join, view, feed, restart, petFile, dataFile } = await setup(t);
   await join('lan', 'bob');
   assert.equal((await api('POST', '/api/pet/feed')).status, 401);
   assert.equal((await feed('lan')).status, 200);
-  assert.deepEqual((await feed('lan')).json.fed, ['lan']);
+  assert.deepEqual((await feed('lan')).json.pet.fed, ['lan']);
   await feed('bob');
   assert.deepEqual(JSON.parse(fs.readFileSync(petFile, 'utf8')).fed, ['lan', 'bob']);
   assert.equal(JSON.parse(fs.readFileSync(dataFile, 'utf8')).pet, undefined);
@@ -112,16 +114,34 @@ test('the cat goes into the backup, and deleted people drop out of today’s fee
   assert.deepEqual((await view()).fed, ['lan', 'bob']);
 });
 
-test('two feeds from one person queued behind a slow save count once', async () => {
+test('feeding takes food the person has, raises their affection, and stops at three a day', async (t) => {
+  const { api, as, join, view, feed, clock } = await setup(t);
+  await join('lan', 'bob');
+  assert.equal((await feed('lan', 'cake')).status, 400);
+  assert.equal((await feed('lan', 'salmon')).status, 409, 'none bought');
+  await api('POST', '/api/shop/buy', { item: 'food.salmon' }, as('lan'));
+  const fed = await feed('lan', 'salmon');
+  assert.deepEqual(fed.json.me, { food: { kibble: 10, tuna: 0, salmon: 0 }, feedsToday: 1, affinity: 12 });
+  await feed('lan');
+  assert.equal((await feed('lan')).status, 200);
+  assert.equal((await feed('lan')).status, 409, 'full for today');
+  assert.deepEqual((await view()).affinity, [['lan', 14]]);
+  assert.equal((await api('GET', '/api/pet/me', undefined, as('lan'))).json.food.kibble, 8);
+  assert.equal((await api('GET', '/api/pet')).json.food, undefined, 'what people carry is private');
+
+  clock.now = new Date('2026-11-11T12:00:00Z');
+  assert.equal((await feed('lan')).json.me.affinity, 15);
+});
+
+test('feeds from one person queued behind a slow save never go past the limit or the food', async () => {
   const { createPet } = await import('./core.ts');
   let release = () => {};
-  const saves: string[][] = [];
+  let saves = 0;
   const pet = createPet({
-    saved: null,
-    save: async (data) => {
-      saves.push(data.fed);
+    saved: { food: [['lan', { kibble: 2 }]] },
+    save: async () => {
       // The first save waits, so the next feeds queue up behind it.
-      if (saves.length === 1) await new Promise<void>((done) => (release = done));
+      if (++saves === 1) await new Promise<void>((done) => (release = done));
     },
     team: {
       player: () => ({ username: 'lan', pinVersion: 1 }),
@@ -135,14 +155,12 @@ test('two feeds from one person queued behind a slow save count once', async () 
     now: () => new Date('2026-11-10T12:00:00Z'),
     timeZone: 'UTC',
   });
-  const req = { method: 'POST', url: new URL('http://x/api/pet/feed'), header: () => undefined, readJson: async () => ({}) };
+  const req = { method: 'POST', url: new URL('http://x/api/pet/feed'), header: () => undefined, readJson: async () => ({ food: 'kibble' }) };
   const slow = pet.tick();
-  const first = pet.handle(req);
-  const second = pet.handle(req);
+  const feeds = [pet.handle(req), pet.handle(req), pet.handle(req)];
   await new Promise((done) => setTimeout(done, 10));
   release();
   await slow;
-  const replies = await Promise.all([first, second]);
-  assert.deepEqual(replies.map((reply) => (reply?.body as PetView).fed), [['lan'], ['lan']]);
-  assert.deepEqual(saves.at(-1), ['lan']);
+  assert.deepEqual((await Promise.all(feeds)).map((reply) => reply?.status), [200, 200, 409]);
+  assert.deepEqual([pet.view().fed, pet.affinityOf('lan')], [['lan'], 2]);
 });

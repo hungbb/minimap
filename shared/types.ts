@@ -2,6 +2,7 @@
 import type { CelebrationKind } from './celebrate.ts';
 import type { FundPerson } from './fund.ts';
 import type { CharacterDesign } from './look.ts';
+import type { Equipped } from './shop.ts';
 
 export interface Place {
   id: string;
@@ -39,6 +40,8 @@ export interface TeamUser {
   fund?: Omit<FundPerson, 'username'>;
   /** What they celebrate today. Added by the browser from the `celebrate` event, never sent here. */
   celebration?: CelebrationKind;
+  /** What they wear from the shop. Added by the browser from the `shop` event, never sent here. */
+  wear?: Equipped;
 }
 
 /** A successful self-edit includes canonical public values for immediate UI updates. */

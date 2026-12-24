@@ -6,7 +6,7 @@ import type { TeamUser } from '../../shared/types.ts';
 const users: TeamUser[] = ['An', 'Binh', 'Chi'].map((username) => ({
   username,
   nickname: username,
-  look: { color: '#aa99ff', wearing: ['hat'], strokes: [] },
+  look: { color: '#aa99ff' },
   place: null,
   status: '',
   updatedAt: null,
@@ -19,7 +19,7 @@ test('the authenticated member uses their saved character and cheers come from o
     cast.crowd.map((user) => user.username),
     ['An', 'Chi'],
   );
-  assert.deepEqual(cast.player.look?.wearing, ['hat']);
+  assert.equal(cast.player.look?.color, '#aa99ff');
 });
 test('guests and missing members have a player without borrowing a teammate identity', () => {
   const guest = basketballCast(users, null);

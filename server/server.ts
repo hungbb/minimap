@@ -10,6 +10,7 @@ import { createCelebrate } from './celebrate/core.ts';
 import { createFund } from './fund/core.ts';
 import { createPet } from './pet/core.ts';
 import { createPoints } from './points/core.ts';
+import { createShop, takeOldWearing } from './shop/core.ts';
 import { createTet } from './tet/core.ts';
 import { FUND_EVERY_MS } from '../shared/fund.ts';
 import { createVote } from './vote/core.ts';
@@ -43,7 +44,7 @@ const MIME: Record<string, string> = {
 };
 
 // React decides which page to show, so these all serve the same file.
-const PAGES = new Set(['/', '/me', '/account', '/admin', '/vote', '/points']);
+const PAGES = new Set(['/', '/me', '/account', '/admin', '/vote', '/points', '/shop']);
 
 function readFile(file: string): any {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
@@ -66,6 +67,7 @@ export function createApp({ dataFile, publicDir = path.join(ROOT, 'dist'), ...op
   const petFile = path.join(path.dirname(dataFile), 'pet.json');
   const celebrateFile = path.join(path.dirname(dataFile), 'celebrate.json');
   const pointsFile = path.join(path.dirname(dataFile), 'points.json');
+  const shopFile = path.join(path.dirname(dataFile), 'shop.json');
   const tetFile = path.join(path.dirname(dataFile), 'tet.json');
 
   // Points start and end stays when people move. They are created after the core, so this
@@ -73,6 +75,7 @@ export function createApp({ dataFile, publicDir = path.join(ROOT, 'dist'), ...op
   let teamChanged = () => {};
   const teamSaved = readFile(dataFile);
   const oldBasketball = takeOldBasketball(teamSaved);
+  const oldWearing = takeOldWearing(teamSaved);
   const core = createCore({
     ...options,
     saved: teamSaved,
@@ -151,6 +154,25 @@ data: ${JSON.stringify(view)}
   core.attach(points.feature);
   teamChanged = () => void points.observe();
 
+  // The shop pays with reward points and hands cat food to the cat, so it comes after both.
+  const shop = createShop({
+    saved: readFile(shopFile),
+    save: (data) => writeFile(shopFile, data),
+    team: core.team,
+    wallet: points,
+    cat: pet,
+    oldWearing,
+    onChange: (view) => sendAll(shopEvent(view)),
+    now: options.now,
+  });
+  core.attach(shop.feature);
+  // Hats and glasses from the team's file get their own file before the team's is written without them.
+  if (oldWearing) void shop.save();
+
+  function shopEvent(view: unknown): string {
+    return `event: shop\ndata: ${JSON.stringify(view)}\n\n`;
+  }
+
   // New Year wishes on the Tết tree too. The team's time zone decides when the season opens.
   const tet = createTet({
     saved: readFile(tetFile),
@@ -195,7 +217,7 @@ data: ${JSON.stringify(people)}
 
   async function answer(req: ApiRequest) {
     return (await basketball.handle(req)) ?? (await votes.handle(req)) ?? (await fund.handle(req)) ?? (await celebrate.handle(req))
-      ?? (await pet.handle(req)) ?? (await points.handle(req)) ?? (await tet.handle(req)) ?? (await core.handle(req));
+      ?? (await pet.handle(req)) ?? (await points.handle(req)) ?? (await shop.handle(req)) ?? (await tet.handle(req)) ?? (await core.handle(req));
   }
 
   function readJson(req: Req, maxBytes = MAX_BODY): Promise<JsonBody> {
@@ -237,6 +259,7 @@ data: ${JSON.stringify(people)}
     res.write(celebrateEvent(celebrate.view()));
     res.write(petEvent(pet.view()));
     res.write(pointsEvent(points.view()));
+    res.write(shopEvent(shop.view()));
     res.write(tetEvent(tet.view()));
     sseClients.add(res);
     req.on('close', () => sseClients.delete(res));

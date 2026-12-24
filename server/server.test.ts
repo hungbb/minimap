@@ -491,10 +491,7 @@ test('every page serves the React app, and built files can be cached for good', 
   assert.equal((await fetch(`http://127.0.0.1:${port}/nope`)).status, 404);
 });
 
-const DESIGN = {
-  color: '#8d5524',
-  strokes: [{ color: '#2a2657', width: 3, points: [20.04, 30, 30, 40] }],
-};
+const DESIGN = { color: '#8d5524' };
 
 test('someone can save and reset their character, without changing "updated at"', async (t) => {
   const { api, addUser, claim, me, clock } = await setup(t);
@@ -512,7 +509,6 @@ test('someone can save and reset their character, without changing "updated at"'
   assert.equal((await me(token, { look: DESIGN })).status, 200);
   const saved = await read('a');
   assert.equal(saved.look?.color, '#8d5524');
-  assert.deepEqual(saved.look?.strokes[0]?.points, [20, 30, 30, 40], 'rounded to one decimal place');
   assert.equal(saved.updatedAt, statusTime);
   assert.equal((await read('b')).look, null, 'only their own character changes');
 
@@ -543,34 +539,21 @@ test('a new nickname alone keeps "updated at", which is about where someone is',
   assert.equal((await read()).updatedAt, clock.now.toISOString(), 'a status sent with the nickname still counts');
 });
 
-test('accessories are saved in a fixed order, without repeats', async (t) => {
-  const { api, addUser, claim, me } = await setup(t);
-  await addUser('a');
-  const token = await claim('a');
-  const read = async (): Promise<TeamUser> => (await api('GET', '/api/state')).json.users[0];
-
-  assert.equal((await me(token, { look: { ...DESIGN, wearing: ['mustache', 'hat', 'hat'] } })).status, 200);
-  assert.deepEqual((await read()).look?.wearing, ['hat', 'mustache']);
-
-  assert.equal((await me(token, { look: DESIGN })).status, 200, 'wearing nothing is fine');
-  assert.deepEqual((await read()).look?.wearing, []);
-
-  assert.equal((await me(token, { look: { ...DESIGN, wearing: ['crown'] } })).status, 400);
-  assert.equal((await me(token, { look: { ...DESIGN, wearing: 'hat' } })).status, 400);
-});
-
-test('characters saved before accessories existed still load', async (t) => {
+test('characters saved with drawings and worn items keep their color, and the items move to the shop', async (t) => {
   const { app, dataFile, port } = await setup(t);
   await app.stop();
   const saved = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
-  saved.users.push({ username: 'old', nickname: 'old', place: null, status: '', updatedAt: null, pinHash: null, pinVersion: 1, look: { color: '#ffffff', strokes: [] } });
+  saved.users.push({ username: 'old', nickname: 'old', place: null, status: '', updatedAt: null, pinHash: null, pinVersion: 1, look: { color: '#ffffff', wearing: ['hat', 'glasses'], strokes: [{ color: '#2a2657', width: 3, points: [20, 30, 30, 40] }] } });
   fs.writeFileSync(dataFile, JSON.stringify(saved));
 
   const reopened = createApp({ dataFile, adminPassword: 'secret' });
   const newPort = await reopened.start(port);
   t.after(() => reopened.stop());
   const state = (await (await fetch(`http://127.0.0.1:${newPort}/api/state`)).json()) as TeamState;
-  assert.deepEqual(state.users[0]?.look, { color: '#ffffff', wearing: [], strokes: [] });
+  assert.deepEqual(state.users[0]?.look, { color: '#ffffff' });
+  const shop = (await (await fetch(`http://127.0.0.1:${newPort}/api/shop`)).json()) as { equipped: unknown };
+  assert.deepEqual(shop.equipped, [['old', { head: 'head.hat', face: 'face.glasses' }]], 'they keep wearing what they wore');
+  assert.deepEqual(JSON.parse(fs.readFileSync(dataFile, 'utf8')).users[0].look, { color: '#ffffff' }, 'the drawing is gone from the team file');
 });
 
 test('Out of Office is a place people can choose, cleared by the morning reset', async (t) => {
@@ -589,23 +572,7 @@ test('only valid characters are saved', async (t) => {
   const { addUser, claim, me } = await setup(t);
   await addUser('a');
   const token = await claim('a');
-  const stroke = DESIGN.strokes[0]!;
-  const bad = [
-    { ...DESIGN, color: 'red' },
-    { ...DESIGN, color: '#12345' },
-    { ...DESIGN, strokes: 'nope' },
-    { color: '#ffffff' },
-    { ...DESIGN, strokes: [null] },
-    { ...DESIGN, strokes: [{ ...stroke, color: 'url(javascript:alert(1))' }] },
-    { ...DESIGN, strokes: [{ ...stroke, width: 99 }] },
-    { ...DESIGN, strokes: [{ ...stroke, points: [] }] },
-    { ...DESIGN, strokes: [{ ...stroke, points: [1, 2, 3] }] },
-    { ...DESIGN, strokes: [{ ...stroke, points: [1, '2'] }] },
-    { ...DESIGN, strokes: [{ ...stroke, points: [500, 2] }] },
-    { ...DESIGN, strokes: [{ ...stroke, points: [32, 40, 32, 5] }] },
-    { ...DESIGN, strokes: Array.from({ length: 41 }, () => stroke) },
-    { ...DESIGN, strokes: [{ ...stroke, points: Array.from({ length: 1202 }, () => 32) }] },
-  ];
+  const bad = [{ color: 'red' }, { color: '#12345' }, {}, { color: 'url(javascript:alert(1))' }, 'blue'];
   for (const look of bad) {
     assert.equal((await me(token, { look })).status, 400, JSON.stringify(look).slice(0, 80));
   }
@@ -614,26 +581,16 @@ test('only valid characters are saved', async (t) => {
 test('a character survives a restart and the morning reset', async (t) => {
   const { api, app, addUser, claim, me, clock, dataFile } = await setup(t);
   await addUser('a');
-  await me(await claim('a'), { look: { ...DESIGN, wearing: ['glasses'] }, place: 'wfh' });
+  await me(await claim('a'), { look: DESIGN, place: 'wfh' });
 
   clock.now = new Date(2026, 10, 4, 6, 0);
   assert.equal(app.runResetIfDue(), true);
   const user = (await api('GET', '/api/state')).json.users[0];
   assert.equal(user.place, null);
   assert.equal(user.look.color, '#8d5524');
-  assert.deepEqual(user.look.wearing, ['glasses']);
 
   const saved = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
   assert.equal(saved.users[0].look.color, '#8d5524');
-});
-
-test('the largest allowed drawing fits in one request', async (t) => {
-  const { addUser, claim, me } = await setup(t);
-  await addUser('a');
-  const token = await claim('a');
-  const points = Array.from({ length: 15 * 2 }, (_, i) => (i % 2 ? 40.5 : 44.5));
-  const strokes = Array.from({ length: 40 }, () => ({ color: '#2a2657', width: 3.5, points }));
-  assert.equal((await me(token, { look: { color: '#ffffff', strokes } })).status, 200);
 });
 
 test('a malformed token is refused instead of crashing', async (t) => {
@@ -982,7 +939,7 @@ test('self-edit replies carry canonical public member data for immediate client 
     nickname: ' Alex ',
     status: ' Focused ',
     place: 'out',
-    look: { color: '#abcdef', wearing: ['hat'], strokes: [] },
+    look: { color: '#abcdef' },
   });
   assert.equal(res.status, 200);
   assert.equal(res.json.ok, true);

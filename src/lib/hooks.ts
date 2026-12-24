@@ -4,6 +4,7 @@ import type { CelebrateView } from '../../shared/celebrate.ts';
 import type { FundPerson } from '../../shared/fund.ts';
 import type { PetView } from '../../shared/pet.ts';
 import type { PointsView } from '../../shared/points.ts';
+import type { ShopView } from '../../shared/shop.ts';
 import type { TetView, TetWish } from '../../shared/tet.ts';
 import type { VoteView } from '../../shared/vote.ts';
 import { ambience, DAY, defaultSun, PREVIEW_WEATHER, previewTime, type Ambience, type WeatherInput } from './ambience.ts';
@@ -12,12 +13,13 @@ import { withCelebration } from './celebrateLook.ts';
 import { replaceSavedMember, type MemberUpdates } from './memberUpdates.ts';
 import { previewSeason, seasonOn, type Season } from './season.ts';
 import { withFund } from './fundLook.ts';
+import { withWear } from './shopArt.ts';
 import { bubbleAt, bubbleWish, BUBBLE_MS, changedWishes, FRESH_WISH_MS, wishCards, type Bubble, type MapWishes, type ShownWish, type WishCard } from './tetWishes.ts';
 
 /**
  * The team's live state, the team's votes (public views, without anyone's picks), birthdays
- * and anniversaries, the office cat, the reward points board and the Tết wishes. Each user carries their fund standing (`fund`) and what they
- * celebrate today (`celebration`), so every page draws the same looks.
+ * and anniversaries, the office cat, reward points and the Tết wishes. Each user carries their fund standing (`fund`) and what they
+ * celebrate today (`celebration`) and what they wear from the shop (`wear`), so every page draws the same looks.
  */
 export function useTeamState(): {
   state: TeamState | null;
@@ -37,6 +39,7 @@ export function useTeamState(): {
   const [celebrate, setCelebrate] = useState<CelebrateView | null>(null);
   const [pet, setPet] = useState<PetView | null>(null);
   const [points, setPoints] = useState<PointsView | null>(null);
+  const [shop, setShop] = useState<ShopView | null>(null);
   const [tet, setTet] = useState<TetView | null>(null);
   const [online, setOnline] = useState(true);
   useEffect(() => subscribe({
@@ -47,12 +50,13 @@ export function useTeamState(): {
     onCelebrate: setCelebrate,
     onPet: setPet,
     onPoints: setPoints,
+    onShop: setShop,
     onTet: setTet,
   }), []);
   const state = useMemo(() => {
-    if (!raw || (!fund?.length && !celebrate)) return raw;
-    return { ...raw, users: withCelebration(withFund(raw.users, fund), celebrate) };
-  }, [raw, fund, celebrate]);
+    if (!raw || (!fund?.length && !celebrate && !shop?.equipped.length)) return raw;
+    return { ...raw, users: withWear(withCelebration(withFund(raw.users, fund), celebrate), shop?.equipped) };
+  }, [raw, fund, celebrate, shop]);
   const onUserSaved = useCallback<MemberUpdates['onUserSaved']>((user) => {
     setState(current => current ? { ...current, users: replaceSavedMember(current.users, user) } : current);
   }, []);

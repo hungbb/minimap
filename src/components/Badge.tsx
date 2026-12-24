@@ -1,10 +1,13 @@
+// A person's name tag on both maps: their status, their name in the frame they bought, and
+// their title banner.
 import type { ReactNode } from 'react';
-import styled, { css } from 'styled-components';
+import styled, { css, keyframes } from 'styled-components';
 import type { TeamUser } from '../../shared/types.ts';
 import { statusKind } from '../lib/look.ts';
+import { frameOf, titleOf } from '../lib/shopArt.ts';
 import { BallotMark } from './BallotMark.tsx';
 import { shownStatus } from '../lib/status.ts';
-import { theme } from '../styles/theme.ts';
+import { media, theme } from '../styles/theme.ts';
 import { DeskSvg, MochiSvg } from './Mochi.tsx';
 
 export type SelectHandler = (username: string, anchor: HTMLElement) => void;
@@ -46,7 +49,88 @@ export const BadgeFigure = styled.span<{ $selected?: boolean }>`
   `}
 `;
 
-export const BadgeName = styled.span<{ $selected?: boolean; $me?: boolean }>`
+const shine = keyframes`
+  to { background-position: -250% 0; }
+`;
+const neon = keyframes`
+  from { box-shadow: 0 0 3px #19d3ff; }
+  to { box-shadow: 0 0 12px 3px #19d3ff, 0 0 22px #ff5df0; }
+`;
+const run = keyframes`
+  to { background-position: 0 0, -300% 0; }
+`;
+const twinkle = keyframes`
+  from { opacity: .2; transform: scale(.6); }
+  to { opacity: 1; transform: scale(1.2); }
+`;
+
+const GOLD_SHINE = css`
+  background: linear-gradient(110deg, #ffd23f 30%, #fff7c9 50%, #ffd23f 70%) 0 0 / 250% 100%;
+  animation: ${shine} 2.4s linear infinite;
+`;
+
+// The name frames sold in the shop. Their motion stops when the person asks for less.
+const FRAMES: Record<string, ReturnType<typeof css>> = {
+  pastel: css`
+    border-color: #ff7fb0;
+    background: #ffe3f0;
+  `,
+  gold: css`
+    border-color: #b8860b;
+    ${GOLD_SHINE}
+  `,
+  neon: css`
+    border-color: #19d3ff;
+    background: #141033;
+    color: #baf3ff;
+    animation: ${neon} 1.2s ease-in-out infinite alternate;
+  `,
+  rainbow: css`
+    border-color: transparent;
+    background:
+      linear-gradient(${theme.paper}, ${theme.paper}) padding-box,
+      linear-gradient(90deg, #ff5d5d, #ffd23f, #5ddc7a, #5db8ff, #b57bff, #ff5d5d) border-box;
+    background-size: 100% 100%, 300% 100%;
+    animation: ${run} 3s linear infinite;
+  `,
+  stars: css`
+    overflow: visible;
+    border-color: #6b4fd8;
+    background: #241a5e;
+    color: #fff;
+
+    &::before, &::after {
+      content: '✦';
+      position: absolute;
+      color: #ffd23f;
+      font-size: 12px;
+      line-height: 1;
+      animation: ${twinkle} 1s ease-in-out infinite alternate;
+    }
+    &::before { left: -7px; top: -8px; }
+    &::after { right: -6px; bottom: -7px; animation-delay: .5s; }
+  `,
+};
+
+/** A title banner bought in the shop, sitting on top of the name. */
+export const BadgeTitle = styled.span<{ $style: 'plain' | 'pink' | 'gold' }>`
+  position: relative;
+  z-index: 3;
+  margin-bottom: -2px;
+  padding: 0 7px;
+  border: ${theme.thinLine};
+  border-radius: 8px 8px 3px 3px;
+  background: ${({ $style }) => ($style === 'pink' ? theme.bubblegum : theme.mint)};
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+  ${({ $style }) => $style === 'gold' && GOLD_SHINE}
+
+  ${media.reducedMotion} { animation: none; }
+`;
+
+export const BadgeName = styled.span<{ $selected?: boolean; $me?: boolean; $frame?: string | null }>`
   position: relative;
   z-index: 3;
   max-width: 110px;
@@ -61,13 +145,19 @@ export const BadgeName = styled.span<{ $selected?: boolean; $me?: boolean }>`
   line-height: 1.35;
   white-space: nowrap;
   text-overflow: ellipsis;
+  ${({ $frame, $selected }) => !$selected && $frame && FRAMES[$frame]}
 
-  /* Your own name, so you can find yourself at a glance among everyone else's. */
-  ${({ $me }) => $me && css`
-    background: ${theme.focus};
-    color: ${theme.white};
-    box-shadow: 0 0 0 2px ${theme.butter};
-  `}
+  /* Your own name, so you can find yourself at a glance among everyone else's. A bought frame
+     keeps its own colors and gets only the yellow edge. */
+  ${({ $me, $frame }) => $me && ($frame
+    ? css`outline: 2px solid ${theme.butter};`
+    : css`
+      background: ${theme.focus};
+      color: ${theme.white};
+      box-shadow: 0 0 0 2px ${theme.butter};
+    `)}
+
+  ${media.reducedMotion} { animation: none; &::before, &::after { animation: none; } }
 `;
 
 const BadgeStatus = styled.span`
@@ -150,6 +240,7 @@ interface BadgeProps {
 export function Badge({ user, figure, floating, selected, dimmed, waiting = false, me = false, onSelect }: BadgeProps) {
   const status = shownStatus(user);
   const kind = statusKind(status);
+  const title = titleOf(user.wear);
   return (
     <BadgeButton
       type="button"
@@ -168,7 +259,8 @@ export function Badge({ user, figure, floating, selected, dimmed, waiting = fals
       )}
       <BallotMark on={waiting} />
       {figure}
-      <BadgeName $selected={selected} $me={me} data-me={me || undefined}>{user.nickname}</BadgeName>
+      {title && <BadgeTitle $style={title.style}>{title.text}</BadgeTitle>}
+      <BadgeName $selected={selected} $me={me} data-me={me || undefined} $frame={frameOf(user.wear)}>{user.nickname}</BadgeName>
     </BadgeButton>
   );
 }

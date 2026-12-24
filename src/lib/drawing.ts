@@ -1,9 +1,7 @@
-// Helpers for the lines people draw on their characters' faces. Nothing here
-// touches the browser, so it can be tested on its own.
-import { FACE, type Stroke } from '../../shared/look.ts';
-
-/** Skips points closer than this, which keeps saved drawings small. */
-const MIN_POINT_GAP = 0.8;
+// Helpers for the ready-made lines on characters (shop items and the fund's looks): their SVG
+// paths in 2D, and where they sit on the 3D body. Nothing here touches the browser, so it can
+// be tested on its own.
+import type { Stroke } from '../../shared/look.ts';
 
 // The 3D body. scene3d.ts builds its sphere from these same numbers.
 export const BODY_RADIUS = 1.35;
@@ -26,10 +24,6 @@ export function pointPairs(stroke: Stroke): [number, number][] {
   return pairs;
 }
 
-export function countPoints(strokes: Stroke[]): number {
-  return strokes.reduce((sum, stroke) => sum + stroke.points.length / 2, 0);
-}
-
 /** The SVG path for a stroke. A single tap still leaves a dot. */
 export function strokePath(stroke: Stroke): string {
   const [first, ...rest] = pointPairs(stroke);
@@ -37,25 +31,6 @@ export function strokePath(stroke: Stroke): string {
   const start = `M${first[0]} ${first[1]}`;
   if (!rest.length) return `${start}h.01`;
   return `${start}L${rest.map(([x, y]) => `${x} ${y}`).join(' ')}`;
-}
-
-/** Keeps a point on the face, rounded the way the server stores it. */
-export function clampToFace(x: number, y: number): [number, number] {
-  const nx = (x - FACE.x) / FACE.radiusX;
-  const ny = (y - FACE.y) / FACE.radiusY;
-  const reach = Math.hypot(nx, ny);
-  const scale = reach > 1 ? 1 / reach : 1;
-  const round = (value: number) => Math.round(value * 10) / 10;
-  return [round(FACE.x + nx * scale * FACE.radiusX), round(FACE.y + ny * scale * FACE.radiusY)];
-}
-
-/** Adds a point to a stroke being drawn, unless it's almost on top of the last one. */
-export function extendStroke(stroke: Stroke, x: number, y: number): Stroke {
-  const { points } = stroke;
-  const lastX = points[points.length - 2] ?? Infinity;
-  const lastY = points[points.length - 1] ?? Infinity;
-  if (Math.hypot(x - lastX, y - lastY) < MIN_POINT_GAP) return stroke;
-  return { ...stroke, points: [...points, x, y] };
 }
 
 /** Where a drawn point sits on the 3D character, wrapped onto the front of the body. */

@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import styled, { css } from 'styled-components';
 import { mapSummary, resultText, type VoteView } from '../../shared/vote.ts';
 import { moodText } from '../../shared/pet.ts';
-import { leadersLabel, voteLink } from '../lib/noticeBoard.ts';
+import { voteLink } from '../lib/noticeBoard.ts';
 import { Badge, BadgeName } from '../components/Badge.tsx';
 import { PICKER_LABELS } from '../lib/pickerAppearance.ts';
 import { useElementSize, useReducedMotion } from '../lib/hooks.ts';
@@ -236,7 +236,6 @@ export default function Map3D({
   look,
   season,
   votes,
-  leaders,
   voteMarks,
   reactions,
   mover,
@@ -349,10 +348,6 @@ export default function Map3D({
   useEffect(() => {
     sceneRef.current?.setWishBubble(Boolean(bubble));
   }, [bubble]);
-
-  useEffect(() => {
-    sceneRef.current?.setLeaders(leaders);
-  }, [leaders]);
 
   useEffect(() => {
     sceneRef.current?.setVoteMarks(voteMarks);
@@ -485,11 +480,6 @@ export default function Map3D({
             <NoticeBoardLink href="/vote" data-notice-board="3d" aria-label={boardLabel(votes)}>
               Votes
             </NoticeBoardLink>
-            {leaders && (
-              <NoticeBoardLink href="/points" data-points-note aria-label={leadersLabel(leaders)}>
-                Points
-              </NoticeBoardLink>
-            )}
           </BoardLinks>,
           boardSlot,
         )}
