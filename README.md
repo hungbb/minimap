@@ -31,7 +31,7 @@ You need [Node.js](https://nodejs.org) 24 or newer.
 
 4. Open http://localhost:8080/admin, add some usernames, then claim one at http://localhost:8080/me.
 
-Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, reward points in `data/points.json`, and marketplace purchases in `data/shop.json`. Delete those files while the server is stopped to start over.
+Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, reward points in `data/points.json`, marketplace purchases in `data/shop.json`, and Tết wishes in `data/tet.json`. Delete those files while the server is stopped to start over.
 
 ## Develop
 
@@ -107,7 +107,7 @@ The container restarts by itself after a crash or reboot. Data is kept in the Do
 
 **Back up the data**
 
-This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json`, the cat's `pet.json`, the points' `points.json` and the marketplace's `shop.json`. **Download backup** on the Admin page also saves all eight, in one file.
+This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json`, the cat's `pet.json`, the points' `points.json`, the marketplace's `shop.json` and the Tết wishes' `tet.json`. **Download backup** on the Admin page also saves all nine, in one file.
 
 ```bash
 docker compose cp minimap:/app/data ./backup
@@ -198,6 +198,37 @@ People invited to an open vote that has **Show on the map** turned on, and who h
 
 To preview another time of day on one screen, add `?time=dawn`, `day`, `dusk`, `night` or a time such as `?time=21:30` (in the time zone of the screen showing the map, not the office's) to the map's address (for example `/?mode=3d&time=dusk`). To preview weather, add `?weather=` with `clear`, `partly`, `windy`, `cloudy`, `fog`, `drizzle`, `rain`, `downpour`, `snow` or `storm`. Previews show even when the effects are turned off. They can be combined, as in `/?weather=storm&time=night`, and only change that screen. Without an office location, the preview uses a 06:00 sunrise and an 18:00 sunset.
 
+### Christmas on the map
+
+All of December, from the 1st to the 31st, both maps wear a Christmas look. There's a big decorated tree with a star and presents in the park, a decorated tree with presents in each office, snowy pines, a snowman on the beach, a wreath on the house and on each street lamp, and holly on every room's name. Pine garlands with red bows hang along the rooms, with red, green and gold fairy lights that twinkle and glow brighter after dark, snow lies on the roofs whatever the weather, and a few flakes drift down. Santa stands by the big tree waving, and his sleigh and reindeer, lit with fairy lights and a lantern, fly over the town every so often, leaving a trail of golden sparkles. When an office fills up, its Christmas tree shrinks into its corner so nobody sits behind it. The dates follow the screen showing the map, not a setting, so nothing needs turning on. With reduced motion turned on, the lights stay steady and the sleigh waits in the sky.
+
+To preview it on one screen, add `?season=christmas` to the map's address, for example `/?mode=3d&season=christmas&time=night`. `?season=none` shows the ordinary look in December.
+
+### Tết on the map
+
+Around Tết, the Vietnamese New Year, a yellow apricot tree (cây mai) stands in Main Office's bottom-left corner on both maps, in a blue-and-white pot, with red lanterns, lì xì envelopes and fairy lights that twinkle. After dark the lanterns glow and a warm light falls under the tree. The look starts three weeks before Tết and ends on Rằm tháng Giêng, the 15th day of the new year. December always stays Christmas.
+
+Tết follows the lunar calendar, so its dates come from a table in `shared/tet.ts`, worked out for Vietnam (in some years it falls a day apart from the Chinese New Year). The table runs to 2036. Past its end there is no Tết look, and a test starts failing a year before that, as a reminder to add the next years.
+
+While the tree stands, Main Office keeps its bottom-left seat free for it, so nobody sits behind it. In a full room people are a little smaller than usual. The front plant makes way in every office. As with Christmas, the dates follow the screen showing the map, and with reduced motion turned on the lights stay steady.
+
+The town dresses up too, on both maps: two red lanterns on each street lamp; on the Work-from-home house, a lantern under each end of the eaves, a red "Xuân" (spring) on the door and a small Vietnamese flag on the roof; câu đối scrolls, "An Khang Thịnh Vượng" and "Vạn Sự Như Ý", either side of Main Office's name (in 3D, either side of its first window); and a sprig of mai on every other room's name. The lanterns glow after dark, with the street lamps.
+
+**Fireworks.** From a week before Tết through mùng 3 (Tết + 2 days), fireworks go off after dark: over the street's road on the 2D map, in the sky behind the town on the 3D map. A show of ten bursts in gold, red and warm white plays every 40 seconds, never more than three at once, with a quiet spell between. They start about 10 minutes after sunset, show dimmer in rain, snow or fog, and stop in a thunderstorm. With reduced motion turned on there are none.
+
+To preview it, add `?season=tet` to the map's address, for example `/?mode=3d&season=tet&time=night`, or `?season=tet-eve` for the fireworks days, for example `/?season=tet-eve&time=night`. `?season=none` shows the ordinary look during Tết.
+
+**New Year wishes.** Click the mai tree (or its "Mai · 5 wishes" tag) to read every wish; a bubble by the tree also shows one wish at a time, changing every 8 seconds, so the office TV shows them without anyone clicking, and each wish hangs on the tree as a small red card. When the map has no room for the bubble (a narrow or crowded Main Office, a phone, or a 3D camera looking elsewhere), the wish shows in the side panel instead. To hang yours, log in, click the tree, write your wish and choose **Hang my wish**; open it again to edit it (**Save**) or **Take it down**. During the season each person who is logged in can hang one New Year wish on the tree, always signed with their name, and edit it or take it down. Anyone can read them without logging in, so the office TV shows them too. A wish is plain text of 1 to 150 characters: line breaks and extra spaces become single spaces, and hidden control characters are refused. Accented Vietnamese letters count once each, however the keyboard typed them. The admin can take down anyone's wish from the same dialog, in a browser tab where the Admin page is logged in. Whether wishes are open follows the team's `TZ`, not the screen's date; outside the season, writing is refused with the day they open, such as "Wishes open on 16 Jan.". When the season ends, every wish is deleted, so the tree starts bare each year. Wishes are kept in `data/tet.json` on Node.js and under the `tet` key on Cloudflare, go into the admin's backup under `tet`, and leave with a deleted person.
+
+| Route | Who | Does |
+|---|---|---|
+| `GET /api/tet` | anyone | `{ season: { start, tet, end } \| null, open, opensOn?, wishes: [{ username, text, at }] }`, newest first. `opensOn` is the next season's first day while wishes are closed |
+| `PUT /api/tet/wish` `{ "text": "..." }` | logged in | Hangs or edits my wish, and replies with it as stored. An edit moves it to the front |
+| `DELETE /api/tet/wish` | logged in | Takes my wish down: `{ "removed": true }`, or `false` when there was none |
+| `DELETE /api/tet/wish/:username` | admin (`x-admin-password`) | Takes anyone's wish down, the same way |
+
+Open maps get the same view as `GET /api/tet` as the `tet` event on `/api/events`.
+
 ## Settings
 
 Set these in `.env`, then restart.
@@ -218,6 +249,7 @@ Avoid `$` in `ADMIN_PASSWORD` when using Docker, because Docker Compose treats i
 - **Wandering in 3D:** people walk around inside their own room and never leave it. Everyone in the lobby, at home, on the street or at the beach keeps strolling, stopping now and then to turn and face the camera. In an office, people stay at their desk most of the time and get up for a short walk every so often, going round the desks, plants and other people. A room too crowded to walk in keeps everyone still. The Wander button turns it off, which sends everyone back to their spot, and it's always off when the device asks for reduced motion. Street pedestrians still step aside for traffic when Wander is off, and return after the car passes.
 - **Street traffic (2D and 3D):** compact cars, sedans, vans and pickups spawn at random intervals with colors chosen from a shared palette. They enter nose-first at the street edges, keep right in two opposing lanes, and leave at the opposite edge. Traffic stays quiet: at most three cars, with 10–18 seconds between spawns in each lane and a safe following gap. Street pedestrians step aside before cars reach them, and cars yield until the path clears, including on crowded maps. Headlights and rear lamps are off during the day and fade on at dusk with the map’s daylight. The headlights have a soft warm halo like the street lamps and a triangular beam that fades into the road; rear lamps glow softly red. Reduced motion shows a static pair of cars and stops pedestrian sidesteps. Traffic is decorative and needs no API or saved data.
 - **Recent updates:** when someone changes their place or status, a small card over the map's bottom left corner lists the latest changes, newest first, such as *Lan moved to Work from home* or *Minh: "Out for lunch"*. It shows up to five people, one line each with their latest change, and a scheduled change that fires is marked *(scheduled)*. A line leaves after 5 minutes, so the card hides by itself when nothing new has happened for that long. **✕** closes it until the next update, and a reload doesn't bring the closed lines back. Clicking a line shows that person on the map, like a row of the people list. A new nickname or character and the morning reset add nothing to it. A page that has just opened, or that was cut off from the server for a while, says where people are now instead, such as *Lan is in Work from home*. On a phone the card sits across the top of the map.
+- **Finding yourself on the map:** once you've logged in on the User page, your name on the map is blue with a yellow edge, on both the 2D and 3D maps, so you can spot your character among everyone else. In 3D it stays even when the Names switch hides the others.
 - **Moving yourself on the map:** once you've logged in on the User page, go back to the map and drag your own character, or its name, onto another room to change your place there. Dropping it on Not checked in clears your place. Your status message stays the same, and choosing Out of Office this way cancels a scheduled change, just as it does on the User page. A plain click still opens your card. Nobody can move anyone else, and if your login has ended the map asks you to log in again.
 - **Leaving early:** on the User page, **Schedule a change** moves someone to Out of Office at a chosen time before the next morning reset, with an optional status message, even with their browser closed. Until then they stay where they are, and teammates see the time and message wherever a status appears. Each person can have one pending change, and can edit or cancel it at any time. When it fires, the message replaces the status, or the status is cleared if there's no message. Choosing Out of Office by hand cancels it; choosing any other place keeps it.
 - **Decorating characters:** on the Account page, anyone can change their character's body color for free, and wear or take off what they bought in the [Marketplace](#marketplace). Something on the head replaces the character's automatic accessory. Looks stay through the morning reset.

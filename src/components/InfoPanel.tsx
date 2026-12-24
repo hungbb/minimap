@@ -1,6 +1,6 @@
 // The home page's side panel: two clocks, office weather, the QR code, a countdown in a vote's
-// last hour, and today's and coming birthdays and anniversaries.
-import { useMemo, useRef } from 'react';
+// last hour, at Tết the wish the map has no room for, and today's and coming birthdays and anniversaries.
+import { useMemo, useRef, type ReactNode } from 'react';
 import qrcode from 'qrcode-generator';
 import styled from 'styled-components';
 import { celebrationText, MAX_UPCOMING, whenText, type CelebrateView } from '../../shared/celebrate.ts';
@@ -325,9 +325,11 @@ interface InfoPanelProps {
   state: TeamState;
   votes: VoteView[];
   celebrate: CelebrateView | null;
+  /** At Tết, the wish the map has no room for (WishPanelCard), or nothing. */
+  wish?: ReactNode;
 }
 
-export function InfoPanel({ state, votes, celebrate }: InfoPanelProps) {
+export function InfoPanel({ state, votes, celebrate, wish }: InfoPanelProps) {
   const { settings, weather } = state;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const url = teamAddress(settings.publicUrl);
@@ -370,6 +372,7 @@ export function InfoPanel({ state, votes, celebrate }: InfoPanelProps) {
       )}
 
       <VoteCountdown votes={votes} />
+      {wish}
       <Celebrations state={state} celebrate={celebrate} />
 
       <QrDialog

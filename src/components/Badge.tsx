@@ -130,7 +130,7 @@ export const BadgeTitle = styled.span<{ $style: 'plain' | 'pink' | 'gold' }>`
   ${media.reducedMotion} { animation: none; }
 `;
 
-export const BadgeName = styled.span<{ $selected?: boolean; $frame?: string | null }>`
+export const BadgeName = styled.span<{ $selected?: boolean; $me?: boolean; $frame?: string | null }>`
   position: relative;
   z-index: 3;
   max-width: 110px;
@@ -146,6 +146,16 @@ export const BadgeName = styled.span<{ $selected?: boolean; $frame?: string | nu
   white-space: nowrap;
   text-overflow: ellipsis;
   ${({ $frame, $selected }) => !$selected && $frame && FRAMES[$frame]}
+
+  /* Your own name, so you can find yourself at a glance among everyone else's. A bought frame
+     keeps its own colors and gets only the yellow edge. */
+  ${({ $me, $frame }) => $me && ($frame
+    ? css`outline: 2px solid ${theme.butter};`
+    : css`
+      background: ${theme.focus};
+      color: ${theme.white};
+      box-shadow: 0 0 0 2px ${theme.butter};
+    `)}
 
   ${media.reducedMotion} { animation: none; &::before, &::after { animation: none; } }
 `;
@@ -221,11 +231,13 @@ interface BadgeProps {
   dimmed?: boolean;
   /** Invited to a vote shown on the map, and hasn't voted yet. */
   waiting?: boolean;
+  /** The person logged in on this browser: their name stands out so they can find themselves. */
+  me?: boolean;
   onSelect: SelectHandler;
 }
 
 // A person's name with their status: shown if short, behind a "!" if long.
-export function Badge({ user, figure, floating, selected, dimmed, waiting = false, onSelect }: BadgeProps) {
+export function Badge({ user, figure, floating, selected, dimmed, waiting = false, me = false, onSelect }: BadgeProps) {
   const status = shownStatus(user);
   const kind = statusKind(status);
   const title = titleOf(user.wear);
@@ -236,7 +248,7 @@ export function Badge({ user, figure, floating, selected, dimmed, waiting = fals
       $dimmed={dimmed}
       data-badge
       data-username={user.username}
-      aria-label={`${status ? `${user.nickname}: ${status}` : user.nickname}${waiting ? ", hasn't voted yet" : ''}`}
+      aria-label={`${status ? `${user.nickname}: ${status}` : user.nickname}${me ? ' (you)' : ''}${waiting ? ", hasn't voted yet" : ''}`}
       onClick={(event) => onSelect(user.username, event.currentTarget)}
     >
       {kind === 'short' && <BadgeStatus>{status}</BadgeStatus>}
@@ -248,7 +260,7 @@ export function Badge({ user, figure, floating, selected, dimmed, waiting = fals
       <BallotMark on={waiting} />
       {figure}
       {title && <BadgeTitle $style={title.style}>{title.text}</BadgeTitle>}
-      <BadgeName $selected={selected} $frame={frameOf(user.wear)}>{user.nickname}</BadgeName>
+      <BadgeName $selected={selected} $me={me} data-me={me || undefined} $frame={frameOf(user.wear)}>{user.nickname}</BadgeName>
     </BadgeButton>
   );
 }

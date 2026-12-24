@@ -9,6 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createTestHarness, experimental_readRawConfig } from 'wrangler';
 import { MAX_BODY } from '../server/core.ts';
+import { closedText, TET_DAYS, tetSeasonOn } from '../shared/tet.ts';
 import type { TeamState, TeamUser } from '../shared/types.ts';
 
 const ADMIN = { 'x-admin-password': 'secret' };
@@ -323,30 +324,36 @@ test('the office cat survives Durable Object eviction, and open maps get it as i
   assert.equal((await live.nextEvent('pet')).name, 'Tofu');
 });
 
-test('reward points, settings and stays survive Durable Object eviction, and maps get a points event', async (t) => {
-  // Office hours must start after the reset, whatever the time is when this runs.
-  const { api, join, me, evict, events } = await setup(t, { ADMIN_PASSWORD: 'secret', RESET_AT: '00:00' });
-  const lan = await join('lan');
-  const admin = (await api('GET', '/api/points/admin', undefined, ADMIN)).json;
-  const settings = { ...admin.settings, claimWindows: [{ from: '18:30', to: '19:00' }] };
-  assert.equal((await api('PATCH', '/api/points/admin', settings, ADMIN)).status, 200);
-  assert.equal((await api('POST', '/api/points/admin/adjust', { username: 'lan', amount: 25, reason: 'Welcome' }, ADMIN)).status, 200);
-  assert.equal((await me(lan, { place: 'main' })).status, 200);
-  await evict();
+test(
+  'reward points, settings and stays survive Durable Object eviction, and maps get a points event',
+  // Office hours and claim windows must start at or after the morning reset, so the reset is at
+  // midnight rather than the usual 12 hours from now, which falls after them half the day. The
+  // reset would run mid-test only in the minute after midnight.
+  { skip: new Date().toISOString().slice(11, 16) === '00:00' && 'too close to the reset' },
+  async (t) => {
+    const { api, join, me, evict, events } = await setup(t, { ADMIN_PASSWORD: 'secret', RESET_AT: '00:00' });
+    const lan = await join('lan');
+    const admin = (await api('GET', '/api/points/admin', undefined, ADMIN)).json;
+    const settings = { ...admin.settings, claimWindows: [{ from: '18:30', to: '19:00' }] };
+    assert.equal((await api('PATCH', '/api/points/admin', settings, ADMIN)).status, 200);
+    assert.equal((await api('POST', '/api/points/admin/adjust', { username: 'lan', amount: 25, reason: 'Welcome' }, ADMIN)).status, 200);
+    assert.equal((await me(lan, { place: 'main' })).status, 200);
+    await evict();
 
-  const mine = (await api('GET', '/api/points/me', undefined, { Authorization: `Bearer ${lan}` })).json;
-  assert.deepEqual([mine.inOffice, mine.toClaim], [true, 0]);
-  // Nothing earned yet in the seconds this test takes, so there is nothing to claim.
-  assert.equal((await api('POST', '/api/points/claim', {}, { Authorization: `Bearer ${lan}` })).status, 409);
-  const view = (await api('GET', '/api/points')).json;
-  assert.equal(view.board[0].balance, 25);
-  assert.deepEqual(view.settings.claimWindows, settings.claimWindows);
-  assert.equal(typeof view.resetAt, 'string'); // The Worker's RESET_AT.
-  const backup = (await api('GET', '/api/admin/data', undefined, ADMIN)).json;
-  assert.deepEqual(backup.points.settings.claimWindows, settings.claimWindows);
-  const live = await events();
-  assert.equal((await live.nextEvent('points')).board[0].username, 'lan');
-});
+    const mine = (await api('GET', '/api/points/me', undefined, { Authorization: `Bearer ${lan}` })).json;
+    assert.deepEqual([mine.inOffice, mine.toClaim], [true, 0]);
+    // Nothing earned yet in the seconds this test takes, so there is nothing to claim.
+    assert.equal((await api('POST', '/api/points/claim', {}, { Authorization: `Bearer ${lan}` })).status, 409);
+    const view = (await api('GET', '/api/points')).json;
+    assert.equal(view.board[0].balance, 25);
+    assert.deepEqual(view.settings.claimWindows, settings.claimWindows);
+    assert.equal(typeof view.resetAt, 'string'); // The Worker's RESET_AT.
+    const backup = (await api('GET', '/api/admin/data', undefined, ADMIN)).json;
+    assert.deepEqual(backup.points.settings.claimWindows, settings.claimWindows);
+    const live = await events();
+    assert.equal((await live.nextEvent('points')).board[0].username, 'lan');
+  },
+);
 
 test('birthdays and wishes survive Durable Object eviction, and open maps get them as their own event', async (t) => {
   const { api, join, evict, events } = await setup(t);
@@ -377,4 +384,42 @@ test('shop purchases survive Durable Object eviction, and open maps get what peo
   assert.equal((await api('GET', '/api/points')).json.board[0].balance, 40);
   const live = await events();
   assert.deepEqual(await live.nextEvent('shop'), { equipped: [['lan', { eyes: 'eyes.sparkle' }]] });
+});
+
+test('Tết wishes are kept under their own key, reach open maps, and a past season’s are deleted', async (t) => {
+  const { api, join, evict, events } = await setup(t);
+  const lan = await join('lan');
+  const asLan = { Authorization: `Bearer ${lan}` };
+  // Real time runs here, and the Worker's TZ is UTC, so this works in and out of the season.
+  const today = new Date().toISOString().slice(0, 10);
+  const season = tetSeasonOn(today);
+  const view = async () => (await api('GET', '/api/tet')).json;
+  assert.deepEqual([(await view()).open, (await view()).season], [Boolean(season), season]);
+  if (season) {
+    assert.equal((await api('PUT', '/api/tet/wish', { text: 'An khang thịnh vượng' }, asLan)).status, 200);
+    await evict();
+    assert.deepEqual((await view()).wishes.map((w: { text: string }) => w.text), ['An khang thịnh vượng']);
+    assert.equal((await api('GET', '/api/admin/data', undefined, ADMIN)).json.tet.season, season.tet);
+    assert.deepEqual(await api('DELETE', '/api/tet/wish', undefined, asLan).then((r) => r.json), { removed: true });
+  } else {
+    assert.deepEqual((await api('PUT', '/api/tet/wish', { text: 'Too early' }, asLan)).json, { error: closedText(today) });
+  }
+  assert.equal((await api('DELETE', '/api/tet/wish')).status, 401);
+  assert.deepEqual((await api('DELETE', '/api/tet/wish/ghost', undefined, ADMIN)).status, 404);
+  assert.deepEqual((await api('DELETE', '/api/tet/wish/lan', undefined, ADMIN)).json, { removed: false });
+
+  // A backup from another year's Tết: its wishes are hidden at once, and the timed changes that
+  // run on the next requests delete them from storage, so they don't come back after eviction.
+  const backup = (await api('GET', '/api/admin/data', undefined, ADMIN)).json;
+  const other = TET_DAYS.find((day) => day !== season?.tet)!;
+  const tet = { season: other, wishes: [['lan', { text: 'Năm cũ', at: '2020-01-01T00:00:00.000Z' }]] };
+  assert.equal((await api('PUT', '/api/admin/data', { ...backup, tet }, ADMIN)).status, 200);
+  assert.deepEqual((await view()).wishes, []);
+  for (let i = 0; i < 20 && (await api('GET', '/api/admin/data', undefined, ADMIN)).json.tet; i++) await new Promise((done) => setTimeout(done, 100));
+  await evict();
+  assert.equal((await api('GET', '/api/admin/data', undefined, ADMIN)).json.tet, undefined);
+  assert.deepEqual((await view()).wishes, []);
+  // Open maps get the wishes as their own event, last because an open stream keeps the object alive.
+  const live = await events();
+  assert.deepEqual(await live.nextEvent('tet'), await view());
 });

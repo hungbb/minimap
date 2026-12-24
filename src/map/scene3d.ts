@@ -18,8 +18,20 @@ import { box, clampTo, contains, grow, hopHeight, pickSpot, steer, type Box } fr
 import type { PetShown } from '../lib/petLook.ts';
 import type { Reaction, ReactionKind } from '../lib/voteReactions.ts';
 import { parkTrees } from '../lib/parkTrees.ts';
+import { christmasTreeScale3d, christmasTreeSpot, hasFireworks, isFestive, isTet, TREE_MODEL, santaSpot, SLEIGH_TRIP_SECONDS, sleighProgress, type Season } from '../lib/season.ts';
+import { addLightString, createChristmasTree, createPine, createSanta, createSleigh, createSnowman, createWreath, festiveMaterials, type FestiveTools } from './christmas3d.ts';
 import { createTraffic, parkedTraffic, stepTraffic, stepTrafficDodge, streetRoad, type Road, type TrafficDodge } from '../lib/traffic.ts';
 import { createTraffic3D } from './traffic3d.ts';
+import { lightBulbs } from './bulbs3d.ts';
+import { animateMaiTree, createMaiTree, maiMaterials, MAI_MODEL } from './tet3d.ts';
+import {
+  animateTetTown, cauDoiX, createCauDoi, createFireworks, createHouseTrimmings, createTownLanterns, fireworkSky,
+  houseLanternSpots, lampLanternSpots, tetTownMaterials, type LanternSpot, type TownTools,
+} from './tetTown3d.ts';
+import { fireworksLevel } from '../lib/tetTown.ts';
+import { maiTreeSpot, raisedCornerBubble, screenWishBubble, wishBubblePlanSizes, wishBubbleSizes3d, wishBubbleSpot, WISH_BUBBLE_SIZES, WISH_BUBBLE_TAIL, type WishBubbleSize, type WishBubbleSpot } from '../lib/tetLook.ts';
+import type { WishCard } from '../lib/tetWishes.ts';
+import { createWishCards, type WishCards3D } from './wishCards3d.ts';
 import { createPickerCabinet } from './pickerCabinet3d.ts';
 import { createArcadeCabinet } from './arcade3d.ts';
 import { createBlimp } from './blimp3d.ts';
@@ -58,6 +70,10 @@ export interface SceneLabels {
   board: HTMLElement | null;
   /** Where the office cat's name and button go. */
   pet: HTMLElement | null;
+  /** Where the mai tree's name tag and button go, at Tết. */
+  mai: HTMLElement | null;
+  /** Where the wish bubble goes: under every name, moved by the scene to its spot each frame. */
+  wishBubble: HTMLElement | null;
 }
 
 export interface Scene3D {
@@ -79,6 +95,15 @@ export interface Scene3D {
   setMover(username: string | null): void;
   /** The office cat's name, size and mood (lib/petLook.ts). Null hides it. */
   setPet(pet: PetShown | null): void;
+  /**
+   * Christmas lights, trees, snow, Santa and his sleigh all December, and the Tết look
+   * (lib/season.ts). The town is rebuilt in it on the next update, as Tết changes the seats.
+   */
+  setSeason(season: Season): void;
+  /** The wish cards on the mai tree (wishCards in lib/tetWishes.ts), and which are new or just edited. */
+  setWishes(cards: readonly WishCard[], fresh: ReadonlySet<string>): void;
+  /** Whether there is a wish for the bubble to show. */
+  setWishBubble(on: boolean): void;
   destroy(): void;
 }
 
@@ -86,6 +111,12 @@ interface SceneOptions {
   onArcade: (trigger: HTMLElement) => void;
   /** A click on the office cat. */
   onPet: (trigger: HTMLElement) => void;
+  /** A click on the mai tree, at Tết. */
+  onMai: (trigger: HTMLElement) => void;
+  /** Where the wish bubble fits now, and how big, or null when it doesn't (wishBubbleSpot). */
+  onWishBubble: (bubble: WishBubble3D | null) => void;
+  /** Whether the bubble is on screen now, so the page can show the wish in the side panel when it isn't. Told the first state too. */
+  onWishBubbleVisible: (visible: boolean) => void;
   onPicker: (trigger: HTMLElement) => void;
   /** A click on the notice board: the /vote page, or one vote on it. */
   onNoticeBoard: (link: string) => void;
@@ -99,12 +130,30 @@ interface SceneOptions {
 
 type Vec3 = [number, number, number];
 
+/** The wish bubble's size and shape on the 3D map, in pixels (from wishBubbleSpot). */
+export interface WishBubble3D {
+  size: WishBubbleSize;
+  mode: WishBubbleSpot['mode'];
+  width: number;
+  tailX: number;
+  /** Corner mode: how far above the corner its bottom sits, in pixels: 0 beside the room's name tab, more when raised over it, less (down over the back wall) to stay under the camera buttons. */
+  raise: number;
+}
+
+/** The camera buttons' bottom on the 3D map, when they can't be measured (they wrap to two rows on narrow screens). */
+const CAMERA_BAR_PX = 56;
+
 interface PresetView extends CameraPreset {
   target: Vec3;
   w: number;
   h: number;
   direction: Vec3;
   tilt: number;
+  /**
+   * How much nearer the camera the area's front edge is than its middle. The whole width must
+   * fit there, where the view is narrowest, or the front corners are cut off.
+   */
+  near?: number;
 }
 
 interface Character {
@@ -289,6 +338,8 @@ const CAT_LABEL_CELL = 15; // The biggest seat a room gives, for sizing the cat'
 const CROWDED_CELL = 6; // Below this, people stay put: there's no room to wander.
 const STUCK_SECONDS = 3;
 const WALL_H = 5;
+/** The ✦ ring an assembled office wears over its back wall: its size, and its centre's height above the wall. */
+const ASSEMBLY_RING = { radius: 1.2, tube: 0.14, height: 2 } as const;
 const INK = 0x2a2657;
 
 // ---- Shared materials and helpers ---------------------------------------
@@ -316,7 +367,7 @@ function checkerTexture(a: string, b: string) {
   return texture;
 }
 
-export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onPet, onPicker, onNoticeBoard, onMove }: SceneOptions): Scene3D {
+export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onPet, onMai, onWishBubble, onWishBubbleVisible, onPicker, onNoticeBoard, onMove }: SceneOptions): Scene3D {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let reducedMotion = motion.matches;
   const ramp = toonRamp();
@@ -379,6 +430,13 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
   const labels = new CSS2DRenderer();
   Object.assign(labels.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+  // The wish bubble has its own layer between the scene and the names, so no name is ever under it.
+  const bubbleLayer = document.createElement('div');
+  Object.assign(bubbleLayer.style, { position: 'absolute', inset: '0', overflow: 'hidden', pointerEvents: 'none' });
+  const bubbleSlot = document.createElement('div');
+  Object.assign(bubbleSlot.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'auto', visibility: 'hidden' });
+  bubbleLayer.append(bubbleSlot);
+  root.append(bubbleLayer);
   root.append(labels.domElement);
 
   const sky = new THREE.HemisphereLight(0xffffff, 0xcfc2ff, 1.9);
@@ -535,11 +593,193 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   let snowCaps: THREE.Mesh[] = [];
   let trees: { tree: THREE.Group; phase: number }[] = [];
 
+  // ---- Christmas ------------------------------------------------------------
+  // All December the town gets its Christmas look, built with the rooms: Santa stands by the
+  // big tree and his sleigh flies over (lib/season.ts, christmas3d.ts).
+  let season: Season = 'none';
+  let festive = false;
+  // At Tết, Main Office keeps its bottom-left corner free for the mai tree (lib/tetLook.ts).
+  let tet = false;
+  const festiveLook = festiveMaterials(ramp);
+  const festiveTools: FestiveTools = { mat, mesh, bulbs: festiveLook.bulbs, star: festiveLook.star, snow: snowMaterial };
+  let santaWave: THREE.Group | null = null;
+  // The sleigh belongs to the sky, like the blimp, so it stays when the town is rebuilt.
+  const sleigh = createSleigh(festiveTools);
+  sleigh.visible = false;
+  sleigh.scale.setScalar(1.3);
+  scene.add(sleigh);
+  // A soft glow round the sleigh, brighter after dark.
+  const sleighGlow = new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const sleighHalo = new THREE.Sprite(sleighGlow);
+  sleighHalo.position.set(0.5, 2.2, 0);
+  sleighHalo.scale.setScalar(7);
+  sleigh.add(sleighHalo);
+  // A trail of magic sparkles behind it, along the path it has just flown. Worked out from
+  // the sleigh's own path each frame, so it keeps no state of its own.
+  const TRAIL = 70;
+  const trailPositions = new Float32Array(TRAIL * 3);
+  // Each sparkle fades out through its alpha, so the trail stays gold against a bright sky.
+  const trailColours = new Float32Array(TRAIL * 4);
+  const trailGeometry = new THREE.BufferGeometry();
+  trailGeometry.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+  trailGeometry.setAttribute('color', new THREE.BufferAttribute(trailColours, 4));
+  const trailMaterial = new THREE.PointsMaterial({ size: 4.5, map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false, toneMapped: false });
+  const trail = new THREE.Points(trailGeometry, trailMaterial);
+  trail.frustumCulled = false;
+  trail.visible = false;
+  scene.add(trail);
+  // Each sparkle's own scatter round the path, fixed so the trail doesn't flicker about.
+  const scatter = Array.from({ length: TRAIL }, (_, i) => [Math.sin(i * 12.9898) * 0.5, Math.sin(i * 78.233) * 0.5, Math.sin(i * 39.425) * 0.5]);
+  const TRAIL_TINTS = [new THREE.Color(0xffe066), new THREE.Color(0xffc21f), new THREE.Color(0xfff6d0), new THREE.Color(0xffc21f)];
+
+  function animateChristmas(time: number) {
+    if (!festive) return;
+    // Each colour twinkles in its turn, from nearly dark to full, so it shows in daylight
+    // too, and the lights glow brighter after dark.
+    lightBulbs(festiveLook.bulbs, time, reducedMotion, lampLevel);
+    festiveLook.star.emissiveIntensity = 0.55 + lampLevel * 0.6;
+    if (santaWave) santaWave.rotation.z = reducedMotion ? 0 : Math.sin(time * 5) * 0.35;
+    const progress = sleighProgress(time, reducedMotion);
+    sleigh.visible = progress !== null;
+    trail.visible = progress !== null;
+    if (progress === null) return;
+    // Across the sky behind the town, from left to right, bobbing as it goes.
+    const span = layout.width * 0.7;
+    const height = weather.fog > 0 ? 13 : 20;
+    const bobAt = (t: number) => (reducedMotion ? 0 : Math.sin(t * 2.4));
+    const bob = bobAt(time);
+    sleigh.position.set(-span + progress * 2 * span, height + bob * 0.6, -layout.height * 0.3);
+    sleigh.rotation.z = bob * 0.06;
+    sleighGlow.opacity = 0.35 + lampLevel * 0.5;
+
+    // Sparkles where the sleigh was a moment ago: the older, the dimmer and the lower they hang.
+    const step = 0.0035;
+    for (let k = 0; k < TRAIL; k++) {
+      const share = Math.max(0, progress - k * step);
+      const [sx, sy, sz] = scatter[k]!;
+      const spread = 0.3 + k * 0.03;
+      trailPositions.set([
+        -span + share * 2 * span - 2.4 + sx! * spread,
+        height + bobAt(time - k * step * SLEIGH_TRIP_SECONDS) * 0.6 + 1.6 - k * 0.025 + sy! * spread,
+        -layout.height * 0.3 + sz! * spread * 2,
+      ], k * 3);
+      const fade = Math.min(1, 1.4 * (1 - k / TRAIL));
+      const glint = reducedMotion ? 1 : 0.55 + 0.45 * Math.sin(time * 9 + k * 2.3);
+      const tint = TRAIL_TINTS[k % TRAIL_TINTS.length]!;
+      trailColours.set([tint.r, tint.g, tint.b, fade * glint], k * 4);
+    }
+    trailGeometry.attributes.position!.needsUpdate = true;
+    trailGeometry.attributes.color!.needsUpdate = true;
+  }
+
+  /** The big tree in the park, with Santa beside it. */
+  function addChristmasTree(parent: THREE.Group) {
+    const spot = christmasTreeSpot(layout);
+    if (!spot || !layout.park) return;
+    // Towards the back of the park, so the board and the games in front don't hide it.
+    const at = toWorld(spot.x, layout.park.y + layout.park.h * 0.36);
+    const { group: tree, star } = createChristmasTree(festiveTools);
+    // parkTrees keeps the park's pines out of its reach (christmasTreeReach).
+    const size = christmasTreeScale3d(spot);
+    tree.position.set(at.x, 1, at.z);
+    tree.scale.setScalar(size);
+    parent.add(tree);
+    block(at.x, at.z, TREE_MODEL.reach * size, TREE_MODEL.reach * size);
+    const glow = new THREE.Sprite(lampGlow);
+    glow.position.copy(star.position);
+    glow.scale.setScalar(6);
+    tree.add(glow);
+    addNightLight(parent, at.x, 7, at.z + 4, { color: 0xffe2a0, strength: 1.4, distance: 12 });
+
+    const stand = santaSpot(spot);
+    const feet = toWorld(stand.x, layout.park.y + layout.park.h * 0.8);
+    const santa = createSanta(festiveTools);
+    santa.group.position.set(feet.x, 1, feet.z);
+    santa.group.scale.setScalar(stand.size / 2.6);
+    santa.group.rotation.y = -0.3;
+    parent.add(santa.group);
+    block(feet.x, feet.z, stand.size / 2, stand.size / 3);
+    santaWave = santa.wave;
+  }
+
+  // ---- Tết --------------------------------------------------------------------
+  // From three weeks before Tết to Rằm tháng Giêng the mai tree stands in the corner Main Office
+  // keeps free (lib/tetLook.ts), built with the town and lit by animateMaiTree (tet3d.ts).
+  const maiLook = maiMaterials(ramp, lampGlow.map!);
+  // The town joins in: lanterns on the lamps and the house, the câu đối, and fireworks in the sky
+  // behind the town after dark on the fireworks days (tetTown3d.ts).
+  const townLook = tetTownMaterials(ramp);
+  const townTools: TownTools = { mat, mesh, mai: maiLook, town: townLook };
+  let lanternSpots: LanternSpot[] = [];
+  // The fireworks belong to the sky, like the sleigh, so they stay when the town is rebuilt.
+  const fireworks = createFireworks();
+  scene.add(fireworks.group);
+  let fireworkLevel = 0;
+  const MAI_FIT = 0.85;
+  let maiProxy: THREE.Object3D | null = null;
+  let maiCards: WishCards3D | null = null;
+  let maiSlot: HTMLElement | null = null;
+  let wishCardList: readonly WishCard[] = [];
+  // Where the bubble's tail points (the top of the crown), and the room's back-right corner.
+  let maiTop: THREE.Vector3 | null = null;
+  let bubbleCorner: THREE.Vector3 | null = null;
+  let bubbleOn = false;
+  let bubbleView: WishBubble3D | null = null;
+  let bubbleCheckedAt = 0;
+
+  /** The mai tree, in the same spot as on the 2D map. */
+  function addMaiTree(parent: THREE.Group) {
+    const spot = maiTreeSpot(layout, places);
+    if (!spot) return;
+    // A little smaller than the 2D tree, with its pot at the front of the corner: the camera looks
+    // down from the front, so a taller tree would hide the desk of the person behind it.
+    const scale = (spot.size * MAI_FIT) / MAI_MODEL.width;
+    const at = toWorld(spot.x + spot.size / 2, spot.y - MAI_MODEL.potRadius * scale);
+    const tree = createMaiTree({ mat, mesh, look: maiLook });
+    tree.group.position.set(at.x, 1, at.z);
+    tree.group.scale.setScalar(scale);
+    parent.add(tree.group);
+    maiProxy = tree.proxy;
+
+    // The wish cards hang in the tree's own space, so they scale with it.
+    maiCards = createWishCards({ mat, glowTexture: lampGlow.map! });
+    tree.group.add(maiCards.group);
+    maiCards.set(wishCardList, new Set(), performance.now() / 1000);
+
+    // Nobody walks under the crown: the whole corner seat the layout keeps for the tree is in the
+    // way, for people and the cat. Nobody sits there, so it costs no one their spot, the tree
+    // never hides anyone, and a click on the crown is always the tree's.
+    const corner = layout.freeCorner;
+    if (corner) {
+      const c = toWorld(corner.x + corner.w / 2, corner.y + corner.h / 2);
+      block(c.x, c.z, corner.w / 2, corner.h / 2);
+    }
+
+    // Its name tag and button sit on top of the crown, as the cat's name sits over its head: on a
+    // phone the name tab of the room in front can cover the pot. The bubble's tail points at the tag.
+    const anchor = document.createElement('div');
+    maiSlot = document.createElement('div');
+    Object.assign(maiSlot.style, { display: 'flex', justifyContent: 'center' });
+    anchor.append(maiSlot);
+    const tag = new CSS2DObject(anchor);
+    tag.position.set(0, MAI_MODEL.height * 0.97, 0);
+    // Its left third over the trunk: the tree stands in the room's left corner, so the tag grows
+    // into the room rather than past the map's left edge on a phone.
+    tag.center.set(0.3, 1);
+    tree.group.add(tag);
+    maiTop = new THREE.Vector3(at.x, 1 + MAI_MODEL.height * scale * 0.97, at.z);
+    const z = layout.zones.find((zone) => zone.id === spot.zoneId)!;
+    const back = toWorld(z.x + z.w - 1, z.y);
+    bubbleCorner = new THREE.Vector3(back.x, WALL_H + 0.6, back.z + 0.3);
+    // Warm light from the lanterns on the floor and the people near the tree, after dark.
+    addNightLight(parent, at.x, 4 * scale + 1, at.z + 2 * scale, { color: 0xffb060, strength: 1.6, distance: 9 * scale });
+  }
+
   function addSnow(parent: THREE.Object3D, geometry: THREE.BufferGeometry, { x = 0, y = 0, z = 0, squash = 1, turn = 0 } = {}) {
     const cap = mesh(geometry, snowMaterial, { x, y, z, shadow: false });
     cap.scale.y = squash;
     cap.rotation.y = turn;
-    cap.visible = weather.precipitation === 'snow';
+    cap.visible = weather.precipitation === 'snow' || festive;
     parent.add(cap);
     snowCaps.push(cap);
   }
@@ -555,7 +795,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   }
 
   function showWeatherDetails() {
-    const snowing = weather.precipitation === 'snow';
+    // At Christmas snow lies on the roofs and trees whatever the weather.
+    const snowing = weather.precipitation === 'snow' || festive;
     for (const cap of snowCaps) cap.visible = snowing;
     const wet = weather.precipitation === 'rain' || weather.precipitation === 'drizzle';
     puddleMaterial.opacity = wet ? 0.35 + weather.intensity * 0.35 : 0;
@@ -587,11 +828,16 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     const tree = new THREE.Group();
     tree.position.set(x, 1, z);
     tree.scale.setScalar(scale);
-    tree.add(mesh(new THREE.CylinderGeometry(0.55, 0.75, 3, 8), 0xc99467, { y: 1.5 }));
-    tree.add(mesh(new THREE.IcosahedronGeometry(2.5, 1), 0x63c96c, { y: 4.6 }));
-    tree.add(mesh(new THREE.IcosahedronGeometry(1.7, 1), 0x7ad67f, { x: 1, y: 6, z: 0.4 }));
-    addSnow(tree, new THREE.IcosahedronGeometry(2.1, 1), { y: 6.1, squash: 0.45 });
-    addSnow(tree, new THREE.IcosahedronGeometry(1.4, 1), { x: 1, y: 7.1, z: 0.4, squash: 0.45 });
+    if (festive) {
+      // A snowy pine all December.
+      tree.add(createPine(festiveTools));
+    } else {
+      tree.add(mesh(new THREE.CylinderGeometry(0.55, 0.75, 3, 8), 0xc99467, { y: 1.5 }));
+      tree.add(mesh(new THREE.IcosahedronGeometry(2.5, 1), 0x63c96c, { y: 4.6 }));
+      tree.add(mesh(new THREE.IcosahedronGeometry(1.7, 1), 0x7ad67f, { x: 1, y: 6, z: 0.4 }));
+      addSnow(tree, new THREE.IcosahedronGeometry(2.1, 1), { y: 6.1, squash: 0.45 });
+      addSnow(tree, new THREE.IcosahedronGeometry(1.4, 1), { x: 1, y: 7.1, z: 0.4, squash: 0.45 });
+    }
     parent.add(tree);
     trees.push({ tree, phase: x * 0.37 + z * 0.21 });
   }
@@ -616,7 +862,30 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       group.add(mesh(new THREE.BoxGeometry(5, 2.6, 0.2), windowGlass, { x: wx, y: 3.9, z: c.z - z.h / 2 + 0.75, shadow: false }));
     }
     addPlant(group, c.x + z.w / 2 - 2.2, c.z - z.h / 2 + 2.4);
-    addPlant(group, c.x - z.w / 2 + 2.4, c.z + z.h / 2 - 2.4);
+    if (tet && z.id === places[0]?.id) {
+      // The câu đối either side of the first window, under the room's name, as on the 2D map.
+      group.add(createCauDoi(townTools, cauDoiX(c.x - z.w / 2, z.w, windows), 3.75, c.z - z.h / 2 + 0.7));
+    }
+    if (festive) {
+      // A little Christmas tree in place of the front plant (the cat sits by the other), and
+      // lights along the tops of the walls.
+      const tx = c.x - z.w / 2 + 3.1;
+      const tz = c.z + z.h / 2 - 3.1;
+      block(tx, tz, 2.4, 2.4);
+      const tree = createChristmasTree(festiveTools).group;
+      tree.position.set(tx, 1, tz);
+      tree.scale.setScalar(0.7);
+      group.add(tree);
+      const top = WALL_H + 0.5;
+      const back = c.z - z.h / 2 + 0.9;
+      const left = c.x - z.w / 2 + 0.9;
+      addLightString(group, festiveTools, new THREE.Vector3(left, top, back), new THREE.Vector3(c.x + z.w / 2 - 0.5, top, back));
+      addLightString(group, festiveTools, new THREE.Vector3(left, top, back), new THREE.Vector3(left, top, c.z + z.h / 2 - 0.5));
+    } else if (!tet) {
+      // At Tết the mai tree stands in this corner of Main Office, so the plant makes way, as
+      // on the 2D map.
+      addPlant(group, c.x - z.w / 2 + 2.4, c.z + z.h / 2 - 2.4);
+    }
     addNightLight(group, c.x, WALL_H + 4, c.z - z.h * 0.1, { strength: 2.6, distance: Math.max(z.w, z.h) * 0.72 });
   }
 
@@ -634,6 +903,22 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     // Lights up at night like the office windows.
     group.add(mesh(new THREE.BoxGeometry(1.6, 1.4, 0.2), windowGlass, { x: hx + 2.4, y: 3.6, z: hz + 3.55, shadow: false }));
     addNightLight(group, hx, 4.5, hz + 6, { strength: 1.6, distance: 13 });
+    if (festive) {
+      // A wreath on the door, and lights along the eaves the camera sees.
+      const wreath = createWreath(festiveTools);
+      wreath.position.set(hx, 3.3, hz + 3.75);
+      group.add(wreath);
+      const eave = 5.4;
+      const half = 5.1;
+      const corner = (dx: number, dz: number) => new THREE.Vector3(hx + dx * half, eave, hz + dz * half);
+      addLightString(group, festiveTools, corner(-1, 1), corner(1, 1), 0.25);
+      addLightString(group, festiveTools, corner(-1, -1), corner(-1, 1), 0.25);
+      addLightString(group, festiveTools, corner(1, -1), corner(1, 1), 0.25);
+    }
+    if (tet) {
+      lanternSpots.push(...houseLanternSpots(hx, hz));
+      group.add(createHouseTrimmings(townTools, hx, hz));
+    }
     addTree(group, c.x - z.w / 2 + 3, c.z + z.h / 2 - 3);
   }
 
@@ -648,6 +933,17 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     group.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 3.4, 6), 0xffffff, { x: px, y: 2.7, z: pz }));
     block(px, pz, 0.6, 0.6);
     group.add(mesh(new THREE.ConeGeometry(3, 1.3, 10), 0xff8fb3, { x: px, y: 4.8, z: pz }));
+    if (festive) {
+      // A snowman on the sand, where the 2D map has its own.
+      const sx = c.x - z.w / 2 + z.w * 0.4;
+      const sz = c.z + z.h / 2 - 3;
+      const snowman = createSnowman(festiveTools);
+      snowman.position.set(sx, 1, sz);
+      snowman.scale.setScalar(0.75);
+      snowman.rotation.y = -0.3;
+      group.add(snowman);
+      block(sx, sz, 1.2, 1.2);
+    }
   }
 
   function addLobby(group: THREE.Group, z: Zone, c: Point) {
@@ -665,6 +961,13 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     glow.scale.setScalar(6);
     group.add(glow);
     addNightLight(group, x, 6.6, z + 0.6, { color: 0xffd27a, strength: 2.8, distance: 17 });
+    if (tet) lanternSpots.push(...lampLanternSpots(x, z));
+    if (festive) {
+      // A wreath on the post, facing the camera, as on the 2D map.
+      const wreath = createWreath(festiveTools);
+      wreath.position.set(x, 4.2, z + 0.25);
+      group.add(wreath);
+    }
   }
 
   // Runs off both sides of the island: a pavement, then the road and its markings.
@@ -720,9 +1023,19 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     nightLights = [];
     snowCaps = [];
     trees = [];
+    santaWave = null;
     zoneLabels.clear();
     scenery = [];
+    maiProxy = null;
+    maiCards?.dispose();
+    maiCards = null;
+    maiSlot = null;
+    maiTop = null;
+    bubbleCorner = null;
+    bubbleCheckedAt = 0;
+    lanternSpots = [];
     center = { x: layout.width / 2, z: layout.height / 2 };
+    fireworks.place(fireworkSky(layout.width, layout.height));
 
     // A rounded grass island under everything.
     const shape = new THREE.Shape();
@@ -743,17 +1056,19 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     world.add(island);
 
     if (layout.park) {
-      for (const tree of parkTrees(layout.park)) {
+      for (const tree of parkTrees(layout.park, { festive })) {
         const at = toWorld(tree.x, tree.y);
         addTree(world, at.x, at.z, tree.size / 7.7);
       }
+      if (festive) addChristmasTree(world);
     }
+    if (tet) addMaiTree(world);
 
     for (const z of layout.zones) {
       const c = zoneCenter(z);
       BUILDERS[z.kind](world, z, c);
       if (assembledOffices.has(z.id)) {
-        const ring = mesh(new THREE.TorusGeometry(1.2,.14,10,48),0xffdb7d,{x:c.x,y:WALL_H+2,z:c.z-z.h/2});
+        const ring = mesh(new THREE.TorusGeometry(ASSEMBLY_RING.radius,ASSEMBLY_RING.tube,10,48),0xffdb7d,{x:c.x,y:WALL_H+ASSEMBLY_RING.height,z:c.z-z.h/2});
         world.add(ring);
         world.add(mesh(new THREE.OctahedronGeometry(.65),0xffe9a8,{x:c.x,y:WALL_H+2,z:c.z-z.h/2+.15}));
         const bulbs=Math.max(3,Math.floor(z.w/4));
@@ -767,6 +1082,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       world.add(object);
       zoneLabels.set(z.id, label);
     }
+    // Every lantern in the town at once: three draw calls however many there are.
+    if (tet && lanternSpots.length) world.add(createTownLanterns(townTools, lanternSpots));
 
     arcade = null; arcadeSlot = null; picker = null; pickerSlot = null;
     const activities = parkActivities(layout);
@@ -1018,9 +1335,11 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       child.traverse((node) => {
         if (node instanceof THREE.Mesh) {
           node.geometry.dispose();
-          // Tiled floors have their own material and texture; the rest are shared.
+          // Tiled floors have their own material and texture; the rest are shared. A textured
+          // material kept for the next build (the Tết look's) is marked sharedMaterial: freeing it
+          // would make three.js upload it and compile its shader again after every rebuild.
           const material = node.material as THREE.MeshToonMaterial;
-          if (material.map || node.userData.ownedMaterial) {
+          if ((material.map && !node.userData.sharedMaterial) || node.userData.ownedMaterial) {
             material.map?.dispose();
             material.dispose();
           }
@@ -1157,9 +1476,9 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   // ---- Camera -----------------------------------------------------------
 
   // How far back the camera must sit for an area of this size to fit on screen.
-  function fitDistance(w: number, h: number, tilt: number): number {
+  function fitDistance(w: number, h: number, tilt: number, near = 0): number {
     const span = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    return Math.max(w / (span * camera.aspect), (h * tilt) / span);
+    return Math.max(w / (span * camera.aspect) + near, (h * tilt) / span);
   }
 
   function buildPresets() {
@@ -1178,12 +1497,24 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const c = zoneCenter(z);
       // The street spans the whole map, so its view frames the middle where people stroll.
       const viewWidth = z.kind === 'street' ? z.w * 0.7 : z.w + 6;
-      presets.push({ id: z.id, name: z.name, target: [c.x, 0, c.z], w: viewWidth, h: z.h + 6, direction: [0, 0.6, 0.8], tilt: 0.85 });
+      const direction: Vec3 = [0, 0.6, 0.8];
+      // A room's front corners (an office's plant, or its mai tree at Tết) stay in view.
+      const near = z.kind === 'street' ? 0 : (z.h / 2) * direction[2];
+      presets.push({ id: z.id, name: z.name, target: [c.x, 0, c.z], w: viewWidth, h: z.h + 6, direction, tilt: 0.85, near });
     }
     reportCamera();
   }
 
+  // In a room's own view the other rooms' name tabs step aside, so none covers this room's front
+  // corners (the mai tree, the plant), as the tab of the room in front does on a phone. They
+  // come back when the camera is moved or another view is picked.
+  function showZoneLabels() {
+    const room = activePreset && layout.zones.some((z) => z.id === activePreset) ? activePreset : null;
+    for (const [id, label] of zoneLabels) label.style.visibility = room && id !== room ? 'hidden' : '';
+  }
+
   function reportCamera() {
+    showZoneLabels();
     onCamera({ presets: presets.map(({ id, name }) => ({ id, name })), active: activePreset });
   }
 
@@ -1217,7 +1548,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     activePreset = preset.id;
     const target = new THREE.Vector3(...preset.target);
     const direction = new THREE.Vector3(...preset.direction).normalize();
-    const distance = fitDistance(preset.w, preset.h, preset.tilt);
+    const distance = fitDistance(preset.w, preset.h, preset.tilt, preset.near);
     // A tall town needs more distance than the old landscape-only orbit limit allowed.
     const overview = presets[0]!;
     const overviewDistance = fitDistance(overview.w, overview.h, overview.tilt);
@@ -1245,20 +1576,34 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     downAt = { x: e.clientX, y: e.clientY };
   }
 
-  function onPointerUp(e: PointerEvent) {
-    if (e.button !== 0 || !downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5) return;
+  /** What a click at this point would open, by the same rules for clicks and the hover cursor. */
+  function clickableAt(clientX: number, clientY: number): THREE.Intersection | undefined {
     const rect = renderer.domElement.getBoundingClientRect();
-    pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
-    const meshes = [...characters.values()].map((c) => c.group);
+    const meshes: THREE.Object3D[] = [...characters.values()].map((c) => c.group);
     if (arcade) meshes.push(arcade);
     if (picker) meshes.push(picker);
     if (noticeBoard) meshes.push(noticeBoard.group);
     if (officeCat?.group.visible) meshes.push(officeCat.group);
     if (blimp.group.visible) meshes.push(blimp.group);
-    const hit = raycaster.intersectObjects(meshes, true).find(
-      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.noticeBoard || h.object.userData.resultBanner,
+    if (maiProxy) meshes.push(maiProxy);
+    const hits = raycaster.intersectObjects(meshes, true);
+    const hit = hits.find(
+      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
     );
+    // The tree's click shape is a big invisible cone round the crown: someone seen through it wins.
+    if (hit?.object.userData.maiTree) return hits.find((h) => h.object.userData.username || h.object.userData.pet) ?? hit;
+    return hit;
+  }
+
+  function onPointerUp(e: PointerEvent) {
+    if (e.button !== 0 || !downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5) return;
+    const hit = clickableAt(e.clientX, e.clientY);
+    if (hit?.object.userData.maiTree && maiSlot) {
+      onMai(maiSlot.querySelector<HTMLElement>('[data-mai-tree]') ?? maiSlot);
+      return;
+    }
     if (hit?.object.userData.resultBanner && voteMarks?.result) {
       onNoticeBoard(voteLink(voteMarks.result.vote.id));
       return;
@@ -1287,6 +1632,20 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
   renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+  // A pointer cursor over anything a click opens (people, the cat, the tree, the cabinets, the
+  // board), so the 3D map says what is clickable as the 2D one does. Looked up at most every
+  // 100 ms, and not while a button is down (turning the camera, or dragging yourself).
+  let hoverAt = 0;
+  function onHover(e: PointerEvent) {
+    if (e.buttons || hold || e.timeStamp - hoverAt < 100) return;
+    hoverAt = e.timeStamp;
+    renderer.domElement.style.cursor = clickableAt(e.clientX, e.clientY) ? 'pointer' : '';
+  }
+  renderer.domElement.addEventListener('pointermove', onHover);
+  renderer.domElement.addEventListener('pointerleave', () => {
+    renderer.domElement.style.cursor = '';
+  });
 
   // ---- Dragging yourself to another room ----------------------------------
   // The person logged in on this browser can pick up their own character, by its body
@@ -1405,12 +1764,12 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     const reflow = portrait !== portraitLayout;
     portraitLayout = portrait;
     places = state.places;
-    layout = computeLayout(state.places, state.users, { portrait });
+    layout = computeLayout(state.places, state.users, { portrait, keepCorner: tet });
 
     // Rooms change size with their people, which means rebuilding the town.
     const attendance = officeAssembly(state);
     assembledOffices = new Set(attendance.unlocked ? attendance.members.map(user=>user.place!) : []);
-    const key = layout.zones.map((z) => [z.id, z.name, z.x, z.y, z.w, z.h].join()).join(';') + ':' + [...assembledOffices].sort().join(',');
+    const key = layout.zones.map((z) => [z.id, z.name, z.x, z.y, z.w, z.h].join()).join(';') + ':' + [...assembledOffices].sort().join(',') + ':' + season;
     const isFirstBuild = !buildKey;
     if (key !== buildKey) {
       buildKey = key;
@@ -1486,7 +1845,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const element = zoneLabels.get(id);
       return element ? [{ id, name, count, element }] : [];
     });
-    return { people: labelElements, zones, arcade: arcadeSlot, picker: pickerSlot, board: noticeBoard?.slot ?? null, pet: officeCat?.slot ?? null };
+    return { people: labelElements, zones, arcade: arcadeSlot, picker: pickerSlot, board: noticeBoard?.slot ?? null, pet: officeCat?.slot ?? null, mai: maiSlot, wishBubble: bubbleSlot };
   }
 
   // ---- Animation --------------------------------------------------------
@@ -1508,6 +1867,14 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     animateBursts(dt, time);
     animateHearts(time);
     animateCat(dt, time);
+    animateChristmas(time);
+    if (tet) {
+      animateMaiTree(maiLook, time, lampLevel, reducedMotion);
+      animateTetTown(townLook, lampLevel);
+    }
+    // Fireworks after dark on the fireworks days; step hides the show at level 0.
+    fireworks.step(time, hasFireworks(season) ? fireworkLevel : 0, reducedMotion);
+    maiCards?.animate(time, reducedMotion);
 
     if (road) {
       const people = [...characters.values()].filter(c => !c.held).map(c => ({
@@ -1883,7 +2250,120 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     animate(dt, now / 1000);
     animateWeather(now / 1000);
     renderer.render(scene, camera);
+    placeWishBubble(now / 1000);
     labels.render(scene, camera);
+  }
+
+  // ---- The wish bubble -------------------------------------------------------
+  // It goes where the 2D map would put it on this screen: wishBubbleSpot, at the scale the 2D
+  // plan would have in this same box, says over the tree or in Main Office's top-right corner.
+  // Here that means the top of the crown, or the room's back-right corner above the wall. Its
+  // size and width on this screen come from screenWishBubble (lib/tetLook.ts). Each frame it
+  // follows its anchor, and it hides while the anchor is off screen or the room is too small for
+  // it. Its layer is under the names, so wanderers' names stay on top of it.
+
+  const projected = new THREE.Vector3();
+  /** The mai tree's name tag's height on screen, which the bubble's tail stops above. */
+  const MAI_TAG_PX = 22;
+  function onScreen(point: THREE.Vector3): { x: number; y: number } | null {
+    projected.copy(point).project(camera);
+    if (projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) return null;
+    return { x: ((projected.x + 1) / 2) * root.clientWidth, y: ((1 - projected.y) / 2) * root.clientHeight };
+  }
+
+  /** The assembled office's ✦ ring over its back wall, on screen, which the bubble leaves in sight. Null when it isn't there or is off screen. */
+  function assemblyRingOnScreen(zone: Zone): { left: number; right: number; top: number; bottom: number } | null {
+    if (!assembledOffices.has(zone.id)) return null;
+    const c = zoneCenter(zone);
+    const r = ASSEMBLY_RING.radius + ASSEMBLY_RING.tube;
+    const corners = [[-r, -r], [r, -r], [-r, r], [r, r]].map(([dx, dy]) => onScreen(new THREE.Vector3(c.x + dx!, WALL_H + ASSEMBLY_RING.height + dy!, c.z - zone.h / 2)));
+    if (corners.some((p) => !p)) return null;
+    const xs = corners.map((p) => p!.x);
+    const ys = corners.map((p) => p!.y);
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  }
+
+  /** The bottom of Map3D's camera buttons ([data-camera-bar]), from the top of the scene: the bubble stays below it. */
+  function cameraBarBottom(): number {
+    const bar = root.parentElement?.querySelector('[data-camera-bar]');
+    return bar ? bar.getBoundingClientRect().bottom - root.getBoundingClientRect().top : CAMERA_BAR_PX;
+  }
+
+  function pickWishBubble(): WishBubble3D | null {
+    const zone = layout.zones.find((z) => z.id === places[0]?.id);
+    if (!zone) return null;
+    const plan2d = Math.min(root.clientWidth / layout.width, root.clientHeight / layout.height);
+    const spot = wishBubbleSpot(layout, places, { pxPerUnit: plan2d, sizes: wishBubblePlanSizes(root.clientWidth), assembled: assembledOffices.has(zone.id) });
+    const mode = spot?.mode ?? 'corner';
+    // Main Office's width on screen, across its middle.
+    const c = toWorld(zone.x + zone.w / 2, zone.y + zone.h / 2);
+    const a = onScreen(new THREE.Vector3(c.x - zone.w / 2, 1, c.z));
+    const b = onScreen(new THREE.Vector3(c.x + zone.w / 2, 1, c.z));
+    if (!a || !b) return null;
+    // In the corner it ends at the room's back-right and must stop short of the room's name tab.
+    let free = Infinity;
+    const corner = mode === 'corner' && bubbleCorner && onScreen(bubbleCorner);
+    const tab = zoneLabels.get(zone.id)?.firstElementChild?.getBoundingClientRect();
+    if (corner && tab?.width) free = corner.x - (tab.right - root.getBoundingClientRect().left) - 8;
+    const sizes = wishBubbleSizes3d(root.clientWidth);
+    const ring = assemblyRingOnScreen(zone);
+    const bar = cameraBarBottom();
+    const home = (mode === 'tree' ? maiTop && onScreen(maiTop) : corner) || null;
+    const fitted = screenWishBubble({ mode, room: Math.hypot(b.x - a.x, b.y - a.y), home, free, barBottom: bar, ring, tagPx: MAI_TAG_PX }, sizes);
+    if (fitted) return { ...fitted, mode };
+    // In the corner, beside a narrow room's name tab there may be no room: then over the tab,
+    // as wide as the room's back wall, in the sky under the camera buttons (raisedCornerBubble).
+    const back = mode === 'corner' && corner && tab?.width ? onScreen(new THREE.Vector3(c.x - zone.w / 2, WALL_H + 0.6, c.z - zone.h / 2 + 0.3)) : null;
+    if (back && corner && tab) {
+      const raised = raisedCornerBubble({ corner, backLeftX: back.x, tabTop: tab.top - root.getBoundingClientRect().top, barBottom: bar, ring }, sizes);
+      if (raised) return { ...raised, mode, tailX: 0 };
+    }
+    return null;
+  }
+
+  // Tells the page when the bubble comes into sight or goes, so the side panel can stand in for
+  // it. Unknown at first, so the first state is told too: a view where it never fits must say so.
+  let bubbleVisible: boolean | null = null;
+  function showBubble(visible: boolean) {
+    bubbleSlot.style.visibility = visible ? 'visible' : 'hidden';
+    if (visible === bubbleVisible) return;
+    bubbleVisible = visible;
+    onWishBubbleVisible(visible);
+  }
+
+  function placeWishBubble(time: number) {
+    if (!bubbleOn || !maiTop || !bubbleCorner) {
+      showBubble(false);
+      if (bubbleView) {
+        bubbleView = null;
+        onWishBubble(null);
+      }
+      return;
+    }
+    // Four times a second: the camera may have moved.
+    if (time - bubbleCheckedAt > 0.25) {
+      bubbleCheckedAt = time;
+      const next = pickWishBubble();
+      const key = (v: WishBubble3D | null) => (v ? `${v.mode} ${v.size} ${Math.round(v.width / 8)}` : '');
+      if (key(next) !== key(bubbleView)) {
+        bubbleView = next;
+        onWishBubble(next);
+      }
+    }
+    const anchor = bubbleView && (bubbleView.mode === 'tree' ? maiTop : bubbleCorner);
+    const at = anchor && onScreen(anchor);
+    const box = bubbleSlot.firstElementChild as HTMLElement | null;
+    if (!bubbleView || !at || !box) {
+      showBubble(false);
+      return;
+    }
+    const h = WISH_BUBBLE_SIZES[bubbleView.size].h;
+    const tree = bubbleView.mode === 'tree';
+    const left = tree ? at.x - bubbleView.tailX : at.x - box.offsetWidth;
+    // Over the tree, the tail's tip stops just above the name tag.
+    const top = tree ? at.y - h - WISH_BUBBLE_TAIL - MAI_TAG_PX : at.y - h - bubbleView.raise;
+    bubbleSlot.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    showBubble(true);
   }
 
   function resize() {
@@ -1929,6 +2409,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       lampBulb.emissiveIntensity = lamps * 0.8;
       lampGlow.opacity = lamps * 0.85;
       lampLevel = lamps;
+      fireworkLevel = fireworksLevel({ daylight, weather: now });
       applyNightLights();
       blimp.setLit(lamps);
     },
@@ -1965,6 +2446,27 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       if (!officeCat) return;
       officeCat.group.visible = Boolean(next);
       if (next) officeCat.set(next);
+    },
+
+    setWishes(cards, fresh) {
+      wishCardList = cards;
+      maiCards?.set(cards, fresh, performance.now() / 1000);
+    },
+
+    setWishBubble(on) {
+      bubbleOn = on;
+    },
+
+    setSeason(next) {
+      if (next === season) return;
+      season = next;
+      festive = isFestive(next);
+      tet = isTet(next);
+      sleigh.visible = false;
+      trail.visible = false;
+      // The trees, lights and Santa are part of the town, and Tết moves seats, so the next
+      // update lays the town out and builds it again (the season is in its build key).
+      showWeatherDetails();
     },
 
     setVoteMarks(marks) {
@@ -2047,6 +2549,15 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       puff.dispose();
       shadowOnly.dispose();
       snowMaterial.dispose();
+      for (const material of [...festiveLook.bulbs, festiveLook.star]) material.dispose();
+      maiLook.dispose();
+      townLook.dispose();
+      fireworks.dispose();
+      sleighGlow.map?.dispose();
+      sleighGlow.dispose();
+      trailGeometry.dispose();
+      trailMaterial.map?.dispose();
+      trailMaterial.dispose();
       puddleMaterial.dispose();
       ramp.dispose();
       stopWatchingContext();
@@ -2054,6 +2565,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       renderer.forceContextLoss(); // Browsers allow only a few live 3D contexts.
       renderer.domElement.remove();
       labels.domElement.remove();
+      bubbleLayer.remove();
     },
   };
 }

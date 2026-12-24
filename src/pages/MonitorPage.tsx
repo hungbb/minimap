@@ -17,7 +17,11 @@ import { api, ApiFailure, errorText } from '../lib/api.ts';
 import { wishReactions } from '../lib/celebrateLook.ts';
 import { moverFor, withMove, type PendingMove } from '../lib/dragMove.ts';
 import { newFeed, petShown } from '../lib/petLook.ts';
-import { useAmbience, useNow, useReducedMotion, useTeamState } from '../lib/hooks.ts';
+import { useAmbience, useMapWishes, useNow, useReducedMotion, useSeason, useSettled, useTeamState } from '../lib/hooks.ts';
+import { isTet } from '../lib/season.ts';
+import { PANEL_SETTLE_MS, wishPlace, type ShownWish } from '../lib/tetWishes.ts';
+import type { TetWish } from '../../shared/tet.ts';
+import { WishPanelCard } from '../components/WishPanelCard.tsx';
 import { closeTime, diffUpdates, mergeUpdates, seedUpdates, visibleUpdates, type RecentUpdate } from '../lib/recentUpdates.ts';
 import { reactions as planReactions, type VoteSnapshot } from '../lib/voteReactions.ts';
 import { shownStatus } from '../lib/status.ts';
@@ -33,6 +37,8 @@ const Map3D = lazy(() => import('../map/Map3D.tsx'));
 // The celebration and arcade load only when their map buttons are pressed.
 const TeamAssemble = lazy(() => import('../components/TeamAssemble.tsx').then((m) => ({ default: m.TeamAssemble })));
 const MemberDialog = lazy(() => import('../components/MemberDialog.tsx').then(m => ({default:m.MemberDialog})));
+// The New Year wishes, opened from the mai tree at Tết.
+const TetWishes = lazy(() => import('../components/TetWishes.tsx').then((m) => ({ default: m.TetWishes })));
 const RandomPicker = lazy(() => import('../components/RandomPicker.tsx').then(m => ({ default: m.RandomPicker })));
 const Basketball = lazy(() => import('../components/Basketball.tsx').then((m) => ({ default: m.Basketball })));
 
@@ -418,8 +424,25 @@ function PeopleList({ state, people, filter, selected, onPick }: {
   );
 }
 
+/** The wish the map has no room for, in the side panel, opening the dialog at it. */
+function PanelWish({ shown, count, users, list, onOpen }: { shown: ShownWish; count: number; users: TeamUser[]; list: TetWish[]; onOpen: (trigger: HTMLElement, focus?: string) => void }) {
+  const { username } = shown.wish;
+  const writer = users.find((u) => u.username === username) ?? { username, nickname: username, look: null };
+  return (
+    <WishPanelCard
+      text={shown.wish.text}
+      writer={writer}
+      nickname={writer.nickname || username}
+      index={list.findIndex((w) => w.username === username) + 1}
+      count={count}
+      turn={shown.turn}
+      onOpen={(trigger) => onOpen(trigger, username)}
+    />
+  );
+}
+
 export function MonitorPage() {
-  const { state: liveState, online, votes, celebrate, pet: petView, points, onUserSaved, onFundSaved } = useTeamState();
+  const { state: liveState, online, votes, celebrate, pet: petView, points, tet: tetView, onTetSaved, onUserSaved, onFundSaved } = useTeamState();
   // Someone logged in on this browser can drag their own character to another room.
   const session = useSession(liveState);
   const login = session.auth;
@@ -463,6 +486,7 @@ export function MonitorPage() {
   const [weatherOn, setWeatherOn] = useState(() => readSaved(WEATHER_KEY) !== 'off');
   const weatherAllowed = Boolean(state?.settings.officeName) && state?.settings.mapWeather !== false;
   const look = useAmbience(state?.weather ?? null, weatherAllowed && weatherOn);
+  const season = useSeason();
   // A wall TV can hide the "hasn't voted" markers and the results banner.
   const [voteMarksOn, setVoteMarksOn] = useState(() => readSaved(VOTE_MARKS_KEY) !== 'off');
   // Votes close by the clock, with no message from the server, or early with one.
@@ -592,6 +616,28 @@ export function MonitorPage() {
     lastPet.current = petView;
   }, [petView]);
   const pet = useMemo(() => (state ? petShown(petView, state, cheer) : null), [petView, state, cheer]);
+  // At Tết: the wishes' cards and bubble, worked out once here so both maps show the same.
+  const wishes = useMapWishes(isTet(season) ? tetView?.wishes ?? null : null);
+  // When the map has no room for the wish bubble, or the 3D camera looks elsewhere, the side
+  // panel shows the same wish, so it always shows, once. Settled first, so it doesn't flicker.
+  const [bubbleOnMap, setBubbleOnMap] = useState<boolean | null>(null);
+  const onWishBubbleShown = useCallback((shown: boolean) => setBubbleOnMap(shown), []);
+  // Only the move into the panel waits (a camera sweeping past mustn't flicker it); when the map
+  // has room again the panel lets go at once, so the wish never shows twice.
+  const toPanel = wishPlace(Boolean(wishes?.bubble), bubbleOnMap) === 'panel';
+  const settledInPanel = useSettled(toPanel, PANEL_SETTLE_MS) === true;
+  const wishInPanel = toPanel && settledInPanel;
+  const [tetDialog, setTetDialog] = useState<{ trigger: HTMLElement; focus: string | null } | null>(null);
+  const openTet = useCallback((trigger: HTMLElement, focus?: string) => {
+    setSelection(null);
+    setTetDialog({ trigger, focus: focus ?? null });
+  }, []);
+  const closeTet = useCallback(() => setTetDialog(null), []);
+  // Log in from the wishes: the login dialog takes over, and gives focus back to the tree.
+  function loginFromTet() {
+    if (tetDialog) setMemberDialog({ account: false, trigger: tetDialog.trigger });
+    setTetDialog(null);
+  }
   const [petAnchor, setPetAnchor] = useState<HTMLElement | null>(null);
   const closePet = useCallback(() => setPetAnchor(null), []);
   const openPet = useCallback((trigger: HTMLElement) => {
@@ -652,7 +698,7 @@ export function MonitorPage() {
     if (state && selection && !selectedUser) closeCard();
   }, [state, selection, selectedUser, closeCard]);
 
-  const mapProps = state && { state, isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onAssemble: openAssembly, onPicker: openPicker, look, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
+  const mapProps = state && { state, isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
 
   return (
     <Page>
@@ -756,7 +802,9 @@ export function MonitorPage() {
         </MapArea>
 
         <Side>
-          {state && <InfoPanel state={state} votes={allVotes} celebrate={celebrate} />}
+          {state && <InfoPanel state={state} votes={allVotes} celebrate={celebrate} wish={wishInPanel && wishes?.bubble && (
+            <PanelWish shown={wishes.bubble} count={wishes.count} users={state.users} list={tetView?.wishes ?? []} onOpen={openTet} />
+          )} />}
           <People aria-label="Team members">
             {state && <PeopleList state={state} people={people} filter={filter} selected={selection?.username ?? null} onPick={pickFromList} />}
           </People>
@@ -783,6 +831,23 @@ export function MonitorPage() {
         <Guard what="the random picker" onFail={closePicker}>
           <Suspense fallback={null}>
             <RandomPicker users={users} initialView={mode} trigger={pickerTrigger.current} onClose={closePicker}/>
+          </Suspense>
+        </Guard>
+      )}
+
+      {state && tetDialog && tetView && (
+        <Guard what="the New Year wishes" onFail={closeTet}>
+          <Suspense fallback={null}>
+            <TetWishes
+              view={tetView}
+              users={state.users}
+              login={login ?? null}
+              onSaved={onTetSaved}
+              onLogin={loginFromTet}
+              focus={tetDialog.focus}
+              trigger={tetDialog.trigger}
+              onClose={closeTet}
+            />
           </Suspense>
         </Guard>
       )}

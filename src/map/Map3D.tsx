@@ -12,12 +12,18 @@ import { PICKER_LABELS } from '../lib/pickerAppearance.ts';
 import { useElementSize, useReducedMotion } from '../lib/hooks.ts';
 import { media, theme } from '../styles/theme.ts';
 import { Button } from '../styles/ui.ts';
-import { createScene3D, type CameraState, type Scene3D, type ZoneLabelSlot } from './scene3d.ts';
+import { createScene3D, type CameraState, type Scene3D, type WishBubble3D, type ZoneLabelSlot } from './scene3d.ts';
+import { maiTagText, maiTreeLabel } from '../lib/tetWishes.ts';
+import { MaiTag } from './Tet2D.tsx';
+import { WishBubble } from '../components/WishBubble.tsx';
 import type { MapProps } from './types.ts';
 import { ArcadePlay } from './ArcadeCabinet.tsx';
 import { NoticeBoardLink } from './NoticeBoard2D.tsx';
 import { hasWeather, WeatherOverlay } from './WeatherOverlay.tsx';
 import { MAP_LAYERS } from './layers.ts';
+import { isFestive, isTet } from '../lib/season.ts';
+import { MaiSprig } from './TetTown2D.tsx';
+import { Holly } from './Christmas2D.tsx';
 
 const View = styled.div<{ $namesOff: boolean }>`
   isolation: isolate;
@@ -44,10 +50,21 @@ const View = styled.div<{ $namesOff: boolean }>`
   ${({ $namesOff }) =>
     $namesOff &&
     css`
-      ${BadgeName} {
+      /* Your own name stays, so you can still find yourself. */
+      ${BadgeName}:not([data-me]) {
         display: none;
       }
     `}
+`;
+
+// The mai tree's tag over its crown: bigger than the 2D one, like people's names in 3D.
+const MaiTag3D = styled(MaiTag)`
+  padding: 0 8px;
+  border-width: 2px;
+  border-radius: 9px;
+  font-size: 13px;
+
+  ${media.phone} { font-size: 11px; }
 `;
 
 // The cat's name above its head, drawn like a team member's name, and its button.
@@ -60,6 +77,7 @@ const PetName = styled.button`
 `;
 
 const ZoneLabel = styled.div`
+  position: relative;
   padding: 0 10px;
   border: ${theme.line};
   border-radius: 12px;
@@ -210,9 +228,13 @@ export default function Map3D({
   onArcade,
   onPet,
   pet,
+  wishes,
+  onTet,
+  onWishBubbleShown,
   onPicker,
   onAssemble,
   look,
+  season,
   votes,
   voteMarks,
   reactions,
@@ -236,6 +258,15 @@ export default function Map3D({
   const [petSlot, setPetSlot] = useState<HTMLElement | null>(null);
   const onPetRef = useRef(onPet);
   onPetRef.current = onPet;
+  const [maiSlot, setMaiSlot] = useState<HTMLElement | null>(null);
+  const [bubbleSlot, setBubbleSlot] = useState<HTMLElement | null>(null);
+  const [bubble3d, setBubble3d] = useState<WishBubble3D | null>(null);
+  const onTetRef = useRef(onTet);
+  onTetRef.current = onTet;
+  const onWishBubbleShownRef = useRef(onWishBubbleShown);
+  onWishBubbleShownRef.current = onWishBubbleShown;
+  // The page works out the cards and the bubble's wish once, so this map and the 2D one agree.
+  const bubble = wishes?.bubble ?? null;
   const [personLabels, setPersonLabels] = useState<ReadonlyMap<string, HTMLElement>>(new Map());
   const [zoneLabels, setZoneLabels] = useState<ZoneLabelSlot[]>([]);
   const [camera, setCamera] = useState<CameraState>({ presets: [], active: 'overview' });
@@ -258,6 +289,9 @@ export default function Map3D({
       onPicker: trigger => onPickerRef.current(trigger),
       onArcade: (trigger) => onArcadeRef.current(trigger),
       onPet: (trigger) => onPetRef.current(trigger),
+      onMai: (trigger) => onTetRef.current(trigger),
+      onWishBubble: setBubble3d,
+      onWishBubbleVisible: (visible) => onWishBubbleShownRef.current(visible),
       onNoticeBoard: (link) => location.assign(link),
       onContextGone: () => onFailRef.current(),
       onMove: (place) => onMoveRef.current(place),
@@ -275,20 +309,29 @@ export default function Map3D({
       setArcadeSlot(null);
       setBoardSlot(null);
       setPetSlot(null);
+      setMaiSlot(null);
+      setBubbleSlot(null);
     };
   }, []);
+
+  // Before the update below, which lays the town out and builds it in its seasonal look.
+  useEffect(() => {
+    sceneRef.current?.setSeason(season);
+  }, [season]);
 
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const { people, zones, arcade, picker, board, pet: petLabel } = scene.update(state, isDimmed);
+    const { people, zones, arcade, picker, board, pet: petLabel, mai, wishBubble } = scene.update(state, isDimmed);
+    setMaiSlot(mai);
+    setBubbleSlot(wishBubble);
     setPersonLabels(people);
     setZoneLabels(zones);
     setPickerSlot(picker);
     setArcadeSlot(arcade);
     setBoardSlot(board);
     setPetSlot(petLabel);
-  }, [state, isDimmed, portrait]);
+  }, [state, isDimmed, portrait, season]);
 
   useEffect(() => {
     sceneRef.current?.setPet(pet);
@@ -297,6 +340,14 @@ export default function Map3D({
   useEffect(() => {
     sceneRef.current?.setVotes(votes);
   }, [votes]);
+
+  useEffect(() => {
+    sceneRef.current?.setWishes(wishes?.cards ?? [], wishes?.fresh ?? new Set());
+  }, [wishes?.cards, wishes?.fresh, maiSlot]);
+
+  useEffect(() => {
+    sceneRef.current?.setWishBubble(Boolean(bubble));
+  }, [bubble]);
 
   useEffect(() => {
     sceneRef.current?.setVoteMarks(voteMarks);
@@ -331,9 +382,9 @@ export default function Map3D({
       style={{ '--sky-top': look.sky.top, '--sky-bottom': look.sky.bottom } as CSSProperties}
     >
       <SceneStage ref={stageRef} />
-      {hasWeather(look) && <WeatherOverlay look={look} reduced={reduced} />}
+      {(hasWeather(look) || isFestive(season)) && <WeatherOverlay look={look} reduced={reduced} festive={isFestive(season)} />}
 
-      <CameraBar>
+      <CameraBar data-camera-bar>
         {camera.presets.map((preset) => (
           <Button
             key={preset.id}
@@ -386,6 +437,41 @@ export default function Map3D({
           petSlot,
         )}
 
+      {/* The mai tree's name tag, which is also its button for keyboards and screen readers. */}
+      {maiSlot && wishes &&
+        createPortal(
+          <PetName
+            type="button"
+            data-mai-tree
+            aria-haspopup="dialog"
+            aria-label={maiTreeLabel(wishes.count)}
+            onClick={(event) => onTet(event.currentTarget)}
+          >
+            <MaiTag3D>{maiTagText(wishes.count)}</MaiTag3D>
+          </PetName>,
+          maiSlot,
+        )}
+
+      {/* The bubble, in its own layer under every name; the scene moves it to its spot. */}
+      {bubbleSlot && bubble3d && bubble && (() => {
+        const writer = state.users.find((u) => u.username === bubble.wish.username) ?? { username: bubble.wish.username, nickname: bubble.wish.username, look: null };
+        return createPortal(
+          <WishBubble
+            text={bubble.wish.text}
+            writer={writer}
+            nickname={writer.nickname || writer.username}
+            size={bubble3d.size}
+            width={bubble3d.width}
+            tailX={bubble3d.mode === 'tree' ? bubble3d.tailX : null}
+            style={{ left: 0, top: 0 }}
+            turn={bubble.turn}
+            more={bubble.more}
+            onOpen={(trigger) => onTet(trigger, bubble.wish.username)}
+          />,
+          bubbleSlot,
+        );
+      })()}
+
       {pickerSlot && createPortal(
         <ArcadePlay data-picker-play disabled={!state.users.length} aria-label={!state.users.length ? 'Random picker unavailable: no team members' : 'Open random picker'} aria-haspopup="dialog" onClick={event => onPicker(event.currentTarget)} style={{background: theme.bubblegum}}>{PICKER_LABELS.start}</ArcadePlay>, pickerSlot)}
       {boardSlot &&
@@ -408,6 +494,9 @@ export default function Map3D({
           <ZoneLabel style={attendance.unlocked && officeIds.has(zone.id) && zone.count>0 ? {background:'#fff0bf',borderColor:'#bd913c'} : undefined}>
             <span>{zone.name}</span>
             <ZoneLabelCount>{zone.count}</ZoneLabelCount>
+            {isFestive(season) && <Holly />}
+            {/* Main Office's own trim at Tết is the câu đối on its back wall, under this name. */}
+            {isTet(season) && zone.id !== state.places[0]?.id && <MaiSprig />}
             {attendance.unlocked && officeIds.has(zone.id) && zone.count>0 && <AssemblePlay data-assemble-play aria-label={`Assemble team from ${zone.name}`} aria-haspopup="dialog" style={{marginLeft:8}} onClick={event=>onAssemble(event.currentTarget)}>✦ Assemble</AssemblePlay>}
           </ZoneLabel>,
           zone.element,
@@ -424,6 +513,7 @@ export default function Map3D({
             floating
             dimmed={isDimmed(user)}
             selected={selected === user.username}
+            me={user.username === mover}
             onSelect={onSelect}
           />,
           label,
