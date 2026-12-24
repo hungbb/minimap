@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createApp } from '../server.ts';
 import { createPresent, type PresentData, type PresentOptions } from './core.ts';
-import { FIRST_BOXES, MAX_BOXES, MAX_GAP_MINUTES, presentSeason, type PresentView } from '../../shared/present.ts';
+import { MIN_BOXES, MAX_BOXES, MAX_GAP_MINUTES, presentSeason, type PresentView } from '../../shared/present.ts';
 import type { ApiRequest, Team } from '../core.ts';
 
 const ADMIN = { 'x-admin-password': 'secret' };
@@ -150,12 +150,12 @@ function alone(options: Partial<PresentOptions> = {}) {
 test('boxes drop one at a time after the first few, up to the most the map holds', async () => {
   const { present, clock, saves, open } = alone();
   await present.tick();
-  assert.equal(present.view().boxes.length, FIRST_BOXES);
+  assert.equal(present.view().boxes.length, MIN_BOXES);
   await present.tick();
   assert.equal(saves.length, 1, 'nothing due, nothing saved');
   clock.now = later(MAX_GAP_MINUTES);
   await present.tick();
-  assert.ok(present.view().boxes.length > FIRST_BOXES);
+  assert.ok(present.view().boxes.length > MIN_BOXES);
   // A night with nobody looking fills the map, and no further.
   clock.now = later(600);
   await present.tick();
@@ -164,6 +164,20 @@ test('boxes drop one at a time after the first few, up to the most the map holds
   assert.equal((await open(present.view().boxes[0]!))!.status, 200);
   await present.tick();
   assert.equal(present.view().boxes.length, MAX_BOXES - 1);
+});
+
+test('there is always a box while someone still needs one, however fast they are opened', async () => {
+  let who = '';
+  const members = Array.from({ length: 20 }, (_, i) => `m${i}`);
+  const { present, open } = alone({ team: { members: () => members, player: () => ({ username: who }) } as unknown as Team });
+  await present.tick();
+  for (const [i, name] of members.entries()) {
+    who = name;
+    const { boxes } = present.view();
+    assert.equal(boxes.length, Math.min(MIN_BOXES, members.length - i), `boxes for ${name}`);
+    assert.equal((await open(boxes[0]!))!.status, 200);
+  }
+  assert.deepEqual(present.view().boxes, [], 'none left over once everyone has had one');
 });
 
 test('a present that cannot be paid out or saved stays on the map', async () => {

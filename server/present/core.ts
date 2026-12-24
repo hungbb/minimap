@@ -10,9 +10,9 @@ import { randomUUID } from 'node:crypto';
 import { dateIn } from '../../shared/celebrate.ts';
 import {
   between,
-  FIRST_BOXES,
   MAX_BOXES,
   MAX_GAP_MINUTES,
+  MIN_BOXES,
   MIN_GAP_MINUTES,
   PRESENT_BONUS,
   presentSeason,
@@ -111,10 +111,10 @@ export function createPresent({
   const season = () => presentSeason(dateIn(now(), timeZone));
   const gapFrom = (at: number) => new Date(at + between(MIN_GAP_MINUTES, MAX_GAP_MINUTES, random) * 60_000).toISOString();
 
-  /** How many more boxes may wait on the map: never more than there are people still without one. */
-  function room(s: State): number {
+  /** How many more boxes fit, with `most` on the map: never more than there are people still without one. */
+  function room(s: State, most = MAX_BOXES): number {
     const waiting = team.members().filter((name) => !s.opened.has(name)).length;
-    return Math.min(MAX_BOXES, waiting) - s.boxes.length;
+    return Math.min(most, waiting) - s.boxes.length;
   }
 
   /** The Christmas to start now, or '' for none. It waits for a team, so the first boxes find someone. */
@@ -123,9 +123,14 @@ export function createPresent({
     return s.season !== current && team.members().length ? current : '';
   }
 
-  /** Whether another Christmas has begun, or a box has come due. */
+  /** Drops boxes until enough are waiting, so opening one never leaves the map empty for the rest. */
+  function topUp(s: State): void {
+    while (room(s, MIN_BOXES) > 0) s.boxes.push(randomUUID());
+  }
+
+  /** Whether another Christmas has begun, too few boxes are waiting, or an extra one has come due. */
   function due(s: State): boolean {
-    return starting(s) !== '' || (season() !== '' && s.season === season() && (room(s) > 0 && Date.parse(s.nextAt) <= now().getTime()));
+    return starting(s) !== '' || (season() !== '' && s.season === season() && (room(s, MIN_BOXES) > 0 || (room(s) > 0 && Date.parse(s.nextAt) <= now().getTime())));
   }
 
   /** Starts a new Christmas, and drops the boxes that have come due. */
@@ -134,9 +139,9 @@ export function createPresent({
     const current = starting(s);
     if (current) {
       Object.assign(s, fresh(), { season: current, nextAt: gapFrom(at) });
-      for (let i = 0; i < FIRST_BOXES && room(s) > 0; i++) s.boxes.push(randomUUID());
     }
     if (!season() || s.season !== season()) return;
+    topUp(s);
     while (room(s) > 0 && Date.parse(s.nextAt) <= at) {
       s.boxes.push(randomUUID());
       s.nextAt = gapFrom(Date.parse(s.nextAt));
@@ -217,6 +222,7 @@ export function createPresent({
           // On a full map the next drop is overdue: wait again, or a new box would pop up at once.
           if (Date.parse(s.nextAt) <= at) s.nextAt = gapFrom(at);
           s.opened.set(username, new Date(at).toISOString());
+          topUp(s);
         },
         // The present is marked opened before the points go out, so a crash in between can
         // never pay anyone twice.

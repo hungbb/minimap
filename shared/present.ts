@@ -6,9 +6,9 @@
 export const PRESENT_BONUS = 100;
 /** The most boxes waiting on the map at once. */
 export const MAX_BOXES = 5;
-/** How many are there when Christmas starts. The rest drop one at a time. */
-export const FIRST_BOXES = 3;
-/** The next box drops this many minutes after the last one, at random. */
+/** While enough people still need one, at least this many are always waiting, so nobody finds an empty map. */
+export const MIN_BOXES = 3;
+/** Extra boxes, up to MAX_BOXES, drop this many minutes apart, at random. */
 export const MIN_GAP_MINUTES = 5;
 export const MAX_GAP_MINUTES = 20;
 
