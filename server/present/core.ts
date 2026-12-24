@@ -1,6 +1,6 @@
 // Christmas presents on the map: the API. All December boxes drop at random times, and each
-// logged-in member can open one of them a Christmas. It claims the reward points they have
-// waiting and adds a bonus. The server decides when boxes drop, so a browser can't. It keeps its own data
+// logged-in member can open one of them a Christmas. It adds the reward points they
+// have earned today to their balance at once, plus a bonus. The server decides when boxes drop, so a browser can't. It keeps its own data
 // (data/present.json on Node.js, the `present` key on Cloudflare).
 //
 // Boxes need no alarm: tick(), which the hosts run with their other timed changes, drops the
@@ -53,7 +53,7 @@ export interface PresentOptions {
   save: (data: PresentData) => void | Promise<void>;
   team: Team;
   /** Where the points go: the reward points feature. */
-  wallet: { claimWithBonus: (username: string, bonus: number) => Promise<number> };
+  wallet: { creditWithBonus: (username: string, bonus: number) => Promise<number> };
   /** Tells open maps about dropped and opened boxes. */
   onChange?: (view: PresentView) => void;
   now?: () => Date;
@@ -221,7 +221,7 @@ export function createPresent({
         // The present is marked opened before the points go out, so a crash in between can
         // never pay anyone twice.
         async () => {
-          waiting = await wallet.claimWithBonus(username, PRESENT_BONUS);
+          waiting = await wallet.creditWithBonus(username, PRESENT_BONUS);
         },
       );
       return jsonResponse(200, { points: waiting + PRESENT_BONUS, waiting, view: view() } satisfies PresentOpened);

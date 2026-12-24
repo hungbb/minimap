@@ -1,10 +1,7 @@
 // Reward points: the rules the server and the browser share. People earn points for the time
 // they spend in an earning office (by default the first office on the map) during office hours
-// on workdays, up to a daily cap, like pay by the hour. Earned points only reach the balance when
-// the person presses Claim, which works during the claim windows (12:00 to 14:00 and 17:00 to
-// 23:59 by default), as often as they like. Points keep coming after a claim while they stay in
-// the office. Points still unclaimed at the morning reset (the server's RESET_AT) are lost, which
-// is what brings people back to the app.
+// on workdays, up to a daily cap, like pay by the hour. The day's points go into the balance by
+// themselves when office hours end, so nobody has to do anything to get them.
 // On a workday, someone who never checks in loses points. A balance never goes below zero. A day
 // when nobody checks in at all costs nobody anything, so holidays and closures need no setup.
 
@@ -22,22 +19,15 @@ export interface PointsSettings {
   workdays: number[];
   /** Ids of the offices that earn. Empty means the first office on the map. */
   offices: string[];
-  /** When Claim works, HH:MM to HH:MM on the same day (both minutes included), earliest first. */
-  claimWindows: ClaimWindow[];
-}
-
-export interface ClaimWindow {
-  from: string;
-  to: string;
 }
 
 /** One person's line in a closed day. */
 export interface DayLine {
   username: string;
-  /** Claimed, so already in the balance. */
+  /** Added to the balance when office hours ended. */
   earned: number;
-  /** Earned but never claimed, so lost. */
-  lost: number;
+  /** Points never claimed, only on days from when people had to claim them. */
+  lost?: number;
   penalty: number;
 }
 
@@ -58,10 +48,8 @@ export interface Adjustment {
 export interface PointsView {
   settings: PointsSettings;
   day: string;
-  /** Everyone's balance, in no order of rank, with the points they have earned today and not claimed yet. */
-  board: { username: string; balance: number; toClaim: number }[];
-  /** The morning reset, when unclaimed points are lost. */
-  resetAt: string;
+  /** Everyone's balance, in no order of rank, with the points earned today that are added when office hours end. */
+  board: { username: string; balance: number; pending: number }[];
   history: DayRecord[];
   adjustments: Adjustment[];
 }
@@ -73,17 +61,6 @@ export interface PointsMe {
   /** Minutes counted today so far, before the cap. */
   minutesToday: number;
   checkedIn: boolean;
-  /** Earned today and not claimed yet. */
-  toClaim: number;
-  /** A claim window is open now. */
-  claimOpen: boolean;
-  /** The open claim window, or else the next one today, or null after the last one. */
-  window: ClaimWindow | null;
-}
-
-/** The answer to a claim: your day after it, and how many points it just added. */
-export interface PointsClaim extends PointsMe {
-  claimed: number;
 }
 
 export const DEFAULT_SETTINGS: PointsSettings = {
@@ -94,15 +71,10 @@ export const DEFAULT_SETTINGS: PointsSettings = {
   end: '19:00',
   workdays: [1, 2, 3, 4, 5],
   offices: [],
-  claimWindows: [
-    { from: '12:00', to: '14:00' },
-    { from: '17:00', to: '23:59' },
-  ],
 };
 
 export const MAX_PER_HOUR = 1000;
 export const MAX_PENALTY = 10_000;
-export const MAX_CLAIM_WINDOWS = 4;
 export const MAX_REASON = 80;
 export const MAX_ADJUST = 100_000;
 /** Closed days kept, and hand changes kept. Old ones are dropped to stay small. */
@@ -132,17 +104,6 @@ export function cleanSettings(value: unknown, places: readonly string[]): Points
   if (!Array.isArray(v.offices) || !v.offices.every((id) => typeof id === 'string' && places.includes(id))) {
     return 'Pick offices that are on the map.';
   }
-  if (!Array.isArray(v.claimWindows) || !v.claimWindows.length || v.claimWindows.length > MAX_CLAIM_WINDOWS) {
-    return `Set 1 to ${MAX_CLAIM_WINDOWS} claim windows.`;
-  }
-  const claimWindows: ClaimWindow[] = [];
-  for (const w of v.claimWindows as unknown[]) {
-    const { from, to } = (typeof w === 'object' && w !== null ? w : {}) as Record<string, unknown>;
-    if (typeof from !== 'string' || !TIME.test(from) || typeof to !== 'string' || !TIME.test(to)) return 'Claim windows must look like 12:00 to 14:00.';
-    if (minuteOf(to) <= minuteOf(from)) return 'A claim window must end after it starts, on the same day.';
-    claimWindows.push({ from, to });
-  }
-  claimWindows.sort((a, b) => minuteOf(a.from) - minuteOf(b.from));
   return {
     perHour: v.perHour,
     dailyCapHours: v.dailyCapHours,
@@ -151,7 +112,6 @@ export function cleanSettings(value: unknown, places: readonly string[]): Points
     end: v.end,
     workdays: [...new Set(v.workdays as number[])].sort(),
     offices: [...new Set(v.offices as string[])],
-    claimWindows,
   };
 }
 
@@ -244,55 +204,40 @@ export function pointsDay(at: Date, resetAt: string, timeZone?: string): string 
   return minute < minuteOf(resetAt) ? previousDay(day) : day;
 }
 
-/**
- * The claim window for a points day at `at`: the open one, or else the next one that day, or null
- * once the last has closed (which includes the hours after midnight before the reset).
- */
-export function claimWindow(
-  at: Date,
-  day: string,
-  settings: Pick<PointsSettings, 'claimWindows'>,
-  timeZone?: string,
-): { open: boolean; window: ClaimWindow | null } {
+/** Whether office hours on a points day have ended, which is when its points go into the balances. */
+export function officeHoursOver(at: Date, day: string, settings: Pick<PointsSettings, 'end'>, timeZone?: string): boolean {
   const clock = wallClock(at, timeZone);
-  if (clock.day !== day) return { open: false, window: null };
-  for (const w of settings.claimWindows) {
-    if (clock.minute > minuteOf(w.to)) continue;
-    return { open: clock.minute >= minuteOf(w.from), window: w };
-  }
-  return { open: false, window: null };
+  // After midnight and before the reset the date has moved on, but the points day has not.
+  return clock.day > day || (clock.day === day && clock.minute >= minuteOf(settings.end));
 }
 
 export function isWorkday(day: string, settings: Pick<PointsSettings, 'workdays'>): boolean {
   return settings.workdays.includes(new Date(`${day}T12:00:00Z`).getUTCDay());
 }
 
-/** Points earned on a day and not claimed yet. Never below zero, even after the cap is lowered. */
-export function unclaimed(minutes: number, claimed: number, settings: Pick<PointsSettings, 'perHour' | 'dailyCapHours'>): number {
-  return Math.max(0, pointsFor(minutes, settings) - claimed);
+/** Points earned on a day and not in the balance yet. Never below zero, even after the cap is lowered. */
+export function uncredited(minutes: number, credited: number, settings: Pick<PointsSettings, 'perHour' | 'dailyCapHours'>): number {
+  return Math.max(0, pointsFor(minutes, settings) - credited);
 }
 
 /**
- * A closed day, by person: what they claimed, what they never claimed and so lost, and the
- * penalty. Someone on the day's list who never checked in on a workday loses the penalty,
- * unless nobody checked in at all that day.
+ * A closed day, by person: the points added to their balance, and the penalty. Someone on the
+ * day's list who never checked in on a workday loses the penalty, unless nobody checked in at
+ * all that day.
  */
 export function closeDay(
   day: string,
   roster: readonly string[],
   checkedIn: ReadonlySet<string>,
-  minutes: ReadonlyMap<string, number>,
-  claimed: ReadonlyMap<string, number>,
+  credited: ReadonlyMap<string, number>,
   settings: PointsSettings,
 ): DayLine[] {
   const fines = isWorkday(day, settings) && checkedIn.size > 0 && settings.missPenalty > 0;
-  const names = new Set([...roster, ...minutes.keys(), ...claimed.keys()]);
   const lines: DayLine[] = [];
-  for (const username of names) {
-    const earned = claimed.get(username) ?? 0;
-    const lost = unclaimed(minutes.get(username) ?? 0, earned, settings);
+  for (const username of new Set([...roster, ...credited.keys()])) {
+    const earned = credited.get(username) ?? 0;
     const penalty = fines && roster.includes(username) && !checkedIn.has(username) ? settings.missPenalty : 0;
-    if (earned || lost || penalty) lines.push({ username, earned, lost, penalty });
+    if (earned || penalty) lines.push({ username, earned, penalty });
   }
   return lines;
 }
@@ -308,11 +253,6 @@ export function workdaysText(days: readonly number[]): string {
   const run = sorted.every((d, i) => i === 0 || d === sorted[i - 1]! + 1);
   if (run && sorted.length > 2) return `${DAY_NAMES[sorted[0]!]} to ${DAY_NAMES[sorted[sorted.length - 1]!]}`;
   return sorted.map((d) => DAY_NAMES[d]).join(', ');
-}
-
-/** Claim windows in words, like "12:00 to 14:00 and 17:00 to 23:59". */
-export function windowsText(windows: readonly ClaimWindow[]): string {
-  return windows.map((w) => `${w.from} to ${w.to}`).join(' and ');
 }
 
 export function pointsText(n: number): string {

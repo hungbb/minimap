@@ -8,7 +8,7 @@ A cute 2D and 3D map showing where your team is working today. It's a React and 
 | Update status | `/me` | Log in or claim a username, then set place, status and scheduled changes |
 | Account settings | `/account` | Manage nickname, character appearance, fund preferences and logout |
 | Admin | `/admin` | The admin creates usernames, sets the team address, clocks and office location, and links people to the team fund's sheet |
-| Reward points | `/points` | Everyone sees the rules and the admin's changes. Logged-in members see their own points and claim what they earned today |
+| Reward points | `/points` | Everyone sees the rules and the admin's changes. Logged-in members see their own points and what they earned today |
 | Marketplace | `/shop` | Everyone sees what's sold. Logged-in members spend reward points on looks, name frames, titles, animations and cat food, and try things on first |
 | Team votes | `/vote` | Everyone sees open votes and results. Logged-in members start votes and vote. `/vote?id=<id>` opens one vote, and each vote's **Share** button sends or copies that link |
 
@@ -204,7 +204,7 @@ All of December, from the 1st to the 31st, both maps wear a Christmas look. Ther
 
 To preview it on one screen, add `?season=christmas` to the map's address, for example `/?mode=3d&season=christmas&time=night`. `?season=none` shows the ordinary look in December.
 
-**Presents.** All of December (by the team's `TZ`) present boxes drop onto both maps, each in a random spot clear of people. Three are there to start with, and another drops every 5 to 20 minutes, with up to 5 waiting at once. Log in and click one to open it: you get the points you've earned today but not claimed yet, plus **100 points**, straight into your balance, whether or not Claim is open. The points you had waiting then count as claimed. Each person can open **one box a Christmas**, and boxes keep dropping until everyone has had theirs. Whoever clicks a box first gets it, and confetti falls over them on every open map. Who has opened one is kept in `data/present.json` on Node.js and under the `present` key on Cloudflare, and goes into the admin's backup under `present`.
+**Presents.** All of December (by the team's `TZ`) present boxes drop onto both maps, each in a random spot clear of people. Three are there to start with, and another drops every 5 to 20 minutes, with up to 5 waiting at once. Log in and click one to open it: you get the points you've earned today that aren't in your balance yet, plus **100 points**, straight away. Those points aren't added again when office hours end. Each person can open **one box a Christmas**, and boxes keep dropping until everyone has had theirs. Whoever clicks a box first gets it, and confetti falls over them on every open map. Who has opened one is kept in `data/present.json` on Node.js and under the `present` key on Cloudflare, and goes into the admin's backup under `present`.
 
 The API: `GET /api/present` (anyone: whether presents are dropping, the boxes on the map and who has opened one) and `POST /api/present/open` (`box`, with a login; replies with `points`, `waiting` and `view`). Open maps get the same view as the `present` event on `/api/events`.
 
@@ -242,7 +242,7 @@ Set these in `.env`, then restart.
 | `ADMIN_PASSWORD` | none, required | Password for the Admin page |
 | `PORT` | `8080` | Port to open |
 | `RESET_AT` | `05:00` | Time each day when everyone's place, status and scheduled changes clear |
-| `TZ` | `Asia/Ho_Chi_Minh` in Docker, the computer's own otherwise | Time zone for `RESET_AT` and reward points' office hours and claim windows |
+| `TZ` | `Asia/Ho_Chi_Minh` in Docker, the computer's own otherwise | Time zone for `RESET_AT` and reward points' office hours |
 
 Avoid `$` in `ADMIN_PASSWORD` when using Docker, because Docker Compose treats it as a variable.
 
@@ -333,17 +333,17 @@ The API: `GET /api/pet` (anyone: name, today's feeds, everyone's affection, good
 
 People earn points for time spent in an earning office, like pay by the hour. By default the first office on the map (Main Office) earns **10 points an hour** from **07:00 to 19:00, Monday to Friday**, up to **8 hours a day**. Time counts from when someone checks in to that office until they move somewhere else or the morning reset clears their place.
 
-**Claiming.** Earned points don't reach the balance by themselves: people press **Claim** on `/points`. Claim works from **12:00 to 14:00** and from **17:00 to 23:59**, as often as people like, and takes everything earned so far. Time in the office keeps earning after a claim, so the 8-hour cap still decides the most anyone can get in a day. When someone in the office claims, a box asks whether they're done for today: **Claim and go Off** also sets them to Off, which stops their time counting; **Claim, still working** leaves them where they are. Whatever is still unclaimed at the morning reset (the server's `RESET_AT`, 05:00 by default) is lost, and a new day starts. Each person's card on the map shows their balance with what they have waiting to claim, and on your own card you can claim right there, without opening `/points`.
+**Getting them.** The day's points are added to everyone's balance by themselves when office hours end (19:00 by default); there is nothing to press. Leaving early keeps what was earned so far, and it is added at the same time. Until then, each person's card on the map and `/points` show what has been earned today next to the balance. Points can be spent once they are in the balance.
 
 On a workday, someone who never checks in loses **20 points**. Work from home, Out of Office and Off all count as checking in. Nobody loses points on a day when nobody checks in at all (a holiday, say), or on the day they joined or the day points were turned on. Points never go below zero.
 
-The admin changes all of this under **Reward points** on the Admin page: the rate, the daily cap, the penalty, office hours, workdays, which offices earn (one or more) and the claim windows (1 to 4). Office hours and claim windows must start at or after the morning reset. Setting both the rate and the penalty to 0 turns points off. The admin can also add or take away points by hand, with a reason everyone sees on `/points`.
+The admin changes all of this under **Reward points** on the Admin page: the rate, the daily cap, the penalty, office hours, workdays and which offices earn (one or more). Office hours must start at or after the morning reset. Setting both the rate and the penalty to 0 turns points off. The admin can also add or take away points by hand, with a reason everyone sees on `/points`.
 
 Points trust where people say they are: there is no office network check. On Cloudflare the server only sees each person's public address, and when everyone, in the office or at home, goes out through the company VPN, that address is the same for all of them.
 
 Points are for spending in the [Marketplace](#marketplace), so nobody is ranked by them. They are kept in `data/points.json` on Node.js and under the `points` key on Cloudflare, and go into the admin's backup under `points`. A deleted person's points go with them.
 
-The API: `GET /api/points` (anyone: everyone's balances and points waiting to be claimed, the rules, the morning reset time, the last 7 days and the latest hand changes), `GET /api/points/me` (with a login: whether you're in an earning office, today's minutes, what you can claim, whether Claim is open, and the open or next claim window), `POST /api/points/claim` (with a login), `GET/PATCH /api/points/admin` and `POST /api/points/admin/adjust` (`username`, `amount`, `reason`), both with `x-admin-password`. Live updates come on `/api/events` as `event: points`.
+The API: `GET /api/points` (anyone: everyone's balances and points still to be added today, the rules, the last 7 days and the latest hand changes), `GET /api/points/me` (with a login: whether you're in an earning office, today's minutes, and whether you've checked in), `GET/PATCH /api/points/admin` and `POST /api/points/admin/adjust` (`username`, `amount`, `reason`), both with `x-admin-password`. Live updates come on `/api/events` as `event: points`.
 
 ## Marketplace
 

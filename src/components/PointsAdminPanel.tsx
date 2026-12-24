@@ -1,9 +1,8 @@
 // The admin's "Reward points" panel: the rate, cap, penalty, office hours and workdays, which offices
-// earn, when Claim works (its windows), and changing someone's points by hand
-// with a reason.
+// earn, and changing someone's points by hand with a reason.
 import { useEffect, useState, type FormEvent } from 'react';
 import styled from 'styled-components';
-import { MAX_CLAIM_WINDOWS, MAX_REASON, type ClaimWindow, type PointsSettings } from '../../shared/points.ts';
+import { MAX_REASON, type PointsSettings } from '../../shared/points.ts';
 import type { Place, TeamUser } from '../../shared/types.ts';
 import { useMessage } from '../lib/hooks.ts';
 import { theme } from '../styles/theme.ts';
@@ -80,7 +79,8 @@ export function PointsAdminPanel({ users, places, call, run }: { users: TeamUser
       <StackPanel as="form" onSubmit={save}>
         <h2>Reward points</h2>
         <PanelHint style={{ margin: 0 }}>
-          People earn points for time in an earning office during office hours on workdays. Someone who doesn’t check in at all on a workday
+          People earn points for time in an earning office during office hours on workdays. The day’s points go into
+          their balance by themselves when office hours end. Someone who doesn’t check in at all on a workday
           loses points, unless nobody checked in that day. Points never go below zero. People see their own on{' '}
           <a href="/points">Reward points</a>, and everyone's balance is on their card on the map.
         </PanelHint>
@@ -130,39 +130,6 @@ export function PointsAdminPanel({ users, places, call, run }: { users: TeamUser
           })}
         </Chips>
 
-        <FieldLabel id="points-claims">Claim works from … to …</FieldLabel>
-        <Row role="group" aria-labelledby="points-claims" style={{ flexWrap: 'wrap' }}>
-          {settings.claimWindows.map((w, i) => {
-            const edit = (change: Partial<ClaimWindow>) =>
-              set({ claimWindows: settings.claimWindows.map((x, j) => (j === i ? { ...x, ...change } : x)) });
-            return (
-              <Row key={i} style={{ gap: 4 }}>
-                <Input type="time" required aria-label={`Claim window ${i + 1} starts`} value={w.from} onChange={(e) => edit({ from: e.target.value })} />
-                <span>to</span>
-                <Input type="time" required aria-label={`Claim window ${i + 1} ends`} value={w.to} onChange={(e) => edit({ to: e.target.value })} />
-                {settings.claimWindows.length > 1 && (
-                  <Button
-                    type="button"
-                    aria-label={`Remove claim window ${w.from} to ${w.to}`}
-                    onClick={() => set({ claimWindows: settings.claimWindows.filter((_, j) => j !== i) })}
-                  >
-                    ×
-                  </Button>
-                )}
-              </Row>
-            );
-          })}
-          {settings.claimWindows.length < MAX_CLAIM_WINDOWS && (
-            <Button type="button" onClick={() => set({ claimWindows: [...settings.claimWindows, { from: settings.end, to: '23:59' }] })}>
-              Add a window
-            </Button>
-          )}
-        </Row>
-        <PanelHint style={{ margin: 0 }}>
-          Earned points reach someone’s balance only when they press Claim on Reward points, which works during these windows, as often as
-          they like. Time in the office keeps earning after a claim. Whatever is still unclaimed at the morning reset (the server’s
-          RESET_AT) is lost, and a new day starts, so windows must start at or after the reset.
-        </PanelHint>
         <Row style={{ flexWrap: 'wrap' }}>
           <Button type="submit" $primary>
             Save points settings

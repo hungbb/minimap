@@ -145,17 +145,14 @@ export const BadgeName = styled.span<{ $selected?: boolean; $me?: boolean; $fram
   line-height: 1.35;
   white-space: nowrap;
   text-overflow: ellipsis;
-  ${({ $frame, $selected }) => !$selected && $frame && FRAMES[$frame]}
 
-  /* Your own name, so you can find yourself at a glance among everyone else's. A bought frame
-     keeps its own colors and gets only the yellow edge. */
-  ${({ $me, $frame }) => $me && ($frame
-    ? css`outline: 2px solid ${theme.butter};`
-    : css`
-      background: ${theme.focus};
-      color: ${theme.white};
-      box-shadow: 0 0 0 2px ${theme.butter};
-    `)}
+  /* A bought frame is shown whole, also on your own name and while selected. Without one, your
+     own name is highlighted, so you can find yourself at a glance among everyone else's. */
+  ${({ $me, $frame }) => ($frame ? FRAMES[$frame] : $me && css`
+    background: ${theme.focus};
+    color: ${theme.white};
+    box-shadow: 0 0 0 2px ${theme.butter};
+  `)}
 
   ${media.reducedMotion} { animation: none; &::before, &::after { animation: none; } }
 `;

@@ -1,6 +1,6 @@
-// Reward points' API: everyone sees the board, logged-in people see their own day and claim what
-// they have earned, and the admin sets the rules and makes changes by hand. It keeps its own data
-// (data/points.json on Node.js, the `points` key on Cloudflare).
+// Reward points' API: everyone sees the board, logged-in people see their own day, and the admin
+// sets the rules and makes changes by hand. It keeps its own data (data/points.json on Node.js,
+// the `points` key on Cloudflare).
 //
 // The core never tells a feature who moved, so the hosts call observe() whenever the team's
 // state changes and tick() with their other timed changes. Each compares where people are with
@@ -8,10 +8,9 @@
 // when they leave, or when the day closes. Time still running is added when the board is shown,
 // so nothing has to be saved every minute, and a sleeping Durable Object catches up when it wakes.
 //
-// Earned points wait until the person claims them. Claim works during the claim windows, as
-// often as people like, and takes everything earned so far; time in the office keeps earning
-// after it. Points still waiting at the morning reset (the server's RESET_AT) are lost when the
-// day closes.
+// The day's points go into the balances when office hours end. That needs no timer of its own:
+// step() adds them on the first look after that time, and what has been added is kept in
+// `credited`, so nothing is added twice.
 //
 // There is no office network check. On Cloudflare the server only sees each person's public
 // address, and with everyone, in the office or at home, going out through the company VPN, that
@@ -19,7 +18,6 @@
 
 import {
   addPoints,
-  claimWindow,
   cleanSettings,
   closeDay,
   DEFAULT_SETTINGS,
@@ -29,14 +27,14 @@ import {
   MAX_ADJUSTMENTS,
   MAX_REASON,
   minuteOf,
+  officeHoursOver,
   officeMinutes,
   pointsDay,
   pointsText,
-  unclaimed,
+  uncredited,
   type Adjustment,
   type DayLine,
   type DayRecord,
-  type PointsClaim,
   type PointsMe,
   type PointsSettings,
   type PointsView,
@@ -68,8 +66,8 @@ export interface PointsData {
   checkedIn: string[];
   /** Minutes of finished stays in the open day. */
   minutes: [string, number][];
-  /** Points claimed in the open day, already in the balances. */
-  claimed: [string, number][];
+  /** Points from the open day that are already in the balances. */
+  credited: [string, number][];
   stays: [string, Stay][];
   /** Closed days, newest first. */
   history: DayRecord[];
@@ -84,7 +82,7 @@ interface State {
   roster: string[];
   checkedIn: Set<string>;
   minutes: Map<string, number>;
-  claimed: Map<string, number>;
+  credited: Map<string, number>;
   stays: Map<string, Stay>;
   history: DayRecord[];
   adjustments: Adjustment[];
@@ -113,7 +111,7 @@ function fresh(): State {
     roster: [],
     checkedIn: new Set(),
     minutes: new Map(),
-    claimed: new Map(),
+    credited: new Map(),
     stays: new Map(),
     history: [],
     adjustments: [],
@@ -127,7 +125,7 @@ function clone(s: State): State {
     roster: [...s.roster],
     checkedIn: new Set(s.checkedIn),
     minutes: new Map(s.minutes),
-    claimed: new Map(s.claimed),
+    credited: new Map(s.credited),
     stays: new Map([...s.stays].map(([name, stay]) => [name, { ...stay }])),
     history: [...s.history],
     adjustments: [...s.adjustments],
@@ -142,7 +140,7 @@ function toStored(s: State): PointsData {
     roster: s.roster,
     checkedIn: [...s.checkedIn],
     minutes: [...s.minutes],
-    claimed: [...s.claimed],
+    credited: [...s.credited],
     stays: [...s.stays],
     history: s.history,
     adjustments: s.adjustments,
@@ -169,7 +167,7 @@ const isStay = (v: unknown): v is Stay => typeof v === 'object' && v !== null &&
 
 function isLine(v: unknown, known: (name: string) => boolean): v is DayLine {
   const l = v as DayLine;
-  return typeof v === 'object' && v !== null && typeof l.username === 'string' && known(l.username) && isCount(l.earned) && isCount(l.lost) && isCount(l.penalty);
+  return typeof v === 'object' && v !== null && typeof l.username === 'string' && known(l.username) && isCount(l.earned) && (l.lost === undefined || isCount(l.lost)) && isCount(l.penalty);
 }
 
 /** Points data from a file or a backup, or a message saying what is wrong with it. */
@@ -185,9 +183,10 @@ function parse(value: unknown, places: readonly string[], known: (name: string) 
   if (typeof settings === 'string') return `has broken settings: ${settings}`;
   const balances = pairs(v.balances, isCount, known);
   const minutes = pairs(v.minutes, isCount, known);
-  const claimed = pairs(v.claimed ?? [], isCount, known);
+  // It was called `claimed` when people had to claim their points.
+  const credited = pairs(v.credited ?? v.claimed ?? [], isCount, known);
   const stays = pairs(v.stays, isStay, known);
-  if (!balances || !minutes || !claimed || !stays) return 'has balances or stays for someone who is not on the team.';
+  if (!balances || !minutes || !credited || !stays) return 'has balances or stays for someone who is not on the team.';
   if (!isDay(v.day)) return 'has a broken day.';
   const names = (list: unknown) => Array.isArray(list) && list.every((n) => typeof n === 'string' && known(n));
   if (!names(v.roster) || !names(v.checkedIn)) return 'has a day for someone who is not on the team.';
@@ -206,7 +205,7 @@ function parse(value: unknown, places: readonly string[], known: (name: string) 
     roster: [...new Set(v.roster as string[])],
     checkedIn: new Set(v.checkedIn as string[]),
     minutes,
-    claimed,
+    credited,
     stays,
     history: (history as DayRecord[]).slice(0, HISTORY_DAYS),
     adjustments: (adjustments as Adjustment[]).slice(0, MAX_ADJUSTMENTS),
@@ -215,40 +214,52 @@ function parse(value: unknown, places: readonly string[], known: (name: string) 
 
 // ---- Counting ---------------------------------------------------------------------
 
-/**
- * Counts every stay up to `at`. Minutes for the open day go on it; minutes for other days are
- * handed back, so closing the day can put them where they belong.
- */
-function settle(s: State, at: Date, timeZone: string | undefined, only?: string): Map<string, Map<string, number>> {
-  const other = new Map<string, Map<string, number>>();
+/** Counts every stay up to `at` onto the open day. */
+function settle(s: State, at: Date, timeZone: string | undefined, only?: string): void {
   for (const [username, stay] of s.stays) {
     if (only !== undefined && username !== only) continue;
     const from = new Date(stay.since);
-    if (from < at) {
-      for (const [day, minutes] of officeMinutes(from, at, s.settings, timeZone)) {
-        if (day === s.day) s.minutes.set(username, (s.minutes.get(username) ?? 0) + minutes);
-        else {
-          const byName = other.get(day) ?? new Map<string, number>();
-          byName.set(username, (byName.get(username) ?? 0) + minutes);
-          other.set(day, byName);
-        }
-      }
-    }
-    if (from < at) stay.since = at.toISOString();
+    if (from >= at) continue;
+    // Only the open day counts: the morning reset clears everyone's place, so a stay never
+    // reaches the next day, even when nobody looked until later.
+    const minutes = officeMinutes(from, at, s.settings, timeZone).get(s.day) ?? 0;
+    if (minutes) s.minutes.set(username, (s.minutes.get(username) ?? 0) + minutes);
+    stay.since = at.toISOString();
   }
-  return other;
 }
 
-/** Files a closed day. Claimed points are already in the balances, so only penalties move them. */
+/** Minutes counted in the open day so far for each person, with stays still running. */
+function minutesNow(s: State, at: Date, timeZone?: string): Map<string, number> {
+  const copy = clone(s);
+  settle(copy, at, timeZone);
+  return copy.minutes;
+}
+
+/**
+ * Adds the open day's points that aren't in the balances yet. Stays are left running, so doing
+ * this again after office hours changes nothing and needs no save.
+ */
+function credit(s: State, at: Date, timeZone?: string, only?: string): void {
+  for (const [username, minutes] of minutesNow(s, at, timeZone)) {
+    if (only !== undefined && username !== only) continue;
+    const before = s.credited.get(username) ?? 0;
+    const amount = uncredited(minutes, before, s.settings);
+    if (!amount) continue;
+    s.balances.set(username, (s.balances.get(username) ?? 0) + amount);
+    s.credited.set(username, before + amount);
+  }
+}
+
+/** Files a closed day. Its points are already in the balances, so only penalties move them. */
 function record(s: State, day: string, lines: DayLine[]): void {
   for (const line of lines) if (line.penalty) s.balances.set(line.username, addPoints(s.balances.get(line.username) ?? 0, -line.penalty));
   if (lines.length) s.history = [{ day, lines }, ...s.history.filter((d) => d.day !== day)].slice(0, HISTORY_DAYS);
 }
 
 /**
- * Brings the state up to `at`: closes the open day once the morning reset passes (with any days
- * nobody looked at in between, whose points nobody claimed), starts and ends stays from where
- * people are, and notes who checked in today. Pure: it changes and returns a copy.
+ * Brings the state up to `at`: closes the open day once the morning reset passes, starts and
+ * ends stays from where people are, notes who checked in today, and adds the day's points to the
+ * balances once office hours have ended. Pure: it changes and returns a copy.
  */
 function step(
   prev: State,
@@ -259,18 +270,18 @@ function step(
   const s = clone(prev);
   const today = pointsDay(at, team.resetAt, timeZone);
   if (s.day !== today) {
-    const other = settle(s, at, timeZone);
-    if (s.day) record(s, s.day, closeDay(s.day, s.roster, s.checkedIn, s.minutes, s.claimed, s.settings));
-    for (const day of [...other.keys()].sort()) {
-      if (day === today || (s.day && day <= s.day)) continue;
-      record(s, day, closeDay(day, [], new Set(), other.get(day)!, new Map(), s.settings));
+    if (s.day) {
+      // For a server that was off, or an object that slept, since before office hours ended.
+      credit(s, at, timeZone);
+      record(s, s.day, closeDay(s.day, s.roster, s.checkedIn, s.credited, s.settings));
     }
     // The first day after setup has no roster, so nobody loses points for it.
     s.roster = s.day ? [...team.members] : [];
     s.day = today;
     s.checkedIn = new Set();
-    s.minutes = other.get(today) ?? new Map();
-    s.claimed = new Map();
+    s.minutes = new Map();
+    s.credited = new Map();
+    s.stays = new Map();
   }
 
   const members = new Set(team.members);
@@ -289,14 +300,8 @@ function step(
     // Any place set today counts as a check-in: Work from home, Out of Office and Off too.
     if (place !== null && updatedAt && pointsDay(new Date(updatedAt), team.resetAt, timeZone) === s.day) s.checkedIn.add(username);
   }
+  if (officeHoursOver(at, s.day, s.settings, timeZone)) credit(s, at, timeZone);
   return s;
-}
-
-/** Minutes counted today so far for each person, with stays still running. */
-function minutesNow(s: State, at: Date, timeZone?: string): Map<string, number> {
-  const copy = clone(s);
-  settle(copy, at, timeZone);
-  return copy.minutes;
 }
 
 // ---- The feature ------------------------------------------------------------------
@@ -334,7 +339,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       .map((username) => ({
         username,
         balance: current.balances.get(username) ?? 0,
-        toClaim: unclaimed(minutes.get(username) ?? 0, current.claimed.get(username) ?? 0, settings),
+        pending: uncredited(minutes.get(username) ?? 0, current.credited.get(username) ?? 0, settings),
       }));
     return {
       settings: { ...settings, offices: earningOffices(settings, team.places()) },
@@ -342,23 +347,16 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       board,
       history: current.history.slice(0, VIEW_DAYS),
       adjustments: current.adjustments.slice(0, VIEW_ADJUSTMENTS),
-      resetAt: team.resetAt(),
     };
   }
 
   function me(username: string): PointsMe {
     const at = now();
     const current = step(state, at, teamNow(), timeZone);
-    const minutesToday = minutesNow(current, at, timeZone).get(username) ?? 0;
-    const toClaim = unclaimed(minutesToday, current.claimed.get(username) ?? 0, current.settings);
-    const { open, window } = claimWindow(at, current.day, current.settings, timeZone);
     return {
       inOffice: current.stays.has(username),
-      minutesToday,
+      minutesToday: minutesNow(current, at, timeZone).get(username) ?? 0,
       checkedIn: current.checkedIn.has(username),
-      toClaim,
-      claimOpen: open,
-      window,
     };
   }
 
@@ -424,26 +422,17 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
     });
   }
 
-  /** Moves everything someone has earned but not claimed today into their balance, and says how much. */
-  function takeUnclaimed(s: State, username: string, at: Date): number {
-    settle(s, at, timeZone, username);
-    const amount = unclaimed(s.minutes.get(username) ?? 0, s.claimed.get(username) ?? 0, s.settings);
-    if (amount <= 0) return 0;
-    s.balances.set(username, (s.balances.get(username) ?? 0) + amount);
-    s.claimed.set(username, (s.claimed.get(username) ?? 0) + amount);
-    return amount;
-  }
-
   /**
-   * A Christmas present: claims what someone has waiting, whatever the claim windows say, and
-   * adds a bonus. Those points count as claimed, so they can't be claimed again. Resolves with
-   * how many were waiting, once it is stored.
+   * A Christmas present: puts what someone has earned today into their balance now, without
+   * waiting for office hours to end, and adds a bonus. Those points count as credited, so they
+   * aren't added again then. Resolves with how many were waiting, once it is stored.
    */
-  function claimWithBonus(username: string, bonus: number): Promise<number> {
+  function creditWithBonus(username: string, bonus: number): Promise<number> {
     return change((s) => {
-      const waiting = takeUnclaimed(s, username, now());
+      const before = s.credited.get(username) ?? 0;
+      credit(s, now(), timeZone, username);
       s.balances.set(username, (s.balances.get(username) ?? 0) + bonus);
-      return waiting;
+      return (s.credited.get(username) ?? 0) - before;
     });
   }
 
@@ -457,21 +446,6 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       return jsonResponse(200, me(username));
     }
 
-    if (action === 'POST /api/points/claim') {
-      const { username } = team.player(req);
-      const claimed = await change((s) => {
-        const at = now();
-        const { open, window } = claimWindow(at, s.day, s.settings, timeZone);
-        if (!open) {
-          throw new ApiError(409, window ? `Claiming opens at ${window.from}.` : 'Claiming is closed for today. Come back tomorrow.');
-        }
-        const amount = takeUnclaimed(s, username, at);
-        if (!amount) throw new ApiError(409, 'Nothing to claim yet. Time in the office during office hours earns points.');
-        return amount;
-      });
-      return jsonResponse(200, { ...me(username), claimed } satisfies PointsClaim);
-    }
-
     if (action === 'GET /api/points/admin') {
       team.requireAdmin(req);
       return jsonResponse(200, { settings: state.settings });
@@ -481,15 +455,10 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       team.requireAdmin(req);
       const settings = cleanSettings(await req.readJson(), team.places());
       if (typeof settings === 'string') throw new ApiError(400, settings);
-      // A day runs from one morning reset to the next. Office hours and claim windows after the
-      // reset keep a day's office time and its claims on the same date; a window before it would
-      // fall on the next date and never open.
-      const resetAt = minuteOf(team.resetAt());
-      if (minuteOf(settings.start) < resetAt) {
+      // A day runs from one morning reset to the next, so office hours after the reset keep a
+      // day's office time on one date.
+      if (minuteOf(settings.start) < minuteOf(team.resetAt())) {
         throw new ApiError(400, `Office hours must start at or after the morning reset (${team.resetAt()}).`);
-      }
-      if (settings.claimWindows.some((w) => minuteOf(w.from) < resetAt)) {
-        throw new ApiError(400, `Claim windows must start at or after the morning reset (${team.resetAt()}).`);
       }
       await change((s) => {
         // Time so far counts under the old rules.
@@ -533,7 +502,8 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
 
   const feature: TeamFeature = {
     key: 'points',
-    backup: () => toStored(state),
+    // Caught up first, so points due since the last save are in it.
+    backup: () => toStored(step(state, now(), teamNow(), timeZone)),
     checkBackup(value, usernames) {
       // Backups from before points start everyone at zero.
       const next = value === undefined ? fresh() : parse(value, team.places(), (name) => usernames.has(name));
@@ -549,7 +519,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
         for (const name of gone) {
           s.balances.delete(name);
           s.minutes.delete(name);
-          s.claimed.delete(name);
+          s.credited.delete(name);
           s.stays.delete(name);
           s.checkedIn.delete(name);
         }
@@ -561,7 +531,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       }),
   };
 
-  return { handle, save, view, observe, tick: observe, spend, refund, claimWithBonus, feature };
+  return { handle, save, view, observe, tick: observe, spend, refund, creditWithBonus, feature };
 }
 
 export type Points = ReturnType<typeof createPoints>;

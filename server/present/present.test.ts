@@ -11,7 +11,7 @@ import { FIRST_BOXES, MAX_BOXES, MAX_GAP_MINUTES, presentSeason, type PresentVie
 import type { ApiRequest, Team } from '../core.ts';
 
 const ADMIN = { 'x-admin-password': 'secret' };
-// Tuesday 10:00 in Hà Nội: office hours, before the first claim window.
+// Tuesday 10:00 in Hà Nội: office hours, so the day's points aren't in the balances yet.
 const TEN = new Date('2026-12-22T03:00:00Z');
 const later = (minutes: number, from = TEN) => new Date(from.getTime() + minutes * 60_000);
 
@@ -55,7 +55,7 @@ async function setup(t: TestContext, now = TEN) {
   return { api, join, as, view, open, balance, restart, clock, dir };
 }
 
-test('a box pays the points waiting to be claimed plus 100, once, and they cannot be claimed again', async (t) => {
+test('a box pays the points earned but not received yet plus 100, once, and they are not added again', async (t) => {
   const { api, join, as, view, open, balance, restart, clock } = await setup(t);
   await join('lan', 'bob');
   const main = (await api('GET', '/api/state')).json.places[0].id;
@@ -64,13 +64,12 @@ test('a box pays the points waiting to be claimed plus 100, once, and they canno
   await restart();
   const { boxes } = await view();
   assert.equal(boxes.length, 2, 'no more boxes than people without one');
-  // An hour and a half at 10 points an hour, though Claim is still closed.
+  // An hour and a half at 10 points an hour.
   const res = await open('lan', boxes[0]);
   assert.equal(res.status, 200);
   assert.deepEqual([res.json.points, res.json.waiting], [115, 15]);
   assert.deepEqual(res.json.view, { open: true, boxes: [boxes[1]], opened: ['lan'] });
   assert.equal(await balance('lan'), 115);
-  assert.equal((await api('GET', '/api/points/me', undefined, as('lan'))).json.toClaim, 0);
 
   assert.deepEqual(await open('lan', boxes[1]), { status: 409, json: { error: 'You already opened your present. The rest are for your teammates.' } });
   assert.deepEqual(await open('bob', boxes[0]), { status: 409, json: { error: 'Someone else just opened that one. Look for another.' } });
@@ -81,6 +80,10 @@ test('a box pays the points waiting to be claimed plus 100, once, and they canno
   const bob = await open('bob', boxes[1]);
   assert.deepEqual([bob.json.points, bob.json.waiting], [100, 0]);
   assert.equal(await balance('lan'), 115);
+  // Office hours end at 19:00: nine more hours, capped at 8 hours that day, less the 15 already paid.
+  clock.now = later(9 * 60 + 5);
+  await restart();
+  assert.equal(await balance('lan'), 180);
 });
 
 test('quick double clicks and two people on one box pay once', async (t) => {
@@ -134,7 +137,7 @@ function alone(options: Partial<PresentOptions> = {}) {
     saved: null,
     save: (data) => void saves.push(structuredClone(data)),
     team,
-    wallet: { claimWithBonus: async () => 0 },
+    wallet: { creditWithBonus: async () => 0 },
     now: () => clock.now,
     timeZone: 'Asia/Ho_Chi_Minh',
     ...options,
@@ -164,7 +167,7 @@ test('boxes drop one at a time after the first few, up to the most the map holds
 });
 
 test('a present that cannot be paid out or saved stays on the map', async () => {
-  const failing = alone({ wallet: { claimWithBonus: async () => { throw new Error('disk full'); } } });
+  const failing = alone({ wallet: { creditWithBonus: async () => { throw new Error('disk full'); } } });
   await failing.present.tick();
   const before = failing.present.view();
   const { error } = console;

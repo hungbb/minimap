@@ -1,8 +1,8 @@
 // Christmas presents dropped on the map: the rules the server and the browser share. All
 // December the server drops boxes at random times. Opening one gives the reward points the
-// person has earned but not claimed yet, plus a bonus. Each person can open one box a Christmas.
+// person has earned today that aren't in their balance yet, plus a bonus. Each person can open one box a Christmas.
 
-/** What a box gives on top of the points its opener has waiting to be claimed. */
+/** What a box gives on top of the points its opener has earned but not received yet. */
 export const PRESENT_BONUS = 100;
 /** The most boxes waiting on the map at once. */
 export const MAX_BOXES = 5;
@@ -26,7 +26,7 @@ export interface PresentView {
 export interface PresentOpened {
   /** Everything that went into the balance: `waiting` and the bonus. */
   points: number;
-  /** The part that was waiting to be claimed. It now counts as claimed. */
+  /** The part that was earned today and not in the balance yet, so it isn't added again when office hours end. */
   waiting: number;
   view: PresentView;
 }

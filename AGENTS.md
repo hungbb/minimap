@@ -235,17 +235,16 @@ Paths are from the project root. Function names are given instead of line number
 ### Reward points
 | Feature | Code |
 |---|---|
-| Rules shared by browser and server (settings and their checks, earning offices, office-hours minutes by day, the points day (from one `RESET_AT` to the next) and its claim windows, closing a day with what was claimed, lost and fined, the zero floor, words) | `shared/points.ts` (`cleanSettings`, `earningOffices`, `officeMinutes`, `wallClock`, `pointsDay`, `claimWindow`, `unclaimed`, `closeDay`, `pointsFor`, `addPoints`, `workdaysText`, `windowsText`, `DEFAULT_SETTINGS`) |
-| API: everyone's balances, my day, claim, admin settings and hand changes | `server/points/core.ts`: `createPoints` → `route()` with `GET /api/points`, `GET /api/points/me`, `POST /api/points/claim`, `GET/PATCH /api/points/admin`, `POST /api/points/admin/adjust`; `step` (closes the day at the morning reset, starts and ends stays, notes check-ins), `settle`, `change` (queue, save, undo; takes the time and the team when asked), `observe` / `tick`; `spend` and `refund` for the shop, `claimWithBonus` for Christmas presents. No office network check: behind the company VPN everyone shares one public address |
+| Rules shared by browser and server (settings and their checks, earning offices, office-hours minutes by day, the points day (from one `RESET_AT` to the next), when its office hours are over, closing a day with what was earned and fined, the zero floor, words) | `shared/points.ts` (`cleanSettings`, `earningOffices`, `officeMinutes`, `wallClock`, `pointsDay`, `officeHoursOver`, `uncredited`, `closeDay`, `pointsFor`, `addPoints`, `workdaysText`, `DEFAULT_SETTINGS`) |
+| API: everyone's balances, my day, admin settings and hand changes | `server/points/core.ts`: `createPoints` → `route()` with `GET /api/points`, `GET /api/points/me`, `GET/PATCH /api/points/admin`, `POST /api/points/admin/adjust`; `step` (closes the day at the morning reset, starts and ends stays, notes check-ins, adds the day's points to the balances once office hours end), `credit`, `settle`, `change` (queue, save, undo; takes the time and the team when asked), `observe` / `tick`; `spend` and `refund` for the shop, `creditWithBonus` for Christmas presents. No office network check: behind the company VPN everyone shares one public address |
 | How it learns who moved | The core tells no feature, so both hosts call `observe()` from the core's `onChange` and `tick()` from `runTimedChanges` |
-| Stored data | `PointsData` (`settings`, `balances`, open `day` with its `roster`, `checkedIn`, `minutes`, and `claimed`, open `stays`, `history` of 60 days, `adjustments`): `data/points.json` on Node, key `points` on Cloudflare. No alarm: running stays are counted when shown, and a day closes on the first look after the morning reset |
+| Stored data | `PointsData` (`settings`, `balances`, open `day` with its `roster`, `checkedIn`, `minutes`, and `credited`, open `stays`, `history` of 60 days, `adjustments`): `data/points.json` on Node, key `points` on Cloudflare. No alarm: running stays are counted when shown, the day's points are added on the first look after office hours end, and a day closes on the first look after the morning reset |
 | Backup part, deleted people | `server/points/core.ts`: `feature` (`parse`, `forget`) |
 | Live updates | `onChange` → `event: points` on `/api/events`, also sent when a stream opens and whenever someone's points change (on each tick); `useTeamState` gives it as `points` |
-| Page `/points`: your points, Claim (with `ClaimDialog`: go Off or keep working), rules, your days, your purchases, hand changes | `src/pages/PointsPage.tsx` (lazy in `main.tsx`) |
-| Claiming in the browser (the claim, then Off when asked; the words for when Claim works), shared by the page and the card | `src/lib/pointsClaim.ts` (`claimPoints`, `claimWindowText`); `POST /api/points/claim` answers with `claimed` (`PointsClaim`) |
-| Points on a person's card: balance and points to claim for everyone, Claim on your own card | `src/components/CardPoints.tsx` (on `DetailCard.tsx`, given `points` from `MonitorPage.tsx`) |
+| Page `/points`: your points and what you earned today, rules, your days, your purchases, hand changes | `src/pages/PointsPage.tsx` (lazy in `main.tsx`) |
+| Points on a person's card: balance and points earned today | `src/components/CardPoints.tsx` (on `DetailCard.tsx`, given `points` from `MonitorPage.tsx`) |
 | Admin panel | `src/components/PointsAdminPanel.tsx` (on `AdminPage.tsx`) |
-| Tests | `shared/points.test.ts`, `server/points/points.test.ts`, `src/lib/pointsClaim.test.ts`, the points test in `worker/worker.test.ts` |
+| Tests | `shared/points.test.ts`, `server/points/points.test.ts`, the points test in `worker/worker.test.ts` |
 
 ### Marketplace
 | Feature | Code |
@@ -290,7 +289,7 @@ Paths are from the project root. Function names are given instead of line number
 | Feature | Code |
 |---|---|
 | Rules shared by browser and server (December only, the 100 point bonus, how many boxes and how often) | `shared/present.ts` (`PRESENT_BONUS`, `MAX_BOXES`, `FIRST_BOXES`, `MIN_GAP_MINUTES`, `MAX_GAP_MINUTES`, `presentSeason`, `between`) |
-| API: see the boxes, open one (one each a Christmas; claims the points waiting and adds the bonus) | `server/present/core.ts`: `createPresent` → `route()` with `GET /api/present`, `POST /api/present/open`; `change` (queue, save, undo, also when the payout fails), `catchUp`, `tick`. Both hosts give it `wallet: points` (`claimWithBonus`) |
+| API: see the boxes, open one (one each a Christmas; adds today's points at once, plus the bonus) | `server/present/core.ts`: `createPresent` → `route()` with `GET /api/present`, `POST /api/present/open`; `change` (queue, save, undo, also when the payout fails), `catchUp`, `tick`. Both hosts give it `wallet: points` (`creditWithBonus`) |
 | Stored data | `PresentData` (`season`: the year, `nextAt`, `boxes`: ids only, `opened` as pairs): `data/present.json` on Node, key `present` on Cloudflare. No alarm: `tick` (run from `runTimedChanges` in both hosts) drops the boxes that have come due |
 | Backup part, deleted people | `server/present/core.ts`: `feature` (`parse`, `forget`) |
 | Live updates | `onChange` → `event: present` on `/api/events`, also sent when a stream opens; `useTeamState` gives it as `presents` |
