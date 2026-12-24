@@ -250,6 +250,22 @@ function credit(s: State, at: Date, timeZone?: string, only?: string): void {
   }
 }
 
+/** Adds what someone never claimed on past days to their balance, and marks it as added. Gives how much. */
+function creditMissed(s: State, username: string): number {
+  let missed = 0;
+  // New lines, not changed ones: the old ones come back if the save fails.
+  s.history = s.history.map((d) => ({
+    day: d.day,
+    lines: d.lines.map((l) => {
+      if (l.username !== username || !l.lost) return l;
+      missed += l.lost;
+      return { username, earned: l.earned + l.lost, penalty: l.penalty };
+    }),
+  }));
+  if (missed) s.balances.set(username, (s.balances.get(username) ?? 0) + missed);
+  return missed;
+}
+
 /** Files a closed day. Its points are already in the balances, so only penalties move them. */
 function record(s: State, day: string, lines: DayLine[]): void {
   for (const line of lines) if (line.penalty) s.balances.set(line.username, addPoints(s.balances.get(line.username) ?? 0, -line.penalty));
@@ -432,18 +448,21 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
     return change((s) => {
       const before = s.credited.get(username) ?? 0;
       credit(s, now(), timeZone, username);
-      let missed = 0;
-      // New lines, not changed ones: the old ones come back if the save fails.
-      s.history = s.history.map((d) => ({
-        day: d.day,
-        lines: d.lines.map((l) => {
-          if (l.username !== username || !l.lost) return l;
-          missed += l.lost;
-          return { username, earned: l.earned + l.lost, penalty: l.penalty };
-        }),
-      }));
-      s.balances.set(username, (s.balances.get(username) ?? 0) + missed + bonus);
+      const missed = creditMissed(s, username);
+      s.balances.set(username, (s.balances.get(username) ?? 0) + bonus);
       return (s.credited.get(username) ?? 0) - before + missed;
+    });
+  }
+
+  /**
+   * Adds the points these people never claimed on past days, for those who opened a present
+   * before presents paid them. With nothing owed it does nothing, so it can run often.
+   */
+  async function payMissed(usernames: readonly string[]): Promise<void> {
+    const names = new Set(usernames);
+    if (!state.history.some((d) => d.lines.some((l) => l.lost && names.has(l.username)))) return;
+    await change((s) => {
+      for (const username of names) creditMissed(s, username);
     });
   }
 
@@ -542,7 +561,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       }),
   };
 
-  return { handle, save, view, observe, tick: observe, spend, refund, creditWithBonus, feature };
+  return { handle, save, view, observe, tick: observe, spend, refund, creditWithBonus, payMissed, feature };
 }
 
 export type Points = ReturnType<typeof createPoints>;

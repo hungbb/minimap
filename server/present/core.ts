@@ -53,7 +53,10 @@ export interface PresentOptions {
   save: (data: PresentData) => void | Promise<void>;
   team: Team;
   /** Where the points go: the reward points feature. */
-  wallet: { creditWithBonus: (username: string, bonus: number) => Promise<number> };
+  wallet: {
+    creditWithBonus: (username: string, bonus: number) => Promise<number>;
+    payMissed: (usernames: readonly string[]) => Promise<void>;
+  };
   /** Tells open maps about dropped and opened boxes. */
   onChange?: (view: PresentView) => void;
   now?: () => Date;
@@ -190,14 +193,18 @@ export function createPresent({
   // when December ends.
   let shownOpen = season() !== '';
 
-  /** Drops boxes that have come due. Run it often: with nothing due it does nothing. Never throws. */
-  function tick(): Promise<void> {
+  /**
+   * Drops boxes that have come due, and pays people who opened a present before presents paid
+   * past days' never-claimed points. Run it often: with nothing due it does nothing. Never throws.
+   */
+  async function tick(): Promise<void> {
     const open = season() !== '';
     const flipped = open !== shownOpen;
     shownOpen = open;
-    if (due(state)) return change(() => {}).catch((err) => console.error(err));
-    if (flipped) onChange(view());
-    return Promise.resolve();
+    if (due(state)) await change(() => {}).catch((err) => console.error(err));
+    else if (flipped) onChange(view());
+    // After any opening under way, which pays its own and is undone if that fails.
+    await writing.then(() => wallet.payMissed([...state.opened.keys()])).catch((err) => console.error(err));
   }
 
   async function route(req: ApiRequest): Promise<ApiResponse> {
