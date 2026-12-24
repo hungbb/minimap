@@ -233,7 +233,7 @@ function portraitZones(places: Place[], count: Counts): Omit<MapLayout, 'seats' 
 export function parkActivities(layout: Pick<MapLayout, 'park'>) {
   const p = layout.park;
   if (!p) return null;
-  const cabinetW = Math.min(12, p.w * 0.22, (p.h - 2) / 1.6);
+  const cabinetW = Math.min(12, p.w * 0.17, (p.h - 2) / 1.6);
   const cabinet = (fraction: number): Rect => ({
     x: p.x + p.w * fraction - cabinetW / 2,
     y: p.y + p.h * 0.92 - cabinetW * 1.6,
@@ -241,9 +241,10 @@ export function parkActivities(layout: Pick<MapLayout, 'park'>) {
   });
   const boardH = Math.min(14, p.h * 0.78);
   return {
-    board: { x: p.x + p.w * 0.03, y: p.y + (p.h - boardH) / 2, w: Math.min(22, p.w * 0.34), h: boardH },
-    arcade: cabinet(0.59),
-    picker: cabinet(0.86),
+    board: { x: p.x + p.w * 0.03, y: p.y + (p.h - boardH) / 2, w: Math.min(22, p.w * 0.28), h: boardH },
+    arcade: cabinet(0.505),
+    picker: cabinet(0.7),
+    shop: cabinet(0.895),
   };
 }
 

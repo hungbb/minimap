@@ -29,6 +29,7 @@ import { EmoteStage } from '../components/EmoteStage.tsx';
 import { untilNextTurn } from '../lib/emotes.ts';
 import { animOf } from '../lib/shopArt.ts';
 import { parkTrees } from '../lib/parkTrees.ts';
+import { MarketStall2D } from './MarketStall.tsx';
 import { PickerCabinet } from './PickerCabinet.tsx';
 import { NoticeBoard2D } from './NoticeBoard2D.tsx';
 import { ResultBanner2D } from './ResultBanner2D.tsx';
@@ -933,6 +934,7 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
           {activities && <>
             <ArcadeCabinet2D x={percent(activities.arcade.x + activities.arcade.w / 2, layout.width)} y={percent(activities.arcade.y + activities.arcade.h, layout.height)} width={activities.arcade.w * scale} onPlay={onArcade}/>
             <PickerCabinet x={percent(activities.picker.x + activities.picker.w / 2, layout.width)} y={percent(activities.picker.y + activities.picker.h, layout.height)} width={activities.picker.w * scale} disabled={!state.users.length} onPlay={onPicker}/>
+            <MarketStall2D x={percent(activities.shop.x + activities.shop.w / 2, layout.width)} y={percent(activities.shop.y + activities.shop.h, layout.height)} width={activities.shop.w * scale}/>
           </>}
           {maiTree && (
             <MaiTree2D
