@@ -289,8 +289,8 @@ Paths are from the project root. Function names are given instead of line number
 ### Christmas presents
 | Feature | Code |
 |---|---|
-| Rules shared by browser and server (December only, the 100 point bonus, how many boxes and how often) | `shared/present.ts` (`PRESENT_BONUS`, `MAX_BOXES`, `FIRST_BOXES`, `MIN_GAP_MINUTES`, `MAX_GAP_MINUTES`, `presentSeason`, `between`) |
-| API: see the boxes, open one (one each a Christmas; adds today's points at once, plus the bonus) | `server/present/core.ts`: `createPresent` → `route()` with `GET /api/present`, `POST /api/present/open`; `change` (queue, save, undo, also when the payout fails), `catchUp`, `tick`. Both hosts give it `wallet: points` (`creditWithBonus`) |
+| Rules shared by browser and server (December only, the 100 point bonus, how many boxes and how often) | `shared/present.ts` (`PRESENT_BONUS`, `MAX_BOXES`, `MIN_BOXES`, `MIN_GAP_MINUTES`, `MAX_GAP_MINUTES`, `presentSeason`, `between`) |
+| API: see the boxes, open one (one each a Christmas; adds today's points at once, plus the bonus) | `server/present/core.ts`: `createPresent` → `route()` with `GET /api/present`, `POST /api/present/open`; `change` (queue, save, undo, also when the payout fails), `catchUp`, `topUp` (never fewer than `MIN_BOXES` while people still need one), `tick`. Both hosts give it `wallet: points` (`creditWithBonus`) |
 | Stored data | `PresentData` (`season`: the year, `nextAt`, `boxes`: ids only, `opened` as pairs): `data/present.json` on Node, key `present` on Cloudflare. No alarm: `tick` (run from `runTimedChanges` in both hosts) drops the boxes that have come due |
 | Backup part, deleted people | `server/present/core.ts`: `feature` (`parse`, `forget`) |
 | Live updates | `onChange` → `event: present` on `/api/events`, also sent when a stream opens; `useTeamState` gives it as `presents` |
