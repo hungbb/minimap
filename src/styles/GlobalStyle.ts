@@ -60,10 +60,14 @@ export const GlobalStyle = createGlobalStyle`
   [data-wear='flap-right'] { transform-origin: 0% 50%; animation: wear-flap .5s ease-in-out infinite alternate; }
   [data-wear='flicker'] { transform-origin: 50% 100%; animation: wear-flicker .35s ease-in-out infinite alternate; }
   [data-wear='rise'] { animation: wear-rise 2.2s linear infinite; }
+  [data-wear='spin'] { transform-origin: 50% 50%; animation: wear-spin .7s linear infinite; }
+  [data-wear='steam'] { animation: wear-steam 2.1s ease-out infinite; }
   @keyframes wear-twinkle { from { opacity: .2; transform: scale(.6); } to { opacity: 1; transform: scale(1.15); } }
   @keyframes wear-float { to { transform: translateY(-2px); } }
   @keyframes wear-flap { to { transform: scaleX(.55); } }
   @keyframes wear-flicker { to { transform: scale(1.06, 1.14); } }
   @keyframes wear-rise { from { transform: translateY(8px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(-34px); opacity: 0; } }
+  @keyframes wear-spin { to { transform: rotate(360deg); } }
+  @keyframes wear-steam { from { transform: translateY(3px); opacity: 0; } 40% { opacity: .9; } to { transform: translateY(-4px); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { [data-wear] { animation: none; } }
 `;

@@ -8,7 +8,8 @@ import { frameOf, titleOf } from '../lib/shopArt.ts';
 import { BallotMark } from './BallotMark.tsx';
 import { shownStatus } from '../lib/status.ts';
 import { media, theme } from '../styles/theme.ts';
-import { DeskSvg, MochiSvg } from './Mochi.tsx';
+import { DeskSvg } from './DeskArt.tsx';
+import { MochiSvg } from './Mochi.tsx';
 
 export type SelectHandler = (username: string, anchor: HTMLElement) => void;
 

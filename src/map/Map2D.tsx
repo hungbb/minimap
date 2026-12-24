@@ -4,9 +4,11 @@ import { officeAssembly } from '../lib/assembly.ts';
 import { AssemblePlay, OfficeDecor } from '../components/AssemblyDecor.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import styled, { css, keyframes, type RuleSet } from 'styled-components';
+import type { Equipped } from '../../shared/shop.ts';
 import type { TeamUser } from '../../shared/types.ts';
 import { Badge, BadgeFigure, type SelectHandler } from '../components/Badge.tsx';
-import { Desk, Mochi, MochiSvg } from '../components/Mochi.tsx';
+import { Desk } from '../components/DeskArt.tsx';
+import { Mochi, MochiSvg } from '../components/Mochi.tsx';
 import { useElementSize, useReducedMotion } from '../lib/hooks.ts';
 import { createPress, dropPlace, zoneAt } from '../lib/dragMove.ts';
 import { computeLayout, noticeBoardSpot, parkActivities, petSpot, type MapLayout, type Rect, type Seat, type Zone, type ZoneKind } from '../lib/layout.ts';
@@ -27,7 +29,7 @@ import { OfficeCat2D } from './OfficeCat2D.tsx';
 import { useCatVisit } from './useCatVisit.ts';
 import { EmoteStage } from '../components/EmoteStage.tsx';
 import { untilNextTurn } from '../lib/emotes.ts';
-import { animOf } from '../lib/shopArt.ts';
+import { animOf, deskWear } from '../lib/shopArt.ts';
 import { parkTrees } from '../lib/parkTrees.ts';
 import { MarketStall2D } from './MarketStall.tsx';
 import { PickerCabinet } from './PickerCabinet.tsx';
@@ -558,6 +560,8 @@ interface PersonProps {
   smitten: boolean;
   /** Set only for the person logged in on this browser, who may drag themselves to another room. */
   drag?: PersonDrag;
+  /** What stands on their desk from the shop, in the Main Office. */
+  desk: Equipped | undefined;
 }
 
 /** Where the pointer is while someone drags themselves, in screen pixels. */
@@ -647,7 +651,7 @@ function useEmotePlays(username: string, anim: string | null): number {
   return plays;
 }
 
-function Person({ user, seat, layout, scale, dimmed, selected, onSelect, umbrella, waiting, reaction, smitten, drag }: PersonProps) {
+function Person({ user, seat, layout, scale, dimmed, selected, onSelect, umbrella, waiting, reaction, smitten, drag, desk }: PersonProps) {
   const anim = animOf(user.wear);
   const plays = useEmotePlays(user.username, anim);
   const zoneId = seat.zone.id;
@@ -717,7 +721,7 @@ function Person({ user, seat, layout, scale, dimmed, selected, onSelect, umbrell
             <EmoteStage anim={anim} play={plays}>
               <Mochi user={smitten ? { ...user, wear: { ...user.wear, eyes: 'eyes.heart' } } : user} />
             </EmoteStage>
-            {seat.zone.kind === 'office' && <Desk />}
+            {seat.zone.kind === 'office' && <Desk wear={desk} />}
           </BadgeFigure>
         }
       />
@@ -986,6 +990,7 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
                 reaction={playing.get(user.username) ?? (catVisit?.act === 'roll' && catVisit.username === user.username ? 'cheer' : undefined)}
                 smitten={catVisit?.act === 'roll' && catVisit.username === user.username}
                 drag={user.username === mover ? drag : undefined}
+                desk={deskWear(user, state.places)}
               />
             );
           })}

@@ -7,6 +7,8 @@ import { pointsText } from '../../shared/points.ts';
 import {
   CATEGORIES,
   CATEGORY_NOTES,
+  DESK_SLOTS,
+  isDeskSlot,
   itemOf,
   ITEMS,
   RARITIES,
@@ -19,6 +21,7 @@ import {
 } from '../../shared/shop.ts';
 import type { TeamUser } from '../../shared/types.ts';
 import { BadgeName, BadgeTitle } from '../components/Badge.tsx';
+import { Desk, DeskItemPicture } from '../components/DeskArt.tsx';
 import { EmoteStage } from '../components/EmoteStage.tsx';
 import { FoodArt } from '../components/FoodArt.tsx';
 import { Mochi } from '../components/Mochi.tsx';
@@ -91,7 +94,10 @@ const Stage = styled.div`
   background: radial-gradient(${theme.divider} 1px, transparent 1.5px) 0 0 / 14px 14px, ${theme.white};
 `;
 
-const Figure = styled.div`
+const Figure = styled.div<{ $desk: boolean }>`
+  position: relative;
+  /* The desk hangs a little below the feet. */
+  margin-bottom: ${({ $desk }) => ($desk ? '28px' : 0)};
   width: 190px;
   height: 190px;
   padding: 30px 22px 6px;
@@ -197,6 +203,7 @@ function ItemPicture({ item }: { item: Item }) {
     const title = titleOf({ title: item.id });
     return title ? <BadgeTitle $style={title.style}>{title.text}</BadgeTitle> : null;
   }
+  if (isDeskSlot(item.slot)) return <DeskItemPicture slot={item.slot} id={item.id} />;
   const wear: Equipped = item.slot === 'anim' ? {} : { [item.slot]: item.id };
   return <Mochi user={{ username: 'shop', look: { color: PREVIEW_COLOR }, wear }} />;
 }
@@ -263,7 +270,7 @@ export function ShopPage() {
         const { [item.slot]: _bought, ...rest } = current;
         return rest;
       });
-      return `Bought ${item.name} for ${pointsText(item.price)}. You're wearing it now.`;
+      return `Bought ${item.name} for ${pointsText(item.price)}. ${isDeskSlot(item.slot) ? "It's on your desk" : "You're wearing it"} now.`;
     });
 
   const buyFood = (food: FoodId, quantity: number) =>
@@ -283,10 +290,12 @@ export function ShopPage() {
         const { [item.slot]: _worn, ...rest } = current;
         return rest;
       });
+      if (isDeskSlot(item.slot)) return on ? `${item.name} is on your desk.` : `Put away ${item.name}.`;
       return on ? `Wearing ${item.name}.` : `Took off ${item.name}.`;
     });
 
   const anim = animOf(shown);
+  const showDesk = DESK_SLOTS.some((slot) => shown[slot]);
 
   return (
     <Page>
@@ -312,10 +321,11 @@ export function ShopPage() {
           {user && (
             <>
               <Stage>
-                <Figure>
+                <Figure $desk={showDesk}>
                   <EmoteStage anim={anim} play={playing}>
                     <Mochi user={{ ...user, wear: shown }} />
                   </EmoteStage>
+                  {showDesk && <Desk wear={shown} style={{ width: 182, height: 61, bottom: -28 }} />}
                 </Figure>
                 {titleOf(shown) && <BadgeTitle $style={titleOf(shown)!.style}>{titleOf(shown)!.text}</BadgeTitle>}
                 <BadgeName $frame={frameOf(shown)}>{user.nickname}</BadgeName>
@@ -370,6 +380,7 @@ export function ShopPage() {
             {ITEMS.filter((item) => item.category === category).map((item) => {
               const mineAlready = owned.has(item.id);
               const on = wearing[item.slot] === item.id;
+              const [putOn, takeOff] = isDeskSlot(item.slot) ? ['Put on desk', 'Put away'] : ['Wear', 'Take off'];
               const locked = !mineAlready && item.needsLevel !== undefined && level < item.needsLevel;
               return (
                 <Card key={item.id} $trying={trying[item.slot] === item.id}>
@@ -381,7 +392,7 @@ export function ShopPage() {
                   <small>{locked ? `Needs ${levelName(item.needsLevel!)} with the cat` : item.note}</small>
                   <Price>{mineAlready ? 'Owned' : <><Coin>P</Coin>{item.price.toLocaleString('en-US')}</>}</Price>
                   {mineAlready ? (
-                    <Button $small type="button" aria-label={on ? `Take off ${item.name}` : `Wear ${item.name}`} disabled={busy} onClick={() => void wear(item, !on)}>{on ? 'Take off' : 'Wear'}</Button>
+                    <Button $small type="button" aria-label={`${on ? takeOff : putOn}: ${item.name}`} disabled={busy} onClick={() => void wear(item, !on)}>{on ? takeOff : putOn}</Button>
                   ) : (
                     <Button $small $primary type="button" aria-label={`Buy ${item.name}`} disabled={!user || busy || locked} onClick={() => void buy(item)}>Buy</Button>
                   )}

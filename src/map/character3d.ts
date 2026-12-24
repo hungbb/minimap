@@ -38,14 +38,14 @@ export interface CharacterTools {
 }
 
 /** A part of a worn item that moves: how, where it started, and its own offset in time. */
-interface WearMove {
+export interface WearMove {
   part: THREE.Object3D;
-  kind: 'float' | 'flap' | 'twinkle' | 'rise' | 'flicker';
+  kind: 'float' | 'flap' | 'twinkle' | 'rise' | 'flicker' | 'spin' | 'steam';
   base: number;
   offset: number;
 }
 
-/** Moves the worn items that move (halo, wings, sparkles, bubbles, flames). Call it every frame. */
+/** Moves the worn items that move (halo, wings, sparkles, bubbles, flames, and a desk's fan and steam). Call it every frame. */
 export function animateWear(inner: THREE.Object3D, time: number): void {
   const moves = inner.userData.wearMoves as WearMove[] | undefined;
   if (!moves) return;
@@ -58,6 +58,11 @@ export function animateWear(inner: THREE.Object3D, time: number): void {
       const cycle = (t * 0.45) % 1;
       part.position.y = base + cycle * 2.2;
       part.scale.setScalar(cycle < 0.85 ? 1 : (1 - cycle) / 0.15);
+    } else if (kind === 'spin') part.rotation.z = -t * 9;
+    else if (kind === 'steam') {
+      const cycle = (t * 0.45) % 1;
+      part.position.y = base + cycle * 0.6;
+      part.scale.setScalar(Math.sin(cycle * Math.PI));
     } else part.scale.set(1 + 0.05 * Math.sin(t * 13), 1 + 0.12 * Math.sin(t * 17), 1);
   }
 }

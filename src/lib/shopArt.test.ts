@@ -1,13 +1,17 @@
 // Tests that every shop item has art, and that titles, frames and animations read correctly.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ITEMS } from '../../shared/shop.ts';
+import { isDeskSlot, ITEMS } from '../../shared/shop.ts';
 import { EMOTE_EVERY_MS, EMOTE_MS, emoteProgress, emoteTurn, isTransformed, untilNextTurn } from './emotes.ts';
-import { animOf, frameOf, headroom, titleOf, wearArt, withWear } from './shopArt.ts';
+import { animOf, deskOf, deskWear, frameOf, headroom, titleOf, wearArt, withWear } from './shopArt.ts';
 
 test('every item on the body has lines or a named shape, inside the drawing space', () => {
   for (const item of ITEMS) {
     const art = wearArt({ [item.slot]: item.id });
+    if (isDeskSlot(item.slot)) {
+      assert.equal(`${item.slot}.${deskOf({ [item.slot]: item.id })[item.slot]}`, item.id);
+      continue;
+    }
     if (['frame', 'title', 'anim'].includes(item.slot)) continue;
     const lines = [...art.strokes, ...art.clipped];
     assert.ok(lines.length || art.head || art.back || art.aura || art.skin, item.id);
@@ -31,6 +35,15 @@ test('nothing worn, or something no longer sold, draws nothing', () => {
   assert.deepEqual([titleOf({}), frameOf({}), animOf({ anim: 'anim.gone' })], [null, null, null]);
   assert.deepEqual(titleOf({ title: 'title.legend' }), { text: 'Office legend', style: 'gold' });
   assert.ok(headroom({ head: 'head.wizard' }) > headroom({}));
+});
+
+test('desk things show in the Main Office only', () => {
+  const places = [{ id: 'main', name: 'Main', kind: 'office' as const }, { id: 'other', name: 'Other', kind: 'office' as const }];
+  const wear = { drink: 'drink.beer' };
+  assert.equal(deskWear({ place: 'main', wear }, places), wear);
+  assert.equal(deskWear({ place: 'other', wear }, places), undefined);
+  assert.equal(deskWear({ place: null, wear }, []), undefined);
+  assert.deepEqual(deskOf({ drink: 'drink.gone' }), { computer: null, meal: null, drink: null, gadget: null });
 });
 
 test('what people wear is added to the users it belongs to', () => {

@@ -38,10 +38,11 @@ import { createArcadeCabinet } from './arcade3d.ts';
 import { createBlimp } from './blimp3d.ts';
 import { createOfficeCat, type OfficeCat3D } from './cat3d.ts';
 import { animateWear, createCharacterBuilder } from './character3d.ts';
+import { createDesk } from './desk3d.ts';
 import { startEmote, type Emote3D } from './emote3d.ts';
 import { emoteTurn } from '../lib/emotes.ts';
 import { GREETINGS, greetingFor, pickVisit } from '../lib/petLook.ts';
-import { animOf, headroom } from '../lib/shopArt.ts';
+import { animOf, deskOf, deskWear, headroom } from '../lib/shopArt.ts';
 import { createNoticeBoard, type NoticeBoard3D } from './noticeBoard3d.ts';
 import type { VoteMarks } from './types.ts';
 
@@ -1323,7 +1324,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     boardPulsing = !reducedMotion && board.notes.some((n) => n.urgent);
   }
 
-  function buildDesks() {
+  function buildDesks(users: readonly TeamUser[]) {
     disposeGroup(desks);
     deskBoxes = new Map();
     for (const [username, seat] of layout.seats) {
@@ -1331,10 +1332,11 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const { x, z } = toWorld(seat.x, seat.y);
       const size = deskSize(seat.cell);
       deskBoxes.set(username, box(x - 1.7 * size, z + 1.65 * size, 3.4 * size, 1.4 * size));
-      // Low and in front of the body, with the laptop to one side, so the face stays visible.
-      desks.add(mesh(new THREE.BoxGeometry(3.4 * size, 0.25 * size, 1.4 * size), 0xffd9a0, { x, y: 1 + 0.65 * size, z: z + 2.35 * size }));
-      desks.add(mesh(new THREE.BoxGeometry(3.1 * size, 0.55 * size, 0.2 * size), 0xf0b878, { x, y: 1 + 0.3 * size, z: z + 2.85 * size }));
-      desks.add(mesh(new THREE.BoxGeometry(0.95 * size, 0.65 * size, 0.1 * size), 0xdfe3ff, { x: x + 1.15 * size, y: 1 + 1.05 * size, z: z + 2.15 * size }));
+      const user = users.find((u) => u.username === username);
+      const desk = createDesk({ mesh }, user && deskWear(user, places));
+      desk.position.set(x, 1, z);
+      desk.scale.setScalar(size);
+      desks.add(desk);
     }
   }
 
@@ -1797,10 +1799,10 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     }
     if (isFirstBuild || reflow) applyPreset(activePreset ?? 'overview', true);
 
-    const nextDeskKey = [...layout.seats.entries()].map(([u, s]) => `${u}:${s.x}:${s.y}:${s.zone.kind}`).join();
+    const nextDeskKey = [...layout.seats.entries()].map(([u, s]) => `${u}:${s.x}:${s.y}:${s.zone.kind}`).join() + JSON.stringify(state.users.map((u) => Object.values(deskOf(deskWear(u, places)))));
     if (nextDeskKey !== deskKey) {
       deskKey = nextDeskKey;
-      buildDesks();
+      buildDesks(state.users);
     }
 
     const now = performance.now() / 1000;
@@ -1903,6 +1905,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       if (!reducedMotion) traffic = stepTraffic(traffic, road, dt, people);
       trafficModels.update(reducedMotion ? parkedTraffic(road) : traffic.cars, trafficDaylight, road);
     }
+
+    if (!reducedMotion) for (const desk of desks.children) animateWear(desk, time);
 
     for (const c of characters.values()) {
       const { group, inner } = c;
