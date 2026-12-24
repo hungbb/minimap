@@ -117,7 +117,7 @@ interface DetailCardProps {
   users: TeamUser[];
   celebrate: CelebrateView | null;
   points: PointsView | null;
-  /** The person logged in on this browser, who may send wishes and claim their own points. */
+  /** The person logged in on this browser, who may send wishes. */
   login: AuthResult | null;
   anchor: HTMLElement;
   onClose: () => void;
