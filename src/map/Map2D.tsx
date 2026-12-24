@@ -23,6 +23,8 @@ import { MaiTree2D } from './Tet2D.tsx';
 import { WishCardsArt } from './WishCards2D.tsx';
 import { WishBubble } from '../components/WishBubble.tsx';
 import { ArcadeCabinet2D } from './ArcadeCabinet.tsx';
+import { presentSpots } from '../lib/presents.ts';
+import { Presents2D } from './Presents2D.tsx';
 import { OfficeCat2D } from './OfficeCat2D.tsx';
 import { useCatVisit } from './useCatVisit.ts';
 import { EmoteStage } from '../components/EmoteStage.tsx';
@@ -755,7 +757,7 @@ function isPlain(look: Ambience): boolean {
   return look.daylight === 1 && look.warmth === 0 && look.weather.gloom === 0;
 }
 
-export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, onPet, pet, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, look, season, votes, voteMarks, reactions, mover, onMove }: MapProps) {
+export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, onPet, pet, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, presents, onPresent, look, season, votes, voteMarks, reactions, mover, onMove }: MapProps) {
   const attendance = officeAssembly(state);
   const fillRef = useRef<HTMLDivElement>(null);
   const planRef = useRef<HTMLDivElement>(null);
@@ -805,6 +807,7 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
   const catAt = catSpot && visited
     ? { x: Math.max(visited.zone.x + catSpot.size / 2, visited.x - visited.cell * 0.4), y: Math.min(visited.zone.y + visited.zone.h * 0.97, visited.y + visited.cell * 0.1) }
     : catSpot;
+  const presentsAt = useMemo(() => presentSpots(layout, state.places, presents), [layout, state.places, presents]);
   const activities = parkActivities(layout);
   const playing = usePlaying(reactions);
   const street = layout.zones.find((z) => z.kind === 'street');
@@ -963,6 +966,7 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
           {pet && catSpot && catAt && (
             <OfficeCat2D pet={pet} act={catVisit?.act} visiting={Boolean(catVisit)} x={percent(catAt.x, layout.width)} y={percent(catAt.y, layout.height)} width={catSpot.size * scale} onOpen={onPet} />
           )}
+          <Presents2D spots={presentsAt} layout={layout} scale={scale} onOpen={onPresent} />
           {board && <NoticeBoard2D spot={board} width={layout.width} height={layout.height} votes={votes} />}
           {(hasWeather(look) || festive) && <WeatherOverlay look={look} reduced={reduced} festive={festive} />}
           {festive && <Sleigh2D width={Math.max(110, layout.width * scale * 0.16)} />}

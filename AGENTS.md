@@ -9,7 +9,7 @@ A small React + TypeScript app that shows where the team works today, on a 2D an
 - **Node.js** (`server/server.ts`): data is kept in a JSON file, `data/data.json`. Used locally and in Docker.
 - **Cloudflare Workers** (`worker/index.ts`): the same data is kept as one value (key `data`) in the `Minimap` Durable Object named `team`. Only `main` is deployed.
 
-Features with their own data live in their own folder (`server/basketball/`, `server/vote/`, `server/fund/`, `server/celebrate/`, `server/pet/`, `server/points/`, `server/shop/`, `server/tet/`) and keep their own file (`data/basketball.json`, `data/vote.json`, `data/fund.json`, `data/celebrate.json`, `data/pet.json`, `data/points.json`, `data/shop.json`, `data/tet.json`) or storage key (`basketball`, `vote`, `fund`, `celebrate`, `pet`, `points`, `shop`, `tet`).
+Features with their own data live in their own folder (`server/basketball/`, `server/vote/`, `server/fund/`, `server/celebrate/`, `server/pet/`, `server/points/`, `server/shop/`, `server/tet/`, `server/present/`) and keep their own file (`data/basketball.json`, `data/vote.json`, `data/fund.json`, `data/celebrate.json`, `data/pet.json`, `data/points.json`, `data/shop.json`, `data/tet.json`, `data/present.json`) or storage key (`basketball`, `vote`, `fund`, `celebrate`, `pet`, `points`, `shop`, `tet`, `present`).
 
 `core.ts` never knows where data comes from or goes to. The host hands it `saved`, `save()` and `onChange()`, and does the same for each feature. A feature's `save()` may return a promise: on Cloudflare it resolves once the write is stored.
 
@@ -95,14 +95,14 @@ Paths are from the project root. Function names are given instead of line number
 |---|---|
 | Team API routes, data shape (`Data`), validation, `ApiError` | `server/core.ts`: `createCore` → `route()`; the routes are `if (route === 'METHOD /api/...')` blocks; `handle()` and `errorResponse` turn errors into JSON |
 | What features may use from the team | `core.ts`: `Team` (`core.team`: `player`, `members`, `sign`, `requireAdmin`, `places`, `whereabouts`, `resetAt`), `TeamFeature` (`core.attach`), `backupError`, `safeEqual` |
-| Node server: static files, data files, SSE, timers | `server/server.ts`: `createApp` (`readFile` / `writeFile`, `answer`, `openEvents`, `sendAll`, `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `shopEvent`, `tetEvent`, `teamChanged`, `serveStatic`, `runTimedChanges`, `start`) |
-| Cloudflare Worker + Durable Object | `worker/index.ts`: default `fetch` (routing, `PAGES`), class `Minimap` (storage keys `data`, `basketball`, `vote`, `fund`, `celebrate`, `pet`, `points`, `shop` and `tet`, `alarm`, `syncAlarm`, `runTimedChanges`, `refreshFundIfDue`, SSE, ping), `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `shopEvent`, `tetEvent` |
+| Node server: static files, data files, SSE, timers | `server/server.ts`: `createApp` (`readFile` / `writeFile`, `answer`, `openEvents`, `sendAll`, `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `shopEvent`, `tetEvent`, `presentEvent`, `teamChanged`, `serveStatic`, `runTimedChanges`, `start`) |
+| Cloudflare Worker + Durable Object | `worker/index.ts`: default `fetch` (routing, `PAGES`), class `Minimap` (storage keys `data`, `basketball`, `vote`, `fund`, `celebrate`, `pet`, `points`, `shop`, `tet` and `present`, `alarm`, `syncAlarm`, `runTimedChanges`, `refreshFundIfDue`, SSE, ping), `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `shopEvent`, `tetEvent`, `presentEvent` |
 | Cloudflare settings (vars, bindings, build) | `wrangler.jsonc` |
-| Docker | `Dockerfile`, `docker-compose.yml` (data volume `minimap-data` → `/app/data`, holding `data.json`, `basketball.json`, `vote.json`, `fund.json`, `celebrate.json`, `pet.json`, `points.json`, `shop.json` and `tet.json`), `.dockerignore` |
+| Docker | `Dockerfile`, `docker-compose.yml` (data volume `minimap-data` → `/app/data`, holding `data.json`, `basketball.json`, `vote.json`, `fund.json`, `celebrate.json`, `pet.json`, `points.json`, `shop.json`, `tet.json` and `present.json`), `.dockerignore` |
 | Types sent to the browser | `shared/types.ts` (`TeamState`, `TeamUser` (its `fund`, `celebration` and `wear` are added by the browser, never sent), `ScheduledChange`, `Weather`, ...) |
 | Character design (body color), line and accessory types | `shared/look.ts` |
 | Frontend entry and page switch | `src/main.tsx` |
-| Fetch, live updates, errors in the browser | `src/lib/api.ts` (`api`, `subscribe`, which also takes features' named events such as `vote`, `fund`, `celebrate`, `pet`, `points`, `shop` and `tet`, `errorText`), `src/lib/hooks.ts` (`useTeamState` gives the state, with each user's fund standing, today's celebration and what they wear added, the votes, the fund, the celebrations, the office cat, everyone's points and the Tết wishes, `useNow`, `useAmbience`, ...) |
+| Fetch, live updates, errors in the browser | `src/lib/api.ts` (`api`, `subscribe`, which also takes features' named events such as `vote`, `fund`, `celebrate`, `pet`, `points`, `shop`, `tet` and `present`, `errorText`), `src/lib/hooks.ts` (`useTeamState` gives the state, with each user's fund standing, today's celebration and what they wear added, the votes, the fund, the celebrations, the office cat, everyone's points, the Tết wishes and the Christmas presents, `useNow`, `useAmbience`, ...) |
 | Styles and shared controls | `src/styles/theme.ts`, `src/styles/ui.ts`, `src/styles/GlobalStyle.ts` |
 | 3D support and lost-context fallback | `src/lib/webgl.ts` (`supportsWebGL`), `src/lib/contextLoss.ts` (`watchContextLoss`, 10 s wait) |
 | CI (read-only token, safe for pull requests from forks) | `.github/workflows/check.yml` |
@@ -236,7 +236,7 @@ Paths are from the project root. Function names are given instead of line number
 | Feature | Code |
 |---|---|
 | Rules shared by browser and server (settings and their checks, earning offices, office-hours minutes by day, the points day (from one `RESET_AT` to the next), when its office hours are over, closing a day with what was earned and fined, the zero floor, words) | `shared/points.ts` (`cleanSettings`, `earningOffices`, `officeMinutes`, `wallClock`, `pointsDay`, `officeHoursOver`, `uncredited`, `closeDay`, `pointsFor`, `addPoints`, `workdaysText`, `DEFAULT_SETTINGS`) |
-| API: everyone's balances, my day, admin settings and hand changes | `server/points/core.ts`: `createPoints` → `route()` with `GET /api/points`, `GET /api/points/me`, `GET/PATCH /api/points/admin`, `POST /api/points/admin/adjust`; `step` (closes the day at the morning reset, starts and ends stays, notes check-ins, adds the day's points to the balances once office hours end), `credit`, `settle`, `change` (queue, save, undo; takes the time and the team when asked), `observe` / `tick`; `spend` and `refund` for the shop. No office network check: behind the company VPN everyone shares one public address |
+| API: everyone's balances, my day, admin settings and hand changes | `server/points/core.ts`: `createPoints` → `route()` with `GET /api/points`, `GET /api/points/me`, `GET/PATCH /api/points/admin`, `POST /api/points/admin/adjust`; `step` (closes the day at the morning reset, starts and ends stays, notes check-ins, adds the day's points to the balances once office hours end), `credit`, `settle`, `change` (queue, save, undo; takes the time and the team when asked), `observe` / `tick`; `spend` and `refund` for the shop, `creditWithBonus` for Christmas presents. No office network check: behind the company VPN everyone shares one public address |
 | How it learns who moved | The core tells no feature, so both hosts call `observe()` from the core's `onChange` and `tick()` from `runTimedChanges` |
 | Stored data | `PointsData` (`settings`, `balances`, open `day` with its `roster`, `checkedIn`, `minutes`, and `credited`, open `stays`, `history` of 60 days, `adjustments`): `data/points.json` on Node, key `points` on Cloudflare. No alarm: running stays are counted when shown, the day's points are added on the first look after office hours end, and a day closes on the first look after the morning reset |
 | Backup part, deleted people | `server/points/core.ts`: `feature` (`parse`, `forget`) |
@@ -285,6 +285,19 @@ Paths are from the project root. Function names are given instead of line number
 | The tree in the park's gap, and any pine the big tree's branches would reach, make way for the big tree | `parkTrees(park, { festive })` in `src/lib/parkTrees.ts`, using `christmasTreeReach` and `christmasTreeScale3d` (the 3D tree's size) in `season.ts` |
 | How to add or change a seasonal look | `.claude/skills/seasonal-theme/SKILL.md` |
 
+### Christmas presents
+| Feature | Code |
+|---|---|
+| Rules shared by browser and server (December only, the 100 point bonus, how many boxes and how often) | `shared/present.ts` (`PRESENT_BONUS`, `MAX_BOXES`, `FIRST_BOXES`, `MIN_GAP_MINUTES`, `MAX_GAP_MINUTES`, `presentSeason`, `between`) |
+| API: see the boxes, open one (one each a Christmas; adds today's points at once, plus the bonus) | `server/present/core.ts`: `createPresent` → `route()` with `GET /api/present`, `POST /api/present/open`; `change` (queue, save, undo, also when the payout fails), `catchUp`, `tick`. Both hosts give it `wallet: points` (`creditWithBonus`) |
+| Stored data | `PresentData` (`season`: the year, `nextAt`, `boxes`: ids only, `opened` as pairs): `data/present.json` on Node, key `present` on Cloudflare. No alarm: `tick` (run from `runTimedChanges` in both hosts) drops the boxes that have come due |
+| Backup part, deleted people | `server/present/core.ts`: `feature` (`parse`, `forget`) |
+| Live updates | `onChange` → `event: present` on `/api/events`, also sent when a stream opens; `useTeamState` gives it as `presents` |
+| Where boxes lie (each box's id picks its spot, the same on every screen; clear of people, furniture, the street and the lobby, which the Recent updates card covers), their colours, confetti | `src/lib/presents.ts` (`presentSpots`, `presentColours`, `presentReactions`) |
+| Drawing them | 2D: `src/map/Presents2D.tsx`; 3D: `src/map/presents3d.ts` (`createPresents3D`, using `createPresentBox` from `christmas3d.ts`), in `scene3d.ts` `placePresents`, `setPresents`, `presentObstacles`; Open tags `[data-present]` in `Map3D.tsx` |
+| Opening one, the note, login first | `MonitorPage.tsx` (`openPresent`, `PresentNote`) |
+| Tests | `server/present/present.test.ts`, `src/lib/presents.test.ts`, the presents test in `worker/worker.test.ts` |
+
 ### Tết look
 | Feature | Code |
 |---|---|
@@ -331,7 +344,7 @@ Paths are from the project root. Function names are given instead of line number
 | What | Where |
 |---|---|
 | Test runner (fails when no tests run) | `scripts/run-tests.ts`, its own test `scripts/run-tests.test.ts` |
-| API tests (through a real Node server) | `server/server.test.ts` (`setup()` makes a temp data file), `server/basketball/basketball.test.ts`, `server/vote/vote.test.ts`, `server/celebrate/celebrate.test.ts`, `server/pet/pet.test.ts`, `server/points/points.test.ts`, `server/shop/shop.test.ts`, `server/tet/tet.test.ts` |
+| API tests (through a real Node server) | `server/server.test.ts` (`setup()` makes a temp data file), `server/basketball/basketball.test.ts`, `server/vote/vote.test.ts`, `server/celebrate/celebrate.test.ts`, `server/pet/pet.test.ts`, `server/points/points.test.ts`, `server/shop/shop.test.ts`, `server/tet/tet.test.ts`, `server/present/present.test.ts` |
 | Worker tests (real workerd) | `worker/worker.test.ts` |
 | Pure logic tests | `src/lib/*.test.ts`, `shared/*.test.ts` |
 | 20 pretend users | `scripts/sample-team.ts` (`npm run test-members`) |

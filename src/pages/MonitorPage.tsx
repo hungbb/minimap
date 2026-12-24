@@ -18,8 +18,10 @@ import { wishReactions } from '../lib/celebrateLook.ts';
 import { moverFor, withMove, type PendingMove } from '../lib/dragMove.ts';
 import { newFeed, petShown } from '../lib/petLook.ts';
 import { useAmbience, useMapWishes, useNow, useReducedMotion, useSeason, useSettled, useTeamState } from '../lib/hooks.ts';
-import { isTet } from '../lib/season.ts';
+import { isFestive, isTet } from '../lib/season.ts';
 import { PANEL_SETTLE_MS, wishPlace, type ShownWish } from '../lib/tetWishes.ts';
+import type { PresentOpened, PresentView } from '../../shared/present.ts';
+import { presentReactions } from '../lib/presents.ts';
 import type { TetWish } from '../../shared/tet.ts';
 import { WishPanelCard } from '../components/WishPanelCard.tsx';
 import { closeTime, diffUpdates, mergeUpdates, seedUpdates, visibleUpdates, type RecentUpdate } from '../lib/recentUpdates.ts';
@@ -50,6 +52,8 @@ const RECENT_CLOSED_KEY = 'minimap.recentClosed';
 // After the server saves a drag, the map waits this long for the live update before it trusts the server again.
 const MOVE_SETTLE_MS = 5000;
 const MOVE_NOTE_MS = 6000;
+const PRESENT_NOTE_MS = 8000;
+const NO_PRESENTS: string[] = [];
 
 type Filter = 'all' | 'office' | 'wfh' | 'notWorking';
 type Mode = '2d' | '3d';
@@ -158,6 +162,11 @@ const MoveNote = styled(OfflineNote)`
   width: max-content;
   max-width: 90%;
   text-align: center;
+`;
+
+const PresentNote = styled(MoveNote)`
+  padding: 6px 18px;
+  background: ${theme.butter};
 `;
 
 const EmptyNote = styled.p`
@@ -442,7 +451,7 @@ function PanelWish({ shown, count, users, list, onOpen }: { shown: ShownWish; co
 }
 
 export function MonitorPage() {
-  const { state: liveState, online, votes, celebrate, pet: petView, points, tet: tetView, onTetSaved, onUserSaved, onFundSaved } = useTeamState();
+  const { state: liveState, online, votes, celebrate, pet: petView, points, tet: tetView, onTetSaved, presents: presentView, onPresentsSaved, onUserSaved, onFundSaved } = useTeamState();
   // Someone logged in on this browser can drag their own character to another room.
   const session = useSession(liveState);
   const login = session.auth;
@@ -515,6 +524,47 @@ export function MonitorPage() {
     lastParty.current = celebrate;
     if (list.length && !reduced) setReactions({ id: Date.now(), list });
   }, [celebrate, reduced]);
+
+  // Confetti over someone who opens a Christmas present, on every open map.
+  const lastPresents = useRef<PresentView | null>(null);
+  useEffect(() => {
+    if (!presentView) return;
+    const list = presentReactions(lastPresents.current, presentView);
+    lastPresents.current = presentView;
+    if (list.length && !reduced) setReactions({ id: Date.now(), list });
+  }, [presentView, reduced]);
+  // Presents belong to the Christmas look, so a screen previewing another look has none.
+  const presents = (isFestive(season) && presentView?.boxes) || NO_PRESENTS;
+  const [presentNote, setPresentNote] = useState<{ text: string; won: boolean } | null>(null);
+  useEffect(() => {
+    if (!presentNote) return;
+    const timer = setTimeout(() => setPresentNote(null), PRESENT_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [presentNote]);
+  const opening = useRef(false);
+  const openPresent = useCallback(
+    async (box: string, trigger: HTMLElement) => {
+      if (!login) {
+        setSelection(null);
+        setMemberDialog({ account: false, trigger });
+        return;
+      }
+      if (opening.current) return;
+      opening.current = true;
+      try {
+        const { points, waiting, view } = await api<PresentOpened>('POST', '/api/present/open', { box }, { Authorization: `Bearer ${login.token}` });
+        onPresentsSaved(view);
+        setPresentNote({ text: `🎁 You got ${points} points${waiting ? `: ${waiting} you earned today, and a ${points - waiting} point present` : ''}! Merry Christmas!`, won: true });
+      } catch (err) {
+        const loggedOut = err instanceof ApiFailure && err.status === 401;
+        if (loggedOut) storeSession(null);
+        setPresentNote({ text: loggedOut ? 'Your login has ended. Log in, then open a present.' : errorText(err), won: false });
+      } finally {
+        opening.current = false;
+      }
+    },
+    [login, onPresentsSaved],
+  );
 
   // Recent updates: who changed their place or status in the last few minutes. Each state
   // from the server is compared with the one before it. A drag shown early (`state`) isn't
@@ -698,7 +748,7 @@ export function MonitorPage() {
     if (state && selection && !selectedUser) closeCard();
   }, [state, selection, selectedUser, closeCard]);
 
-  const mapProps = state && { state, isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
+  const mapProps = state && { state, isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, presents, onPresent: openPresent, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
 
   return (
     <Page>
@@ -796,6 +846,11 @@ export function MonitorPage() {
           )}
           {!online && <OfflineNote role="status">Reconnecting to the server</OfflineNote>}
           {moveError && <MoveNote role="alert">{moveError}</MoveNote>}
+          {presentNote && !moveError && (
+            <PresentNote role="status">
+              {presentNote.text}{presentNote.won && <> <a href="/shop">Spend them in the shop</a></>}
+            </PresentNote>
+          )}
           {state && !state.users.length && (
             <EmptyNote>No team members yet. Add usernames on the <a href="/admin">Admin page</a>.</EmptyNote>
           )}

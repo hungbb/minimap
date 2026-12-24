@@ -32,6 +32,8 @@ import { fireworksLevel } from '../lib/tetTown.ts';
 import { maiTreeSpot, raisedCornerBubble, screenWishBubble, wishBubblePlanSizes, wishBubbleSizes3d, wishBubbleSpot, WISH_BUBBLE_SIZES, WISH_BUBBLE_TAIL, type WishBubbleSize, type WishBubbleSpot } from '../lib/tetLook.ts';
 import type { WishCard } from '../lib/tetWishes.ts';
 import { createWishCards, type WishCards3D } from './wishCards3d.ts';
+import { PRESENT_SIZE, presentSpots } from '../lib/presents.ts';
+import { createPresents3D } from './presents3d.ts';
 import { createMarketStall } from './marketStall3d.ts';
 import { createPickerCabinet } from './pickerCabinet3d.ts';
 import { createArcadeCabinet } from './arcade3d.ts';
@@ -105,6 +107,8 @@ export interface Scene3D {
   setSeason(season: Season): void;
   /** The wish cards on the mai tree (wishCards in lib/tetWishes.ts), and which are new or just edited. */
   setWishes(cards: readonly WishCard[], fresh: ReadonlySet<string>): void;
+  /** The Christmas presents waiting on the map. Returns the elements for their Open tags, by box. */
+  setPresents(boxes: readonly string[]): ReadonlyMap<string, HTMLElement>;
   /** Whether there is a wish for the bubble to show. */
   setWishBubble(on: boolean): void;
   destroy(): void;
@@ -121,6 +125,8 @@ interface SceneOptions {
   /** Whether the bubble is on screen now, so the page can show the wish in the side panel when it isn't. Told the first state too. */
   onWishBubbleVisible: (visible: boolean) => void;
   onPicker: (trigger: HTMLElement) => void;
+  /** A click on a Christmas present. */
+  onPresent: (id: string, trigger: HTMLElement) => void;
   /** A click on something that opens a page: the notice board (/vote, or one vote on it), a result's banner or the market stall. */
   onLink: (link: string) => void;
   onPick: (username: string, label: HTMLElement) => void;
@@ -370,7 +376,7 @@ function checkerTexture(a: string, b: string) {
   return texture;
 }
 
-export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onPet, onMai, onWishBubble, onWishBubbleVisible, onPicker, onLink, onMove }: SceneOptions): Scene3D {
+export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onPet, onMai, onWishBubble, onWishBubbleVisible, onPicker, onPresent, onLink, onMove }: SceneOptions): Scene3D {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let reducedMotion = motion.matches;
   const ramp = toonRamp();
@@ -637,7 +643,19 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   const scatter = Array.from({ length: TRAIL }, (_, i) => [Math.sin(i * 12.9898) * 0.5, Math.sin(i * 78.233) * 0.5, Math.sin(i * 39.425) * 0.5]);
   const TRAIL_TINTS = [new THREE.Color(0xffe066), new THREE.Color(0xffc21f), new THREE.Color(0xfff6d0), new THREE.Color(0xffc21f)];
 
+  // Presents to open (lib/presents.ts). They stay when the town is rebuilt, and move with it.
+  const presents = createPresents3D(festiveTools);
+  scene.add(presents.group);
+  let presentBoxes: readonly string[] | null = null;
+  let presentObstacles: Box[] = [];
+  function placePresents(fall: boolean) {
+    const places3d = presentSpots(layout, places, presentBoxes ?? []).map(({ id, x, y }) => ({ id, ...toWorld(x, y - PRESENT_SIZE / 2) }));
+    presents.place(places3d, performance.now() / 1000, fall && !reducedMotion);
+    presentObstacles = places3d.map(({ x, z }) => box(x - PRESENT_SIZE / 2, z - PRESENT_SIZE / 2, PRESENT_SIZE, PRESENT_SIZE));
+  }
+
   function animateChristmas(time: number) {
+    presents.animate(time, reducedMotion);
     if (!festive) return;
     // Each colour twinkles in its turn, from nearly dark to full, so it shows in daylight
     // too, and the lights glow brighter after dark.
@@ -1604,9 +1622,10 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     if (officeCat?.group.visible) meshes.push(officeCat.group);
     if (blimp.group.visible) meshes.push(blimp.group);
     if (maiProxy) meshes.push(maiProxy);
+    meshes.push(presents.group);
     const hits = raycaster.intersectObjects(meshes, true);
     const hit = hits.find(
-      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.marketStall || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
+      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.marketStall || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree || h.object.userData.present,
     );
     // The tree's click shape is a big invisible cone round the crown: someone seen through it wins.
     if (hit?.object.userData.maiTree) return hits.find((h) => h.object.userData.username || h.object.userData.pet) ?? hit;
@@ -1618,6 +1637,12 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     const hit = clickableAt(e.clientX, e.clientY);
     if (hit?.object.userData.maiTree && maiSlot) {
       onMai(maiSlot.querySelector<HTMLElement>('[data-mai-tree]') ?? maiSlot);
+      return;
+    }
+    const present = hit?.object.userData.present as string | undefined;
+    const presentSlot = present && presents.slots().get(present);
+    if (present && presentSlot) {
+      onPresent(present, presentSlot.querySelector<HTMLElement>('[data-present]') ?? presentSlot);
       return;
     }
     if (hit?.object.userData.resultBanner && voteMarks?.result) {
@@ -1796,6 +1821,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       buildWorld();
     }
     if (isFirstBuild || reflow) applyPreset(activePreset ?? 'overview', true);
+
+    placePresents(false);
 
     const nextDeskKey = [...layout.seats.entries()].map(([u, s]) => `${u}:${s.x}:${s.y}:${s.zone.kind}`).join();
     if (nextDeskKey !== deskKey) {
@@ -1995,7 +2022,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
   function obstaclesFor(c: Character): Box[] {
     const own = deskBoxes.get(c.username);
-    return [...scenery, ...[...deskBoxes.values()].filter((d) => d !== own)];
+    return [...scenery, ...presentObstacles, ...[...deskBoxes.values()].filter((d) => d !== own)];
   }
 
   function walkTo(c: Character, x: number, z: number, home: boolean, time: number) {
@@ -2108,7 +2135,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   // put while asleep, while wandering is off or when motion is turned down.
 
   function catObstacles(): Box[] {
-    return [...scenery, ...deskBoxes.values()];
+    return [...scenery, ...presentObstacles, ...deskBoxes.values()];
   }
 
   function nextCatSpot(cat: OfficeCat3D): Point | null {
@@ -2471,6 +2498,14 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     setWishes(cards, fresh) {
       wishCardList = cards;
       maiCards?.set(cards, fresh, performance.now() / 1000);
+    },
+
+    setPresents(boxes) {
+      // Boxes that were already there when the map opened just lie there.
+      const fall = presentBoxes !== null;
+      presentBoxes = boxes;
+      placePresents(fall);
+      return presents.slots();
     },
 
     setWishBubble(on) {

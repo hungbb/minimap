@@ -239,8 +239,9 @@ function minutesNow(s: State, at: Date, timeZone?: string): Map<string, number> 
  * Adds the open day's points that aren't in the balances yet. Stays are left running, so doing
  * this again after office hours changes nothing and needs no save.
  */
-function credit(s: State, at: Date, timeZone?: string): void {
+function credit(s: State, at: Date, timeZone?: string, only?: string): void {
   for (const [username, minutes] of minutesNow(s, at, timeZone)) {
+    if (only !== undefined && username !== only) continue;
     const before = s.credited.get(username) ?? 0;
     const amount = uncredited(minutes, before, s.settings);
     if (!amount) continue;
@@ -421,6 +422,20 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
     });
   }
 
+  /**
+   * A Christmas present: puts what someone has earned today into their balance now, without
+   * waiting for office hours to end, and adds a bonus. Those points count as credited, so they
+   * aren't added again then. Resolves with how many were waiting, once it is stored.
+   */
+  function creditWithBonus(username: string, bonus: number): Promise<number> {
+    return change((s) => {
+      const before = s.credited.get(username) ?? 0;
+      credit(s, now(), timeZone, username);
+      s.balances.set(username, (s.balances.get(username) ?? 0) + bonus);
+      return (s.credited.get(username) ?? 0) - before;
+    });
+  }
+
   async function route(req: ApiRequest): Promise<ApiResponse> {
     const action = `${req.method} ${req.url.pathname}`;
 
@@ -516,7 +531,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       }),
   };
 
-  return { handle, save, view, observe, tick: observe, spend, refund, feature };
+  return { handle, save, view, observe, tick: observe, spend, refund, creditWithBonus, feature };
 }
 
 export type Points = ReturnType<typeof createPoints>;

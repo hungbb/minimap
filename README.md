@@ -31,7 +31,7 @@ You need [Node.js](https://nodejs.org) 24 or newer.
 
 4. Open http://localhost:8080/admin, add some usernames, then claim one at http://localhost:8080/me.
 
-Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, reward points in `data/points.json`, marketplace purchases in `data/shop.json`, and Tết wishes in `data/tet.json`. Delete those files while the server is stopped to start over.
+Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, reward points in `data/points.json`, marketplace purchases in `data/shop.json`, Tết wishes in `data/tet.json`, and Christmas presents in `data/present.json`. Delete those files while the server is stopped to start over.
 
 ## Develop
 
@@ -107,7 +107,7 @@ The container restarts by itself after a crash or reboot. Data is kept in the Do
 
 **Back up the data**
 
-This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json`, the cat's `pet.json`, the points' `points.json`, the marketplace's `shop.json` and the Tết wishes' `tet.json`. **Download backup** on the Admin page also saves all nine, in one file.
+This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json`, the cat's `pet.json`, the points' `points.json`, the marketplace's `shop.json` the Tết wishes' `tet.json` and the Christmas presents' `present.json`. **Download backup** on the Admin page also saves all ten, in one file.
 
 ```bash
 docker compose cp minimap:/app/data ./backup
@@ -203,6 +203,10 @@ To preview another time of day on one screen, add `?time=dawn`, `day`, `dusk`, `
 All of December, from the 1st to the 31st, both maps wear a Christmas look. There's a big decorated tree with a star and presents in the park, a decorated tree with presents in each office, snowy pines, a snowman on the beach, a wreath on the house and on each street lamp, and holly on every room's name. Pine garlands with red bows hang along the rooms, with red, green and gold fairy lights that twinkle and glow brighter after dark, snow lies on the roofs whatever the weather, and a few flakes drift down. Santa stands by the big tree waving, and his sleigh and reindeer, lit with fairy lights and a lantern, fly over the town every so often, leaving a trail of golden sparkles. When an office fills up, its Christmas tree shrinks into its corner so nobody sits behind it. The dates follow the screen showing the map, not a setting, so nothing needs turning on. With reduced motion turned on, the lights stay steady and the sleigh waits in the sky.
 
 To preview it on one screen, add `?season=christmas` to the map's address, for example `/?mode=3d&season=christmas&time=night`. `?season=none` shows the ordinary look in December.
+
+**Presents.** All of December (by the team's `TZ`) present boxes drop onto both maps, each in a random spot clear of people. Three are there to start with, and another drops every 5 to 20 minutes, with up to 5 waiting at once. Log in and click one to open it: you get the points you've earned today that aren't in your balance yet, plus **100 points**, straight away. Those points aren't added again when office hours end. Each person can open **one box a Christmas**, and boxes keep dropping until everyone has had theirs. Whoever clicks a box first gets it, and confetti falls over them on every open map. Who has opened one is kept in `data/present.json` on Node.js and under the `present` key on Cloudflare, and goes into the admin's backup under `present`.
+
+The API: `GET /api/present` (anyone: whether presents are dropping, the boxes on the map and who has opened one) and `POST /api/present/open` (`box`, with a login; replies with `points`, `waiting` and `view`). Open maps get the same view as the `present` event on `/api/events`.
 
 ### Tết on the map
 
