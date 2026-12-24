@@ -86,6 +86,63 @@ test('a box pays the points earned but not received yet plus 100, once, and they
   assert.equal(await balance('lan'), 180);
 });
 
+test('a box also pays the points never claimed on past days, once, and only to the one who opened it', async (t) => {
+  const { api, join, view, open, balance, restart, clock, dir } = await setup(t);
+  await join('lan', 'bob');
+  await restart();
+  // Days from when people had to claim their points, as they are stored.
+  const file = path.join(dir, 'points.json');
+  const backup = (await api('GET', '/api/admin/data', undefined, ADMIN)).json;
+  backup.points = {
+    ...JSON.parse(fs.readFileSync(file, 'utf8')),
+    history: [
+      { day: '2026-12-21', lines: [{ username: 'lan', earned: 0, lost: 56, penalty: 0 }, { username: 'bob', earned: 0, lost: 30, penalty: 0 }] },
+      { day: '2026-12-18', lines: [{ username: 'lan', earned: 0, penalty: 20 }] },
+      { day: '2026-12-16', lines: [{ username: 'lan', earned: 40, lost: 40, penalty: 0 }] },
+    ],
+  };
+  assert.equal((await api('PUT', '/api/admin/data', backup, ADMIN)).status, 200);
+  const res = await open('lan', (await view()).boxes[0]);
+  assert.deepEqual([res.status, res.json.points, res.json.waiting], [200, 196, 96]);
+  assert.equal(await balance('lan'), 196);
+  const history = async () => (await api('GET', '/api/points')).json.history;
+  assert.deepEqual(await history(), [
+    { day: '2026-12-21', lines: [{ username: 'lan', earned: 56, penalty: 0 }, { username: 'bob', earned: 0, lost: 30, penalty: 0 }] },
+    { day: '2026-12-18', lines: [{ username: 'lan', earned: 0, penalty: 20 }] },
+    { day: '2026-12-16', lines: [{ username: 'lan', earned: 80, penalty: 0 }] },
+  ]);
+  assert.equal(await balance('bob'), 0);
+  // Next Christmas there is nothing left to pay again.
+  clock.now = new Date('2027-12-22T03:00:00Z');
+  await restart();
+  const before = await balance('lan');
+  const again = await open('lan', (await view()).boxes[0]);
+  assert.deepEqual([again.json.points, again.json.waiting], [100, 0]);
+  assert.equal(await balance('lan'), before + 100);
+});
+
+test('someone who opened a present before it paid past days gets those points once, with no second bonus', async (t) => {
+  const { api, join, view, open, balance, restart, dir } = await setup(t);
+  await join('lan', 'bob');
+  await restart();
+  assert.equal((await open('lan', (await view()).boxes[0])).json.points, 100);
+  const backup = (await api('GET', '/api/admin/data', undefined, ADMIN)).json;
+  backup.points = {
+    ...JSON.parse(fs.readFileSync(path.join(dir, 'points.json'), 'utf8')),
+    history: [{ day: '2026-12-21', lines: [{ username: 'lan', earned: 0, lost: 56, penalty: 0 }, { username: 'bob', earned: 0, lost: 30, penalty: 0 }] }],
+  };
+  assert.equal((await api('PUT', '/api/admin/data', backup, ADMIN)).status, 200);
+  for (let i = 0; i < 2; i++) {
+    await restart();
+    assert.equal(await balance('lan'), 156);
+    assert.equal(await balance('bob'), 0, 'bob has not opened one yet');
+  }
+  assert.deepEqual((await api('GET', '/api/points')).json.history[0].lines, [
+    { username: 'lan', earned: 56, penalty: 0 },
+    { username: 'bob', earned: 0, lost: 30, penalty: 0 },
+  ]);
+});
+
 test('quick double clicks and two people on one box pay once', async (t) => {
   const { join, view, open, balance, restart } = await setup(t);
   await join('lan', 'bob', 'mai');
@@ -137,7 +194,7 @@ function alone(options: Partial<PresentOptions> = {}) {
     saved: null,
     save: (data) => void saves.push(structuredClone(data)),
     team,
-    wallet: { creditWithBonus: async () => 0 },
+    wallet: { creditWithBonus: async () => 0, payMissed: async () => {} },
     now: () => clock.now,
     timeZone: 'Asia/Ho_Chi_Minh',
     ...options,
@@ -181,7 +238,7 @@ test('there is always a box while someone still needs one, however fast they are
 });
 
 test('a present that cannot be paid out or saved stays on the map', async () => {
-  const failing = alone({ wallet: { creditWithBonus: async () => { throw new Error('disk full'); } } });
+  const failing = alone({ wallet: { creditWithBonus: async () => { throw new Error('disk full'); }, payMissed: async () => {} } });
   await failing.present.tick();
   const before = failing.present.view();
   const { error } = console;

@@ -554,7 +554,7 @@ export function MonitorPage() {
       try {
         const { points, waiting, view } = await api<PresentOpened>('POST', '/api/present/open', { box }, { Authorization: `Bearer ${login.token}` });
         onPresentsSaved(view);
-        setPresentNote({ text: `🎁 You got ${points} points${waiting ? `: ${waiting} you earned today, and a ${points - waiting} point present` : ''}! Merry Christmas!`, won: true });
+        setPresentNote({ text: `🎁 You got ${points} points${waiting ? `: ${waiting} you hadn't received yet, and a ${points - waiting} point present` : ''}! Merry Christmas!`, won: true });
       } catch (err) {
         const loggedOut = err instanceof ApiFailure && err.status === 401;
         if (loggedOut) storeSession(null);
