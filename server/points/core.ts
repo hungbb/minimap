@@ -424,6 +424,29 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
     });
   }
 
+  /** Moves everything someone has earned but not claimed today into their balance, and says how much. */
+  function takeUnclaimed(s: State, username: string, at: Date): number {
+    settle(s, at, timeZone, username);
+    const amount = unclaimed(s.minutes.get(username) ?? 0, s.claimed.get(username) ?? 0, s.settings);
+    if (amount <= 0) return 0;
+    s.balances.set(username, (s.balances.get(username) ?? 0) + amount);
+    s.claimed.set(username, (s.claimed.get(username) ?? 0) + amount);
+    return amount;
+  }
+
+  /**
+   * A Christmas present: claims what someone has waiting, whatever the claim windows say, and
+   * adds a bonus. Those points count as claimed, so they can't be claimed again. Resolves with
+   * how many were waiting, once it is stored.
+   */
+  function claimWithBonus(username: string, bonus: number): Promise<number> {
+    return change((s) => {
+      const waiting = takeUnclaimed(s, username, now());
+      s.balances.set(username, (s.balances.get(username) ?? 0) + bonus);
+      return waiting;
+    });
+  }
+
   async function route(req: ApiRequest): Promise<ApiResponse> {
     const action = `${req.method} ${req.url.pathname}`;
 
@@ -438,15 +461,12 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       const { username } = team.player(req);
       const claimed = await change((s) => {
         const at = now();
-        settle(s, at, timeZone, username);
-        const amount = unclaimed(s.minutes.get(username) ?? 0, s.claimed.get(username) ?? 0, s.settings);
         const { open, window } = claimWindow(at, s.day, s.settings, timeZone);
         if (!open) {
           throw new ApiError(409, window ? `Claiming opens at ${window.from}.` : 'Claiming is closed for today. Come back tomorrow.');
         }
-        if (amount <= 0) throw new ApiError(409, 'Nothing to claim yet. Time in the office during office hours earns points.');
-        s.balances.set(username, (s.balances.get(username) ?? 0) + amount);
-        s.claimed.set(username, (s.claimed.get(username) ?? 0) + amount);
+        const amount = takeUnclaimed(s, username, at);
+        if (!amount) throw new ApiError(409, 'Nothing to claim yet. Time in the office during office hours earns points.');
         return amount;
       });
       return jsonResponse(200, { ...me(username), claimed } satisfies PointsClaim);
@@ -541,7 +561,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       }),
   };
 
-  return { handle, save, view, observe, tick: observe, spend, refund, feature };
+  return { handle, save, view, observe, tick: observe, spend, refund, claimWithBonus, feature };
 }
 
 export type Points = ReturnType<typeof createPoints>;

@@ -9,6 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createTestHarness, experimental_readRawConfig } from 'wrangler';
 import { MAX_BODY } from '../server/core.ts';
+import { presentSeason } from '../shared/present.ts';
 import { closedText, TET_DAYS, tetSeasonOn } from '../shared/tet.ts';
 import type { TeamState, TeamUser } from '../shared/types.ts';
 
@@ -422,4 +423,28 @@ test('Tết wishes are kept under their own key, reach open maps, and a past sea
   // Open maps get the wishes as their own event, last because an open stream keeps the object alive.
   const live = await events();
   assert.deepEqual(await live.nextEvent('tet'), await view());
+});
+
+test('Christmas presents are kept under their own key and reach open maps as their own event', async (t) => {
+  const { api, join, evict, events } = await setup(t);
+  const asLan = { Authorization: `Bearer ${await join('lan')}` };
+  // Real time runs here, and the Worker's TZ is UTC, so this works in and out of December.
+  const season = presentSeason(new Date().toISOString().slice(0, 10));
+  const view = async () => (await api('GET', '/api/present')).json;
+  assert.equal((await view()).open, Boolean(season));
+  if (season) {
+    // A backup with a box in it, as the next one may be minutes away.
+    const backup = (await api('GET', '/api/admin/data', undefined, ADMIN)).json;
+    const present = { season, nextAt: '2100-01-01T00:00:00.000Z', boxes: ['box-1'], opened: [] };
+    assert.equal((await api('PUT', '/api/admin/data', { ...backup, present }, ADMIN)).status, 200);
+    const res = await api('POST', '/api/present/open', { box: 'box-1' }, asLan);
+    assert.deepEqual([res.status, res.json.points], [200, 100]);
+    await evict();
+    assert.deepEqual(await view(), { open: true, boxes: [], opened: ['lan'] });
+    assert.equal((await api('GET', '/api/points')).json.board[0].balance, 100);
+  } else {
+    assert.equal((await api('POST', '/api/present/open', { box: 'box-1' }, asLan)).status, 409);
+  }
+  const live = await events();
+  assert.deepEqual(await live.nextEvent('present'), await view());
 });

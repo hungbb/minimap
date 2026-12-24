@@ -49,6 +49,10 @@ export interface MapProps {
   onWishBubbleShown: (shown: boolean) => void;
   /** A click on the mai tree, or on its bubble with that wish's writer, to open the wishes dialog. */
   onTet: (trigger: HTMLElement, focus?: string) => void;
+  /** The ids of the Christmas presents waiting on the map (lib/presents.ts places them). Empty outside the Christmas look. */
+  presents: readonly string[];
+  /** A click on one of them. */
+  onPresent: (id: string, trigger: HTMLElement) => void;
   /** The time of day and weather to show (lib/ambience.ts). */
   look: Ambience;
   /** Christmas lights, trees, snow, Santa and his sleigh all December (lib/season.ts). */
