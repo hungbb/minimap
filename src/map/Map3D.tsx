@@ -37,7 +37,7 @@ const View = styled.div<{ $namesOff: boolean }>`
   box-shadow: 0 5px 0 ${theme.ink};
 
   ${media.phone} {
-    [data-arcade-play], [data-picker-play] {
+    [data-arcade-play], [data-picker-play], [data-market-stall] {
       width: 44px;
       min-width: 44px;
       min-height: 44px;
@@ -252,6 +252,7 @@ export default function Map3D({
   const onPickerRef = useRef(onPicker);
   onPickerRef.current = onPicker;
   const [arcadeSlot, setArcadeSlot] = useState<HTMLElement | null>(null);
+  const [shopSlot, setShopSlot] = useState<HTMLElement | null>(null);
   const [boardSlot, setBoardSlot] = useState<HTMLElement | null>(null);
   const onArcadeRef = useRef(onArcade);
   onArcadeRef.current = onArcade;
@@ -292,7 +293,7 @@ export default function Map3D({
       onMai: (trigger) => onTetRef.current(trigger),
       onWishBubble: setBubble3d,
       onWishBubbleVisible: (visible) => onWishBubbleShownRef.current(visible),
-      onNoticeBoard: (link) => location.assign(link),
+      onLink: (link) => location.assign(link),
       onContextGone: () => onFailRef.current(),
       onMove: (place) => onMoveRef.current(place),
       // Clicking a character opens the same card as clicking its badge.
@@ -307,6 +308,7 @@ export default function Map3D({
       setZoneLabels([]);
       setPickerSlot(null);
       setArcadeSlot(null);
+      setShopSlot(null);
       setBoardSlot(null);
       setPetSlot(null);
       setMaiSlot(null);
@@ -322,13 +324,14 @@ export default function Map3D({
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const { people, zones, arcade, picker, board, pet: petLabel, mai, wishBubble } = scene.update(state, isDimmed);
+    const { people, zones, arcade, picker, shop, board, pet: petLabel, mai, wishBubble } = scene.update(state, isDimmed);
     setMaiSlot(mai);
     setBubbleSlot(wishBubble);
     setPersonLabels(people);
     setZoneLabels(zones);
     setPickerSlot(picker);
     setArcadeSlot(arcade);
+    setShopSlot(shop);
     setBoardSlot(board);
     setPetSlot(petLabel);
   }, [state, isDimmed, portrait, season]);
@@ -473,7 +476,9 @@ export default function Map3D({
       })()}
 
       {pickerSlot && createPortal(
-        <ArcadePlay data-picker-play disabled={!state.users.length} aria-label={!state.users.length ? 'Random picker unavailable: no team members' : 'Open random picker'} aria-haspopup="dialog" onClick={event => onPicker(event.currentTarget)} style={{background: theme.bubblegum}}>{PICKER_LABELS.start}</ArcadePlay>, pickerSlot)}
+        <ArcadePlay data-picker-play disabled={!state.users.length} aria-label={!state.users.length ? 'Random picker unavailable: no team members' : 'Open random picker'} aria-haspopup="dialog" onClick={event => onPicker(event.currentTarget)} style={{background: theme.bubblegum, maxWidth: 64}}>{PICKER_LABELS.start}</ArcadePlay>, pickerSlot)}
+      {shopSlot && createPortal(
+        <ArcadePlay as="a" href="/shop" data-market-stall="3d" aria-label="Open the marketplace" style={{ display: 'grid', placeItems: 'center', textDecoration: 'none' }}>Shop</ArcadePlay>, shopSlot)}
       {boardSlot &&
         createPortal(
           <BoardLinks>

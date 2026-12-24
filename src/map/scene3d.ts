@@ -32,6 +32,7 @@ import { fireworksLevel } from '../lib/tetTown.ts';
 import { maiTreeSpot, raisedCornerBubble, screenWishBubble, wishBubblePlanSizes, wishBubbleSizes3d, wishBubbleSpot, WISH_BUBBLE_SIZES, WISH_BUBBLE_TAIL, type WishBubbleSize, type WishBubbleSpot } from '../lib/tetLook.ts';
 import type { WishCard } from '../lib/tetWishes.ts';
 import { createWishCards, type WishCards3D } from './wishCards3d.ts';
+import { createMarketStall } from './marketStall3d.ts';
 import { createPickerCabinet } from './pickerCabinet3d.ts';
 import { createArcadeCabinet } from './arcade3d.ts';
 import { createBlimp } from './blimp3d.ts';
@@ -66,6 +67,8 @@ export interface SceneLabels {
   zones: ZoneLabelSlot[];
   arcade: HTMLElement | null;
   picker: HTMLElement | null;
+  /** Where the market stall's link goes. */
+  shop: HTMLElement | null;
   /** Where the notice board's link goes. */
   board: HTMLElement | null;
   /** Where the office cat's name and button go. */
@@ -118,8 +121,8 @@ interface SceneOptions {
   /** Whether the bubble is on screen now, so the page can show the wish in the side panel when it isn't. Told the first state too. */
   onWishBubbleVisible: (visible: boolean) => void;
   onPicker: (trigger: HTMLElement) => void;
-  /** A click on the notice board: the /vote page, or one vote on it. */
-  onNoticeBoard: (link: string) => void;
+  /** A click on something that opens a page: the notice board (/vote, or one vote on it), a result's banner or the market stall. */
+  onLink: (link: string) => void;
   onPick: (username: string, label: HTMLElement) => void;
   onCamera: (camera: CameraState) => void;
   /** The browser took away the 3D context and didn't give it back. */
@@ -367,7 +370,7 @@ function checkerTexture(a: string, b: string) {
   return texture;
 }
 
-export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onPet, onMai, onWishBubble, onWishBubbleVisible, onPicker, onNoticeBoard, onMove }: SceneOptions): Scene3D {
+export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onPet, onMai, onWishBubble, onWishBubbleVisible, onPicker, onLink, onMove }: SceneOptions): Scene3D {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let reducedMotion = motion.matches;
   const ramp = toonRamp();
@@ -459,6 +462,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
   let picker: THREE.Group | null = null;
   let pickerSlot: HTMLElement | null = null;
+  let stall: THREE.Group | null = null;
+  let shopSlot: HTMLElement | null = null;
   let arcade: THREE.Group | null = null;
   let arcadeSlot: HTMLElement | null = null;
   let noticeBoard: NoticeBoard3D | null = null;
@@ -1085,7 +1090,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     // Every lantern in the town at once: three draw calls however many there are.
     if (tet && lanternSpots.length) world.add(createTownLanterns(townTools, lanternSpots));
 
-    arcade = null; arcadeSlot = null; picker = null; pickerSlot = null;
+    arcade = null; arcadeSlot = null; picker = null; pickerSlot = null; stall = null; shopSlot = null;
     const activities = parkActivities(layout);
     if (activities) {
       for (const kind of ['arcade', 'picker'] as const) {
@@ -1100,6 +1105,16 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
         if (kind === 'arcade') { arcade = cabinet.group; arcadeSlot = cabinet.playElement; }
         else { picker = cabinet.group; pickerSlot = cabinet.playElement; }
       }
+      const spot = activities.shop;
+      const at = toWorld(spot.x + spot.w / 2, spot.y + spot.h * 0.8);
+      const market = createMarketStall();
+      market.group.position.set(at.x, 0.1, at.z);
+      market.group.rotation.y = -0.12;
+      market.group.scale.setScalar(spot.w / 8);
+      world.add(market.group);
+      block(at.x, at.z, spot.w / 2, spot.w / 3);
+      stall = market.group;
+      shopSlot = market.linkElement;
     }
 
     // The office cat starts by the plant in the main office, or where it was before the town
@@ -1584,13 +1599,14 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     const meshes: THREE.Object3D[] = [...characters.values()].map((c) => c.group);
     if (arcade) meshes.push(arcade);
     if (picker) meshes.push(picker);
+    if (stall) meshes.push(stall);
     if (noticeBoard) meshes.push(noticeBoard.group);
     if (officeCat?.group.visible) meshes.push(officeCat.group);
     if (blimp.group.visible) meshes.push(blimp.group);
     if (maiProxy) meshes.push(maiProxy);
     const hits = raycaster.intersectObjects(meshes, true);
     const hit = hits.find(
-      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
+      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.marketStall || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
     );
     // The tree's click shape is a big invisible cone round the crown: someone seen through it wins.
     if (hit?.object.userData.maiTree) return hits.find((h) => h.object.userData.username || h.object.userData.pet) ?? hit;
@@ -1605,11 +1621,15 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       return;
     }
     if (hit?.object.userData.resultBanner && voteMarks?.result) {
-      onNoticeBoard(voteLink(voteMarks.result.vote.id));
+      onLink(voteLink(voteMarks.result.vote.id));
       return;
     }
     if (hit?.object.userData.noticeBoard && noticeBoard) {
-      onNoticeBoard(hit.object.userData.noticeFace && hit.uv ? noticeBoard.linkAt(hit.uv) : '/vote');
+      onLink(hit.object.userData.noticeFace && hit.uv ? noticeBoard.linkAt(hit.uv) : '/vote');
+      return;
+    }
+    if (hit?.object.userData.marketStall) {
+      onLink('/shop');
       return;
     }
     if (hit?.object.userData.picker && pickerSlot) {
@@ -1845,7 +1865,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const element = zoneLabels.get(id);
       return element ? [{ id, name, count, element }] : [];
     });
-    return { people: labelElements, zones, arcade: arcadeSlot, picker: pickerSlot, board: noticeBoard?.slot ?? null, pet: officeCat?.slot ?? null, mai: maiSlot, wishBubble: bubbleSlot };
+    return { people: labelElements, zones, arcade: arcadeSlot, picker: pickerSlot, shop: shopSlot, board: noticeBoard?.slot ?? null, pet: officeCat?.slot ?? null, mai: maiSlot, wishBubble: bubbleSlot };
   }
 
   // ---- Animation --------------------------------------------------------

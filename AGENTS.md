@@ -119,7 +119,7 @@ Paths are from the project root. Function names are given instead of line number
 | Feature | Code |
 |---|---|
 | Page, filters, people list, 2D/3D switch | `src/pages/MonitorPage.tsx`: `MonitorPage`, `PeopleList`, `chooseMode`, `chooseFilter` |
-| Where rooms and seats go (both maps), park space kept for votes, arcade and picker, the seat kept free for the Tết tree | `src/lib/layout.ts`: `computeLayout` (`keepCorner`), `FIXED_ZONES`, `placeGroup`, `noticeBoardSpot`, `parkActivities`, `standingArea` |
+| Where rooms and seats go (both maps), park space kept for votes, arcade, picker and the market stall, the seat kept free for the Tết tree | `src/lib/layout.ts`: `computeLayout` (`keepCorner`), `FIXED_ZONES`, `placeGroup`, `noticeBoardSpot`, `parkActivities`, `standingArea` |
 | Park tree placement (stable random positions shared by both maps) | `src/lib/parkTrees.ts`, `src/lib/parkTrees.test.ts`, tree art in `src/map/decor.tsx` |
 | 2D map | `src/map/Map2D.tsx` (`ZoneRoom`, `Person`, `StreetDecor`), furniture `src/map/decor.tsx` |
 | 3D map | `src/map/Map3D.tsx` (React around the scene, 2D fallback), `src/map/scene3d.ts` (`createScene3D`: rooms, lights, weather, camera) |
@@ -257,6 +257,7 @@ Paths are from the project root. Function names are given instead of line number
 | Backup part, deleted people | `server/shop/core.ts`: `feature` (`parse`, `forget`) |
 | Live updates | `onChange` → `event: shop` on `/api/events`, also sent when a stream opens; `useTeamState` adds `wear` to users with `withWear` |
 | Page `/shop`: fitting room, items, cat food, latest purchases | `src/pages/ShopPage.tsx` (lazy in `main.tsx`), `src/components/FoodArt.tsx`, `src/components/PurchaseList.tsx` (also on `/points`) |
+| Stall on the map that opens `/shop` | `src/map/MarketStall.tsx` (`MarketStall2D`), `src/map/marketStall3d.ts` (`createMarketStall`), its spot `parkActivities().shop` in `src/lib/layout.ts`; click through `onLink` in `scene3d.ts`, link `[data-market-stall]` in `Map3D.tsx` |
 | Item art | Lines on the body, for 2D and 3D: `src/lib/shopArt.ts` (`wearArt`, `SKINS`, `headroom`, `titleOf`, `frameOf`, `animOf`); off the body in 2D: `src/components/WearArt.tsx` (moving parts: `data-wear` in `GlobalStyle.ts`), drawn by `Mochi.tsx`; in 3D: `character3d.ts` (`addHeadwear`, `addBackAndAura`, `skinTexture`, `animateWear`) |
 | Name frames and titles | `src/components/Badge.tsx` (`FRAMES`, `BadgeName`, `BadgeTitle`), on both maps |
 | Animations | Times and turns: `src/lib/emotes.ts` (`EMOTE_MS`, `emoteTurn`, `untilNextTurn`); 2D: `src/components/EmoteStage.tsx`, played by `Map2D.tsx` (`useEmotePlays`), `DetailCard.tsx` and the shop; 3D: `src/map/emote3d.ts` (`startEmote`), played by `scene3d.ts` (`animateEmote`) |
