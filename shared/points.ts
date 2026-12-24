@@ -24,9 +24,9 @@ export interface PointsSettings {
 /** One person's line in a closed day. */
 export interface DayLine {
   username: string;
-  /** Added to the balance when office hours ended. */
+  /** Added to the balance, when office hours ended or by a Christmas present. */
   earned: number;
-  /** Points never claimed, only on days from when people had to claim them. */
+  /** Points never claimed, only on days from when people had to claim them. A Christmas present moves them to `earned`. */
   lost?: number;
   penalty: number;
 }

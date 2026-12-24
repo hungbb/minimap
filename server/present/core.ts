@@ -1,6 +1,6 @@
 // Christmas presents on the map: the API. All December boxes drop at random times, and each
-// logged-in member can open one of them a Christmas. It adds the reward points they
-// have earned today to their balance at once, plus a bonus. The server decides when boxes drop, so a browser can't. It keeps its own data
+// logged-in member can open one of them a Christmas. It adds every reward point they
+// have earned but never received to their balance, plus a bonus. The server decides when boxes drop, so a browser can't. It keeps its own data
 // (data/present.json on Node.js, the `present` key on Cloudflare).
 //
 // Boxes need no alarm: tick(), which the hosts run with their other timed changes, drops the

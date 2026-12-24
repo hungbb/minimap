@@ -423,16 +423,27 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
   }
 
   /**
-   * A Christmas present: puts what someone has earned today into their balance now, without
-   * waiting for office hours to end, and adds a bonus. Those points count as credited, so they
-   * aren't added again then. Resolves with how many were waiting, once it is stored.
+   * A Christmas present: puts every point someone has earned but never received into their
+   * balance, and adds a bonus. That is what they earned today, without waiting for office hours
+   * to end, and what they never claimed on past days, from when people had to claim. Both then
+   * count as received, so nothing is paid twice. Resolves with how many there were, once stored.
    */
   function creditWithBonus(username: string, bonus: number): Promise<number> {
     return change((s) => {
       const before = s.credited.get(username) ?? 0;
       credit(s, now(), timeZone, username);
-      s.balances.set(username, (s.balances.get(username) ?? 0) + bonus);
-      return (s.credited.get(username) ?? 0) - before;
+      let missed = 0;
+      // New lines, not changed ones: the old ones come back if the save fails.
+      s.history = s.history.map((d) => ({
+        day: d.day,
+        lines: d.lines.map((l) => {
+          if (l.username !== username || !l.lost) return l;
+          missed += l.lost;
+          return { username, earned: l.earned + l.lost, penalty: l.penalty };
+        }),
+      }));
+      s.balances.set(username, (s.balances.get(username) ?? 0) + missed + bonus);
+      return (s.credited.get(username) ?? 0) - before + missed;
     });
   }
 
