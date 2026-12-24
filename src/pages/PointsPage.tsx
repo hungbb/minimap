@@ -1,19 +1,17 @@
-// Reward points page (/points): your own points and today's earnings with
-// the Claim button (which asks whether you're done for the day), the rules, and the last few days
-// and hand changes.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// Reward points page (/points): your own points and what you have earned today, the rules, and the
+// last few days and hand changes.
+import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
-import { pointsText, windowsText, workdaysText, type PointsMe, type PointsView } from '../../shared/points.ts';
+import { pointsText, workdaysText, type PointsMe, type PointsView } from '../../shared/points.ts';
 import type { ShopMe } from '../../shared/shop.ts';
 import { PurchaseList } from '../components/PurchaseList.tsx';
-import { SheetNav, StatusLine } from '../components/SheetNav.tsx';
+import { SheetNav } from '../components/SheetNav.tsx';
 import { api } from '../lib/api.ts';
-import { useMessage, useTeamState } from '../lib/hooks.ts';
+import { useTeamState } from '../lib/hooks.ts';
 import { placeName } from '../lib/layout.ts';
-import { claimPoints, claimWindowText } from '../lib/pointsClaim.ts';
 import { savedLogin } from '../lib/savedLogin.ts';
 import { theme } from '../styles/theme.ts';
-import { Button, Panel, PanelHint } from '../styles/ui.ts';
+import { Panel, PanelHint } from '../styles/ui.ts';
 
 const Page = styled.div`
   width: min(640px, 100%);
@@ -39,76 +37,12 @@ const Table = styled.table`
   td:last-child, th:last-child, td.num { text-align: right; white-space: nowrap; }
 `;
 
-const ClaimBox = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: ${theme.dashedLine};
-  border-radius: 12px;
-`;
-
-const Dialog = styled.dialog`
-  width: min(420px, calc(100% - 32px));
-  padding: 18px;
-  border: ${theme.line};
-  border-radius: 22px;
-  background: ${theme.paper};
-  color: ${theme.ink};
-  box-shadow: 0 12px 50px #2a265744;
-
-  h2 { margin: 0 0 8px; font-size: 22px; }
-  p { margin: 0 0 14px; }
-  &::backdrop { background: #2a265777; }
-`;
-
-const Choices = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-`;
-
-/** Asks whether someone is done for the day before claiming: going Off stops their time counting. */
-function ClaimDialog({ amount, more, onChoose, onCancel }: { amount: number; more: string; onChoose: (goOff: boolean) => void; onCancel: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const node = ref.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
-  return (
-    <Dialog ref={ref} aria-labelledby="claim-title" onCancel={(e) => (e.preventDefault(), onCancel())}>
-      <h2 id="claim-title">Claim {pointsText(amount)}?</h2>
-      <p>Are you done for today? Going Off stops your time counting. If you’re still working, you keep earning and can claim the rest {more}.</p>
-      <Choices>
-        <Button type="button" $primary onClick={() => onChoose(false)}>
-          Claim, still working
-        </Button>
-        <Button type="button" onClick={() => onChoose(true)}>
-          Claim and go Off
-        </Button>
-        <Button type="button" onClick={onCancel}>
-          Cancel
-        </Button>
-      </Choices>
-    </Dialog>
-  );
-}
-
 const List = styled.ul`
   margin: 0;
   padding-left: 18px;
 
   li { margin: 2px 0; }
 `;
-
-/** When the rest can be claimed after this claim: later in this window, or in the next one. */
-function laterText(view: PointsView, me: PointsMe): string {
-  const next = view.settings.claimWindows.find((w) => me.window && w.from > me.window.from);
-  return next ? `from ${next.from} to ${next.to}` : `until ${me.window?.to ?? 'the end of the day'}`;
-}
 
 const dayText = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -119,9 +53,6 @@ export function PointsPage() {
   const [view, setView] = useState<PointsView | null>(null);
   const [me, setMe] = useState<PointsMe | null>(null);
   const [shop, setShop] = useState<ShopMe | null>(null);
-  const [message, showMessage] = useMessage();
-  const [claiming, setClaiming] = useState(false);
-  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     document.title = 'Reward points';
@@ -155,19 +86,6 @@ export function PointsPage() {
       .catch(() => {}); // The points still show without it.
   }, [auth]);
 
-  async function claim(goOff: boolean) {
-    if (!auth) return;
-    setAsking(false);
-    setClaiming(true);
-    const result = await claimPoints(auth.token, goOff);
-    if (result.me) setMe(result.me);
-    showMessage(result.text, result.problem);
-    setClaiming(false);
-  }
-
-  // Only someone still earning has a choice to make; anyone else just claims.
-  const startClaim = () => (me?.inOffice ? setAsking(true) : void claim(false));
-
   const nameOf = (name: string) => state?.users.find((u) => u.username === name)?.nickname ?? 'a former member';
   const offices = view && state ? view.settings.offices.map((id) => placeName(state.places, id)) : [];
   const officeText = offices.length ? offices.join(' or ') : 'the office';
@@ -194,25 +112,10 @@ export function PointsPage() {
                 {mine.balance}
                 <small>{mine.balance === 1 ? 'point' : 'points'}</small>
               </Big>
-              {me && me.toClaim > 0 && (
-                <ClaimBox>
-                  <PanelHint style={{ margin: 0 }}>
-                    {pointsText(me.toClaim)} earned today, waiting to be claimed. {claimWindowText(me, view.resetAt)}
-                  </PanelHint>
-                  {me.claimOpen && (
-                    <Button type="button" $primary onClick={startClaim} disabled={claiming}>
-                      Claim {pointsText(me.toClaim)}
-                    </Button>
-                  )}
-                  {asking && (
-                    <ClaimDialog
-                      amount={me.toClaim}
-                      more={laterText(view, me)}
-                      onChoose={(goOff) => void claim(goOff)}
-                      onCancel={() => setAsking(false)}
-                    />
-                  )}
-                </ClaimBox>
+              {mine.pending > 0 && (
+                <PanelHint style={{ margin: '8px 0 0' }}>
+                  +{pointsText(mine.pending)} earned today so far, added to your balance at {view.settings.end}.
+                </PanelHint>
               )}
               {me && !me.inOffice && (
                 <PanelHint style={{ margin: '8px 0 0' }}>
@@ -220,9 +123,8 @@ export function PointsPage() {
                 </PanelHint>
               )}
               {me?.inOffice && (
-                <PanelHint style={{ margin: '8px 0 0' }}>You’re earning in {officeText} ({me.minutesToday} {me.minutesToday === 1 ? 'minute' : 'minutes'} counted today).</PanelHint>
+                <PanelHint style={{ margin: '8px 0 0' }}>You’re in {officeText} ({me.minutesToday} {me.minutesToday === 1 ? 'minute' : 'minutes'} counted today).</PanelHint>
               )}
-              <StatusLine message={message} />
             </>
           )}
         </Panel>
@@ -243,9 +145,8 @@ export function PointsPage() {
               </li>
             )}
             <li>
-              Earned points wait for you to claim them on this page, from {windowsText(view.settings.claimWindows)}. Claim as often as you
-              like: each claim takes everything earned so far, and you keep earning after it. Points not claimed by {view.resetAt} the next
-              morning are lost.
+              The day’s points are added to your balance at {view.settings.end}, when office hours end. You don’t have to do anything, and
+              leaving early keeps what you’ve earned.
             </li>
             <li>Points never go below zero.</li>
             <li>
@@ -271,7 +172,7 @@ export function PointsPage() {
                 <tr key={d.day}>
                   <td>{dayText(d.day)}</td>
                   <td className="num">
-                    {[d.earned > 0 && `+${d.earned}`, d.lost > 0 && `${d.lost} not claimed`, d.penalty > 0 && `−${d.penalty} (no check-in)`]
+                    {[d.earned > 0 && `+${d.earned}`, d.lost && `${d.lost} not claimed`, d.penalty > 0 && `−${d.penalty} (no check-in)`]
                       .filter(Boolean)
                       .join(', ')}
                   </td>
