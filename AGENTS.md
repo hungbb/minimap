@@ -9,7 +9,7 @@ A small React + TypeScript app that shows where the team works today, on a 2D an
 - **Node.js** (`server/server.ts`): data is kept in a JSON file, `data/data.json`. Used locally and in Docker.
 - **Cloudflare Workers** (`worker/index.ts`): the same data is kept as one value (key `data`) in the `Minimap` Durable Object named `team`. Only `main` is deployed.
 
-Features with their own data live in their own folder (`server/basketball/`, `server/vote/`, `server/fund/`, `server/celebrate/`, `server/pet/`, `server/points/`) and keep their own file (`data/basketball.json`, `data/vote.json`, `data/fund.json`, `data/celebrate.json`, `data/pet.json`, `data/points.json`) or storage key (`basketball`, `vote`, `fund`, `celebrate`, `pet`, `points`).
+Features with their own data live in their own folder (`server/basketball/`, `server/vote/`, `server/fund/`, `server/celebrate/`, `server/pet/`, `server/points/`, `server/shop/`) and keep their own file (`data/basketball.json`, `data/vote.json`, `data/fund.json`, `data/celebrate.json`, `data/pet.json`, `data/points.json`, `data/shop.json`) or storage key (`basketball`, `vote`, `fund`, `celebrate`, `pet`, `points`, `shop`).
 
 `core.ts` never knows where data comes from or goes to. The host hands it `saved`, `save()` and `onChange()`, and does the same for each feature. A feature's `save()` may return a promise: on Cloudflare it resolves once the write is stored.
 
@@ -95,14 +95,14 @@ Paths are from the project root. Function names are given instead of line number
 |---|---|
 | Team API routes, data shape (`Data`), validation, `ApiError` | `server/core.ts`: `createCore` → `route()`; the routes are `if (route === 'METHOD /api/...')` blocks; `handle()` and `errorResponse` turn errors into JSON |
 | What features may use from the team | `core.ts`: `Team` (`core.team`: `player`, `members`, `sign`, `requireAdmin`, `places`, `whereabouts`, `resetAt`), `TeamFeature` (`core.attach`), `backupError`, `safeEqual` |
-| Node server: static files, data files, SSE, timers | `server/server.ts`: `createApp` (`readFile` / `writeFile`, `answer`, `openEvents`, `sendAll`, `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `teamChanged`, `serveStatic`, `runTimedChanges`, `start`) |
-| Cloudflare Worker + Durable Object | `worker/index.ts`: default `fetch` (routing, `PAGES`), class `Minimap` (storage keys `data`, `basketball`, `vote`, `fund`, `celebrate`, `pet` and `points`, `alarm`, `syncAlarm`, `runTimedChanges`, `refreshFundIfDue`, SSE, ping), `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent` |
+| Node server: static files, data files, SSE, timers | `server/server.ts`: `createApp` (`readFile` / `writeFile`, `answer`, `openEvents`, `sendAll`, `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `shopEvent`, `teamChanged`, `serveStatic`, `runTimedChanges`, `start`) |
+| Cloudflare Worker + Durable Object | `worker/index.ts`: default `fetch` (routing, `PAGES`), class `Minimap` (storage keys `data`, `basketball`, `vote`, `fund`, `celebrate`, `pet`, `points` and `shop`, `alarm`, `syncAlarm`, `runTimedChanges`, `refreshFundIfDue`, SSE, ping), `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `shopEvent` |
 | Cloudflare settings (vars, bindings, build) | `wrangler.jsonc` |
-| Docker | `Dockerfile`, `docker-compose.yml` (data volume `minimap-data` → `/app/data`, holding `data.json`, `basketball.json`, `vote.json`, `fund.json`, `celebrate.json`, `pet.json` and `points.json`), `.dockerignore` |
-| Types sent to the browser | `shared/types.ts` (`TeamState`, `TeamUser` (its `fund` and `celebration` are added by the browser, never sent), `ScheduledChange`, `Weather`, ...) |
-| Character design limits (server and editor) | `shared/look.ts` |
+| Docker | `Dockerfile`, `docker-compose.yml` (data volume `minimap-data` → `/app/data`, holding `data.json`, `basketball.json`, `vote.json`, `fund.json`, `celebrate.json`, `pet.json`, `points.json` and `shop.json`), `.dockerignore` |
+| Types sent to the browser | `shared/types.ts` (`TeamState`, `TeamUser` (its `fund`, `celebration` and `wear` are added by the browser, never sent), `ScheduledChange`, `Weather`, ...) |
+| Character design (body color), line and accessory types | `shared/look.ts` |
 | Frontend entry and page switch | `src/main.tsx` |
-| Fetch, live updates, errors in the browser | `src/lib/api.ts` (`api`, `subscribe`, which also takes features' named events such as `vote`, `fund`, `celebrate`, `pet` and `points`, `errorText`), `src/lib/hooks.ts` (`useTeamState` gives the state, with each user's fund standing and today's celebration added, the votes, the fund, the celebrations, the office cat and the points board, `useNow`, `useAmbience`, ...) |
+| Fetch, live updates, errors in the browser | `src/lib/api.ts` (`api`, `subscribe`, which also takes features' named events such as `vote`, `fund`, `celebrate`, `pet`, `points` and `shop`, `errorText`), `src/lib/hooks.ts` (`useTeamState` gives the state, with each user's fund standing, today's celebration and what they wear added, the votes, the fund, the celebrations, the office cat and everyone's points, `useNow`, `useAmbience`, ...) |
 | Styles and shared controls | `src/styles/theme.ts`, `src/styles/ui.ts`, `src/styles/GlobalStyle.ts` |
 | 3D support and lost-context fallback | `src/lib/webgl.ts` (`supportsWebGL`), `src/lib/contextLoss.ts` (`watchContextLoss`, 10 s wait) |
 | CI (read-only token, safe for pull requests from forks) | `.github/workflows/check.yml` |
@@ -146,7 +146,7 @@ Paths are from the project root. Function names are given instead of line number
 |---|---|
 | Pick a username, enter a PIN | `src/components/MemberEditor.tsx`: `PickPanel`, `PinPanel` |
 | Status, place and scheduling on `/me`; nickname, character, fund preferences and logout on `/account`; home dialogs | `MemberEditor.tsx`: shared forms and login gate; lazy `MemberDialog.tsx` in `MonitorPage.tsx`; standalone `MePage.tsx` and `AccountPage.tsx`; `PATCH /api/me` in `core.ts` returns `MeUpdateResult` with public member values |
-| Character color, drawing, worn items | `src/components/CharacterEditor.tsx`, `src/lib/drawing.ts`, `src/lib/wornItems.ts`, `src/lib/look.ts`; server `cleanLook` |
+| Character color and wardrobe (what they own from the shop) | `src/components/CharacterEditor.tsx`, `src/lib/look.ts` (`lookFor`, `userLook`); server `cleanLook`. Lines on the body, 2D and 3D: `src/lib/drawing.ts` |
 | Applying confirmed edits immediately | `src/lib/memberUpdates.ts` (`replaceSavedMember`) and tests; `useTeamState` callbacks in `hooks.ts`; `FundPanel.tsx` applies its API response |
 | Mochi character art (2D) | `src/components/Mochi.tsx` |
 
@@ -198,7 +198,7 @@ Paths are from the project root. Function names are given instead of line number
 | The saved login and admin password the page reads | `src/lib/savedLogin.ts` (`savedLogin`, `savedAdminPassword`) |
 | Share a vote's link (team address first, share sheet, then clipboard, then shown to copy by hand); a missing linked vote | `src/lib/voteShare.ts` (`shareLink`, `shareVote`), `share` in `VoteCard.tsx`; `missing` in `VotePage.tsx` |
 | Times in words, quick end picks | `src/lib/voteTime.ts` (`endsText`, `timeLeft`, `quickEnds`, `localInputValue`) |
-| Notice board (both maps), with the reward points note | `src/lib/noticeBoard.ts` (`boardNotes`, `topLeaders`, `countdown`, `voteLink`), `src/map/NoticeBoard2D.tsx` (also `NoticeBoardLink`, the 3D board's keyboard link), `src/map/noticeBoard3d.ts` (canvas texture, `linkAt` for raycast); in `scene3d.ts`: `drawBoard` |
+| Notice board (both maps) | `src/lib/noticeBoard.ts` (`boardNotes`, `countdown`, `voteLink`), `src/map/NoticeBoard2D.tsx` (also `NoticeBoardLink`, the 3D board's keyboard link), `src/map/noticeBoard3d.ts` (canvas texture, `linkAt` for raycast); in `scene3d.ts`: `drawBoard` |
 | Results banner and "hasn't voted" marks | `MonitorPage.tsx` builds `VoteMarks` (switch `minimap.voteMarks`); 2D: `src/map/ResultBanner2D.tsx`, `src/components/BallotMark.tsx` (on `Badge`); 3D: `src/map/blimp3d.ts`, `scene3d.ts` `setVoteMarks`, `markBallot`, `animateVoteMarks`; `DetailCard.tsx` lists pending votes |
 | Character reactions | `src/lib/voteReactions.ts` (`reactions`), planned in `MonitorPage.tsx`; 2D: `Map2D.tsx` `usePlaying`; 3D: `scene3d.ts` `react`, `animateReaction`, `confettiAt`, with `hopHeight` from `wander.ts` |
 | Ballot drop | `src/components/BallotDrop.tsx` (CSS and SVG, no three.js) |
@@ -220,31 +220,46 @@ Paths are from the project root. Function names are given instead of line number
 ### Office cat
 | Feature | Code |
 |---|---|
-| Rules shared by browser and server (stages, good and quiet days, closing a day, mood, names, words) | `shared/pet.ts` (`stageFor`, `rollOver`, `toView`, `moodOf`, `cleanName`, `dateIn`, `stageText`, `moodText`, `GOOD_DAY_FEEDS`, `STAGES`) |
-| API: see it, feed it once a day, name it (admin) | `server/pet/core.ts`: `createPet` → `route()` with `GET /api/pet`, `POST /api/pet/feed`, `PATCH /api/pet/admin`; `change` (closes past days first, then queue, save, undo), `tick` |
-| Stored data | `PetState` (`name`, `day`, `fed`, `goodDays`, `quietDays`): `data/pet.json` on Node, key `pet` on Cloudflare. No alarm: `view()` works the new day out from the date, and `tick` (run from `runTimedChanges` in both hosts) saves it and tells open maps |
+| Rules shared by browser and server (stages, good and quiet days, closing a day, mood, names, cat food, affection levels, words) | `shared/pet.ts` (`FOODS`, `MAX_FEEDS_A_DAY`, `AFFINITY_LEVELS`, `affinityLevel`, `affinityText`, `stageFor`, `rollOver`, `toView`, `moodOf`, `cleanName`, `dateIn`, `stageText`, `moodText`, `GOOD_DAY_FEEDS`, `STAGES`) |
+| API: see it, feed it with food you have (3 times a day), name it (admin) | `server/pet/core.ts`: `createPet` → `route()` with `GET /api/pet`, `GET /api/pet/me`, `POST /api/pet/feed` (`food`; answers `{ pet, me }`), `PATCH /api/pet/admin`; `change` (closes past days first, then queue, save, undo), `tick`; `addFood` and `affinityOf` for the shop |
+| Stored data | `PetData` (`name`, `day`, `fed`, `feeds`, `affinity`, `goodDays`, `quietDays`, and `food` people carry, which is never in the public view): `data/pet.json` on Node, key `pet` on Cloudflare. No alarm: `view()` works the new day out from the date, and `tick` (run from `runTimedChanges` in both hosts) saves it and tells open maps |
 | Backup part, deleted people | `server/pet/core.ts`: `feature` (`checkPet`, `forget`) |
 | Live updates | `onChange` → `event: pet` on `/api/events`, also sent when a stream opens; `useTeamState` gives it as `pet` |
 | Where it sits, what the maps show, when it hops | `petSpot` in `src/lib/layout.ts`; `src/lib/petLook.ts` (`petShown`, `inMainOffice`, `newFeed`, `STAGE_SCALE`, `CAT`); planned in `MonitorPage.tsx` (`cheer`), passed as `pet` / `onPet` in `MapProps` |
+| Visits and greetings by affection level | `src/lib/petLook.ts` (`pickVisit`, `greetingFor`, `GREETINGS`); 2D: `src/map/useCatVisit.ts`, `Map2D.tsx` (`catAt`, `smitten`), `OfficeCat2D.tsx` (`data-act`, `Hearts`); 3D: `scene3d.ts` (`nextCatSpot`, `greet`, `smitten`, `heartsAt`), `cat3d.ts` (`greet`) |
 | Drawing it | 2D: `src/map/OfficeCat2D.tsx` (`SittingCat`, `SleepingCat`, `CatArt`); 3D: `src/map/cat3d.ts` (`createOfficeCat`: sit, walk and sleep poses), placed, clicked and walked round the main office in `scene3d.ts` (section "The office cat": `nextCatSpot`, `animateCat`, using `wander.ts`; `setPet`), name-tag button in `Map3D.tsx` (`[data-office-cat]`) |
-| Card and admin panel | `src/components/PetCard.tsx` (Feed button; reuses `Card` and `place` from `DetailCard.tsx`), with the turning 3D cat in lazy `src/components/PetCat3D.tsx` (2D `CatArt` while loading or without WebGL), `src/components/PetAdminPanel.tsx` (on `AdminPage.tsx`) |
+| Card and admin panel | `src/components/PetCard.tsx` (affection bar, a Feed button for each food; reuses `Card` and `place` from `DetailCard.tsx`), with the turning 3D cat in lazy `src/components/PetCat3D.tsx` (2D `CatArt` while loading or without WebGL), `src/components/PetAdminPanel.tsx` (on `AdminPage.tsx`) |
 | Tests | `shared/pet.test.ts`, `server/pet/pet.test.ts`, `src/lib/petLook.test.ts`, the cat test in `src/lib/layout.test.ts`, the cat test in `worker/worker.test.ts` |
 
 ### Reward points
 | Feature | Code |
 |---|---|
 | Rules shared by browser and server (settings and their checks, earning offices, office-hours minutes by day, the points day (from one `RESET_AT` to the next) and its claim windows, closing a day with what was claimed, lost and fined, the zero floor, words) | `shared/points.ts` (`cleanSettings`, `earningOffices`, `officeMinutes`, `wallClock`, `pointsDay`, `claimWindow`, `unclaimed`, `closeDay`, `pointsFor`, `addPoints`, `workdaysText`, `windowsText`, `DEFAULT_SETTINGS`) |
-| API: the board, my day, claim, admin settings and hand changes | `server/points/core.ts`: `createPoints` → `route()` with `GET /api/points`, `GET /api/points/me`, `POST /api/points/claim`, `GET/PATCH /api/points/admin`, `POST /api/points/admin/adjust`; `step` (closes the day at the morning reset, starts and ends stays, notes check-ins), `settle`, `change` (queue, save, undo; takes the time and the team when asked), `observe` / `tick`. No office network check: behind the company VPN everyone shares one public address |
+| API: everyone's balances, my day, claim, admin settings and hand changes | `server/points/core.ts`: `createPoints` → `route()` with `GET /api/points`, `GET /api/points/me`, `POST /api/points/claim`, `GET/PATCH /api/points/admin`, `POST /api/points/admin/adjust`; `step` (closes the day at the morning reset, starts and ends stays, notes check-ins), `settle`, `change` (queue, save, undo; takes the time and the team when asked), `observe` / `tick`; `spend` and `refund` for the shop. No office network check: behind the company VPN everyone shares one public address |
 | How it learns who moved | The core tells no feature, so both hosts call `observe()` from the core's `onChange` and `tick()` from `runTimedChanges` |
 | Stored data | `PointsData` (`settings`, `balances`, open `day` with its `roster`, `checkedIn`, `minutes`, and `claimed`, open `stays`, `history` of 60 days, `adjustments`): `data/points.json` on Node, key `points` on Cloudflare. No alarm: running stays are counted when shown, and a day closes on the first look after the morning reset |
 | Backup part, deleted people | `server/points/core.ts`: `feature` (`parse`, `forget`) |
-| Live updates | `onChange` → `event: points` on `/api/events`, also sent when a stream opens and whenever the board moves (on each tick); `useTeamState` gives it as `points` |
-| Page `/points`: your points, Claim (with `ClaimDialog`: go Off or keep working), board, rules, your days, hand changes | `src/pages/PointsPage.tsx` (lazy in `main.tsx`) |
+| Live updates | `onChange` → `event: points` on `/api/events`, also sent when a stream opens and whenever someone's points change (on each tick); `useTeamState` gives it as `points` |
+| Page `/points`: your points, Claim (with `ClaimDialog`: go Off or keep working), rules, your days, your purchases, hand changes | `src/pages/PointsPage.tsx` (lazy in `main.tsx`) |
 | Claiming in the browser (the claim, then Off when asked; the words for when Claim works), shared by the page and the card | `src/lib/pointsClaim.ts` (`claimPoints`, `claimWindowText`); `POST /api/points/claim` answers with `claimed` (`PointsClaim`) |
 | Points on a person's card: balance and points to claim for everyone, Claim on your own card | `src/components/CardPoints.tsx` (on `DetailCard.tsx`, given `points` from `MonitorPage.tsx`) |
-| Notice board note | `topLeaders` in `src/lib/noticeBoard.ts`, built in `MonitorPage.tsx` and passed as `leaders` in `MapProps`; 2D `NoticeBoard2D.tsx`; 3D `noticeBoard3d.ts` and `scene3d.ts` `setLeaders` |
 | Admin panel | `src/components/PointsAdminPanel.tsx` (on `AdminPage.tsx`) |
-| Tests | `shared/points.test.ts`, `server/points/points.test.ts`, `src/lib/pointsClaim.test.ts`, the points note in `src/lib/noticeBoard.test.ts`, the points test in `worker/worker.test.ts` |
+| Tests | `shared/points.test.ts`, `server/points/points.test.ts`, `src/lib/pointsClaim.test.ts`, the points test in `worker/worker.test.ts` |
+
+### Marketplace
+| Feature | Code |
+|---|---|
+| Catalog (items, slots, prices, rarity) and checks shared by browser and server. To sell a new item, add it here and its art below | `shared/shop.ts` (`ITEMS`, `SLOTS`, `CATEGORIES`, `itemOf`, `foodPrice`, `cleanEquipped`, `OLD_WORN`) |
+| API: what everyone wears, my things, buy, wear | `server/shop/core.ts`: `createShop` → `route()` with `GET /api/shop`, `GET/PATCH /api/shop/me`, `POST /api/shop/buy`. Both hosts give it `wallet: points` and `cat: pet`. A purchase takes the points first, then hands the item over, and refunds if that fails |
+| Stored data | `ShopData` (`owned`, `equipped`, latest `purchases`, all as pairs): `data/shop.json` on Node, key `shop` on Cloudflare |
+| Moving old hats, glasses and mustaches out of `data.json`, and dropping old drawings | `takeOldWearing` in `server/shop/core.ts`, called before `createCore` in both hosts |
+| Backup part, deleted people | `server/shop/core.ts`: `feature` (`parse`, `forget`) |
+| Live updates | `onChange` → `event: shop` on `/api/events`, also sent when a stream opens; `useTeamState` adds `wear` to users with `withWear` |
+| Page `/shop`: fitting room, items, cat food, latest purchases | `src/pages/ShopPage.tsx` (lazy in `main.tsx`), `src/components/FoodArt.tsx`, `src/components/PurchaseList.tsx` (also on `/points`) |
+| Item art | Lines on the body, for 2D and 3D: `src/lib/shopArt.ts` (`wearArt`, `SKINS`, `headroom`, `titleOf`, `frameOf`, `animOf`); off the body in 2D: `src/components/WearArt.tsx` (moving parts: `data-wear` in `GlobalStyle.ts`), drawn by `Mochi.tsx`; in 3D: `character3d.ts` (`addHeadwear`, `addBackAndAura`, `skinTexture`, `animateWear`) |
+| Name frames and titles | `src/components/Badge.tsx` (`FRAMES`, `BadgeName`, `BadgeTitle`), on both maps |
+| Animations | Times and turns: `src/lib/emotes.ts` (`EMOTE_MS`, `emoteTurn`, `untilNextTurn`); 2D: `src/components/EmoteStage.tsx`, played by `Map2D.tsx` (`useEmotePlays`), `DetailCard.tsx` and the shop; 3D: `src/map/emote3d.ts` (`startEmote`), played by `scene3d.ts` (`animateEmote`) |
+| Tests | `server/shop/shop.test.ts`, `src/lib/shopArt.test.ts` (catalog, art and animation times), the shop test in `worker/worker.test.ts`, moving old items in `server/server.test.ts` |
 
 ### Birthdays and anniversaries
 | Feature | Code |
@@ -277,7 +292,7 @@ Paths are from the project root. Function names are given instead of line number
 | What | Where |
 |---|---|
 | Test runner (fails when no tests run) | `scripts/run-tests.ts`, its own test `scripts/run-tests.test.ts` |
-| API tests (through a real Node server) | `server/server.test.ts` (`setup()` makes a temp data file), `server/basketball/basketball.test.ts`, `server/vote/vote.test.ts`, `server/celebrate/celebrate.test.ts`, `server/pet/pet.test.ts`, `server/points/points.test.ts` |
+| API tests (through a real Node server) | `server/server.test.ts` (`setup()` makes a temp data file), `server/basketball/basketball.test.ts`, `server/vote/vote.test.ts`, `server/celebrate/celebrate.test.ts`, `server/pet/pet.test.ts`, `server/points/points.test.ts`, `server/shop/shop.test.ts` |
 | Worker tests (real workerd) | `worker/worker.test.ts` |
 | Pure logic tests | `src/lib/*.test.ts`, `shared/*.test.ts` |
 | 20 pretend users | `scripts/sample-team.ts` (`npm run test-members`) |

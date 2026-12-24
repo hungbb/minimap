@@ -51,4 +51,19 @@ export const GlobalStyle = createGlobalStyle`
   :focus-visible { outline: 3px solid ${theme.focus}; outline-offset: 2px; }
 
   button, input { font: inherit; color: inherit; }
+
+  /* Shop items that move, wherever a character is drawn (see components/WearArt.tsx). */
+  [data-wear] { transform-box: fill-box; }
+  [data-wear='twinkle'] { transform-origin: 50% 50%; animation: wear-twinkle 1s ease-in-out infinite alternate; }
+  [data-wear='float'] { animation: wear-float 1.6s ease-in-out infinite alternate; }
+  [data-wear='flap-left'] { transform-origin: 100% 50%; animation: wear-flap .5s ease-in-out infinite alternate; }
+  [data-wear='flap-right'] { transform-origin: 0% 50%; animation: wear-flap .5s ease-in-out infinite alternate; }
+  [data-wear='flicker'] { transform-origin: 50% 100%; animation: wear-flicker .35s ease-in-out infinite alternate; }
+  [data-wear='rise'] { animation: wear-rise 2.2s linear infinite; }
+  @keyframes wear-twinkle { from { opacity: .2; transform: scale(.6); } to { opacity: 1; transform: scale(1.15); } }
+  @keyframes wear-float { to { transform: translateY(-2px); } }
+  @keyframes wear-flap { to { transform: scaleX(.55); } }
+  @keyframes wear-flicker { to { transform: scale(1.06, 1.14); } }
+  @keyframes wear-rise { from { transform: translateY(8px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(-34px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { [data-wear] { animation: none; } }
 `;

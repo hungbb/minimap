@@ -11,7 +11,7 @@ import { CLEAR, mixColor, type Ambience, type Conditions } from '../lib/ambience
 import { watchContextLoss } from '../lib/contextLoss.ts';
 import { fundArt, userFundTier } from '../lib/fundLook.ts';
 import { BODY_RADIUS } from '../lib/drawing.ts';
-import { boardNotes, voteLink, type Leader } from '../lib/noticeBoard.ts';
+import { boardNotes, voteLink } from '../lib/noticeBoard.ts';
 import { DRAG_START_PX, dropPlace, zoneAt } from '../lib/dragMove.ts';
 import { computeLayout, noticeBoardSpot, parkActivities, petSpot, standingArea, type MapLayout, type Zone, type ZoneKind } from '../lib/layout.ts';
 import { box, clampTo, contains, grow, hopHeight, pickSpot, steer, type Box } from '../lib/wander.ts';
@@ -24,7 +24,11 @@ import { createPickerCabinet } from './pickerCabinet3d.ts';
 import { createArcadeCabinet } from './arcade3d.ts';
 import { createBlimp } from './blimp3d.ts';
 import { createOfficeCat, type OfficeCat3D } from './cat3d.ts';
-import { createCharacterBuilder } from './character3d.ts';
+import { animateWear, createCharacterBuilder } from './character3d.ts';
+import { startEmote, type Emote3D } from './emote3d.ts';
+import { emoteTurn } from '../lib/emotes.ts';
+import { GREETINGS, greetingFor, pickVisit } from '../lib/petLook.ts';
+import { animOf, headroom } from '../lib/shopArt.ts';
 import { createNoticeBoard, type NoticeBoard3D } from './noticeBoard3d.ts';
 import type { VoteMarks } from './types.ts';
 
@@ -67,8 +71,6 @@ export interface Scene3D {
   setAmbience(look: Ambience): void;
   /** The team's votes, for the notice board. */
   setVotes(votes: VoteView[]): void;
-  /** The reward points leaders, for the notice board's points note. */
-  setLeaders(leaders: Leader[] | null): void;
   /** Ballots over people who haven't voted, and the blimp with the latest result. Null hides them. */
   setVoteMarks(marks: VoteMarks | null): void;
   /** Plays characters' reactions to votes once (lib/voteReactions.ts). */
@@ -131,6 +133,13 @@ interface Character {
   reaction: { kind: ReactionKind; start: number; end: number } | null;
   /** 🙌 or 👏 beside their head while they cheer or clap. Made when first needed. */
   emoji: THREE.Sprite | null;
+  /** Who they are now, for swapping their look for a moment. */
+  user: TeamUser;
+  /** The shop animation playing now, and which turn (lib/emotes.ts) they are on. */
+  emote: Emote3D | null;
+  emoteTurn: number;
+  /** Heart eyes from the cat's best friend greeting last until then, or -1. */
+  smittenUntil: number;
   /** Where they may wander, or null when the room is too crowded to. */
   area: Box | null;
   /** travel: hurrying to a new room. walk: wandering. idle: standing still. */
@@ -223,6 +232,25 @@ function ballotTexture() {
   return texture;
 }
 const BALLOT_POP_S = 0.4;
+
+/** A sign drawn in one color with an ink outline, for hearts, notes and stars. */
+function signTexture(sign: string, color: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.font = '900 50px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 6;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#2a2657';
+  ctx.strokeText(sign, 32, 34);
+  ctx.fillStyle = color;
+  ctx.fillText(sign, 32, 34);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
 function emojiTexture(emoji: string) {
   const canvas = document.createElement('canvas');
@@ -384,12 +412,15 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   let catGoal: Point | null = null;
   let catAt: Point | null = null;
   let catWaitUntil = 0;
+  // Who the cat is on its way to, and when the greeting it is giving ends.
+  let catVisit: string | null = null;
+  let catGreetUntil = -1;
+  let catGreets: string | null = null;
   let catClosest = Infinity;
   let catCloserAt = 0;
   let catLabelScale = 0;
   let places: Place[] = [];
   let votes: VoteView[] = [];
-  let leaders: Leader[] | null = null;
   let boardDrawnAt = 0;
   let boardPulsing = false;
   let voteMarks: VoteMarks | null = null;
@@ -400,6 +431,9 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   blimp.group.scale.setScalar(1.5);
   scene.add(blimp.group);
   let blimpText = '';
+  const heartMap = signTexture('\u2665', '#ff4f87');
+  const emoteTextures = { note: signTexture('\u266a', '#ff5d9e'), star: signTexture('\u2605', '#ffd23f') };
+  let hearts: { sprite: THREE.Sprite; start: number; x: number; y: number; z: number; drift: number }[] = [];
   const emojiMaps: Partial<Record<'cheer' | 'clap', THREE.Texture>> = {};
   let bursts: { points: THREE.Points; speeds: number[]; start: number; end: number }[] = [];
   const world = new THREE.Group();
@@ -844,6 +878,62 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     bursts.push({ points, speeds, start: time, end: time + 1.5 });
   }
 
+  /** Hearts that float up from a place, one after another. */
+  function heartsAt(position: THREE.Vector3, count: number, time: number) {
+    for (let i = 0; i < count; i++) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartMap, transparent: true, depthWrite: false, opacity: 0 }));
+      sprite.scale.setScalar(0.9 + Math.random() * 0.9);
+      scene.add(sprite);
+      const spread = count > 1 ? 2.4 : 0;
+      hearts.push({
+        sprite,
+        start: time + i * 0.12,
+        x: position.x + (Math.random() - 0.5) * spread,
+        y: position.y + 2.2,
+        z: position.z + (Math.random() - 0.5) * spread + 0.6,
+        drift: (Math.random() - 0.5) * 2,
+      });
+    }
+  }
+
+  function animateHearts(time: number) {
+    hearts = hearts.filter(({ sprite, start, x, y, z, drift }) => {
+      const t = (time - start) / 1.6;
+      if (t >= 1) {
+        scene.remove(sprite);
+        sprite.material.dispose();
+        return false;
+      }
+      if (t >= 0) {
+        sprite.position.set(x + drift * t, y + t * 4, z);
+        sprite.material.opacity = Math.min(1, t * 6, (1 - t) * 2);
+      }
+      return true;
+    });
+  }
+
+  // Plays the shop animation someone owns when their next turn comes, while they stand still.
+  function animateEmote(c: Character, time: number) {
+    if (c.emote) {
+      if (c.mode !== 'idle' || c.opacity < 0.99 || !c.emote.animate(time)) endEmote(c);
+      return;
+    }
+    const turn = emoteTurn(c.username, Date.now());
+    if (turn === c.emoteTurn) return;
+    const anim = animOf(c.user.wear);
+    // Busy now: they play it as soon as they stand still again.
+    if (anim && (c.mode !== 'idle' || c.reaction || c.smittenUntil >= 0)) return;
+    c.emoteTurn = turn;
+    if (!anim || c.opacity < 0.99 || c.targetOpacity < 1) return;
+    c.emote = startEmote(anim, c.group, c.inner, c.username, emoteTextures, time);
+  }
+
+  // Heart eyes and hops while the cat rolls over for them. Their own look comes back after.
+  function smitten(c: Character, until: number) {
+    redecorate(c, { ...c.user, wear: { ...c.user.wear, eyes: 'eyes.heart' } }, c.designKey);
+    c.smittenUntil = until;
+  }
+
   function animateBursts(dt: number, time: number) {
     bursts = bursts.filter((burst) => {
       const done = time >= burst.end;
@@ -895,7 +985,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   function drawBoard(time: number) {
     if (!noticeBoard) return;
     const pulse = reducedMotion ? 0 : (Math.sin(time * 3.5) + 1) / 2;
-    const board = boardNotes(votes, new Date(), leaders);
+    const board = boardNotes(votes, new Date());
     noticeBoard.draw(board, pulse);
     boardDrawnAt = time;
     boardPulsing = !reducedMotion && board.notes.some((n) => n.urgent);
@@ -945,9 +1035,9 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   const buildBody = createCharacterBuilder({ ramp, mat, mesh });
 
   // A new fund standing, or a birthday starting or ending, redraws the body too.
-  const designKeyOf = (user: TeamUser) => JSON.stringify([user.look, userFundTier(user), user.celebration ?? null]);
+  const designKeyOf = (user: TeamUser) => JSON.stringify([user.look, userFundTier(user), user.celebration ?? null, user.wear ?? null]);
   // The name tag sits above a fund rain cloud or a party hat, so they stay in sight.
-  const labelHeight = (user: TeamUser) => (user.celebration ? 4.6 : fundArt(userFundTier(user)).cloud ? 4.3 : 3.3);
+  const labelHeight = (user: TeamUser) => (user.celebration ? 4.6 : fundArt(userFundTier(user)).cloud ? 4.3 : headroom(user.wear));
 
   function createCharacter(user: TeamUser, phase: number): Character {
     const group = new THREE.Group();
@@ -979,6 +1069,10 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       ballotPopAt: -1,
       reaction: null,
       emoji: null,
+      user,
+      emote: null,
+      emoteTurn: emoteTurn(user.username, Date.now()),
+      smittenUntil: -1,
       username: user.username,
       designKey: designKeyOf(user),
       bodyMaterial,
@@ -1009,7 +1103,13 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     };
   }
 
+  function endEmote(character: Character) {
+    character.emote?.end();
+    character.emote = null;
+  }
+
   function clearBody(character: Character) {
+    endEmote(character);
     character.inner.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       node.geometry.dispose();
@@ -1339,6 +1439,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
         changed = true;
       }
       const designKey = designKeyOf(user);
+      character.user = user;
       if (designKey !== character.designKey) redecorate(character, user, designKey);
       const { x, z } = toWorld(seat.x, seat.y);
       const seatMoved = character.seat.distanceTo(new THREE.Vector3(x, 1, z)) > 0.05;
@@ -1405,6 +1506,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     if (time - boardDrawnAt > (boardPulsing ? 0.1 : 30)) drawBoard(time);
     animateVoteMarks(time);
     animateBursts(dt, time);
+    animateHearts(time);
     animateCat(dt, time);
 
     if (road) {
@@ -1427,12 +1529,13 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       }
 
       if (c.held || hold?.character === c) {
+        endEmote(c);
         // Wriggles while picked up. Nothing else moves them until they're let go.
         inner.position.y = 0;
         if (c.held && !reducedMotion) inner.rotation.z = Math.sin(time * 12) * 0.12;
       } else {
         const dodging = dodgeTraffic(c, dt, time);
-        if (!dodging && c.mode === 'idle' && time >= c.waitUntil && wandering && c.area && !reducedMotion) setOff(c, time);
+        if (!dodging && !c.emote && c.username !== catVisit && c.username !== catGreets && c.mode === 'idle' && time >= c.waitUntil && wandering && c.area && !reducedMotion) setOff(c, time);
 
         if (dodging) {
           inner.position.y = Math.abs(Math.sin(time * 11 + c.phase)) * 0.35;
@@ -1449,7 +1552,17 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
           walk(c, dt, time);
         }
         animateReaction(c, time);
+        if (c.smittenUntil >= 0) {
+          if (time >= c.smittenUntil) {
+            c.smittenUntil = -1;
+            redecorate(c, c.user, designKeyOf(c.user));
+          } else if (c.mode === 'idle') inner.position.y += hopHeight(time % 0.6, 0.6, 0.9);
+        }
+        if (dodging) endEmote(c);
+        else if (!reducedMotion) animateEmote(c, time);
+        else endEmote(c);
       }
+      if (!reducedMotion) animateWear(inner, time);
 
       if (Math.abs(c.opacity - c.targetOpacity) > 0.005) {
         setOpacity(c, c.opacity + (c.targetOpacity - c.opacity) * Math.min(1, dt * 8));
@@ -1615,16 +1728,53 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     const from = cat.group.position;
     const people = [...characters.values()].filter((c) => c.zoneId === catZoneId);
     const blocked = catObstacles().map((b) => grow(b, cat.radius()));
-    const visit = people[Math.floor(Math.random() * people.length)];
-    if (visit && Math.random() < 0.4 && catArea) {
-      // Stop beside them, on the side the cat is coming from.
+    // It goes to the people it likes more often.
+    // Someone walking would be gone by the time it gets there.
+    const chosen = pickVisit(people.filter((c) => c.mode === 'idle' && !c.held).map((c) => c.username), pet?.levels ?? new Map());
+    const visit = people.find((c) => c.username === chosen);
+    catVisit = null;
+    if (visit && catArea) {
+      // Stop beside them or in front of them, where the person doesn't hide it from the camera, or
+      // else on the side the cat is coming from.
       const p = visit.group.position;
       const away = Math.hypot(from.x - p.x, from.z - p.z) || 1;
       const gap = bodyRadius(visit) + cat.radius() + 0.4;
-      const spot = clampTo(catArea, { x: p.x + ((from.x - p.x) / away) * gap, z: p.z + ((from.z - p.z) / away) * gap });
-      if (!blocked.some((b) => contains(b, spot))) return spot;
+      const near = Math.sign(from.x - p.x) || 1;
+      const sides = [[near, 0.15], [near * 0.7, 0.7], [-near, 0.15], [-near * 0.7, 0.7], [(from.x - p.x) / away, (from.z - p.z) / away]];
+      for (const [x, z] of sides) {
+        const at = { x: p.x + x! * gap, z: p.z + z! * gap };
+        if (!contains(catArea, at) || blocked.some((b) => contains(b, at))) continue;
+        catVisit = visit.username;
+        return at;
+      }
     }
     return catArea && pickSpot(catArea, from, people.map((c) => c.group.position), blocked);
+  }
+
+  // The cat reached someone: it greets them the way it feels about them, if they are still there.
+  function greet(cat: OfficeCat3D, time: number) {
+    const c = catVisit ? characters.get(catVisit) : undefined;
+    catVisit = null;
+    if (!c || c.zoneId !== catZoneId) return;
+    const position = cat.group.position;
+    if (Math.hypot(c.group.position.x - position.x, c.group.position.z - position.z) > bodyRadius(c) + cat.radius() + 2.5) return;
+    const kind = greetingFor(pet?.levels.get(c.username) ?? 1);
+    const { seconds, hearts: count } = GREETINGS[kind];
+    catGreets = c.username;
+    catGreetUntil = time + seconds;
+    cat.setWalking(false);
+    cat.greet(kind);
+    heartsAt(position, count, time);
+    if (kind !== 'roll') return;
+    heartsAt(c.group.position, 6, time);
+    // Someone walking off, or in the middle of their own animation, just gets the hearts.
+    if (c.mode === 'idle' && !c.emote && !c.held) smitten(c, catGreetUntil);
+  }
+
+  function stopGreeting(cat: OfficeCat3D) {
+    catGreetUntil = -1;
+    catGreets = null;
+    cat.greet(null);
   }
 
   function turnCat(cat: OfficeCat3D, angle: number, dt: number) {
@@ -1647,8 +1797,20 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
     if (reducedMotion || !wandering || pet?.mood === 'sleeping' || !catArea) {
       catGoal = null;
+      catVisit = null;
       cat.setWalking(false);
+      if (catGreets) stopGreeting(cat);
       return;
+    }
+    if (catGreets) {
+      const friend = characters.get(catGreets);
+      if (friend && time < catGreetUntil) {
+        // Half turned to its friend, so its face still shows.
+        const to = Math.atan2(friend.group.position.x - position.x, friend.group.position.z - position.z);
+        turnCat(cat, to * 0.5, dt);
+        return;
+      }
+      stopGreeting(cat);
     }
     if (!catGoal) {
       // Sitting: turn to face the camera, then set off again after a while.
@@ -1666,6 +1828,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     if (distance < 0.3) {
       catGoal = null;
       catWaitUntil = time + 3 + Math.random() * 6;
+      greet(cat, time);
       return;
     }
     cat.setWalking(true);
@@ -1697,6 +1860,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     } else if (time - catCloserAt > STUCK_SECONDS) {
       catGoal = null;
       catWaitUntil = time + 2;
+      // Close enough to the person it was visiting still counts.
+      greet(cat, time);
     }
   }
 
@@ -1794,6 +1959,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     },
 
     setPet(next) {
+      // A few hearts for each feed.
+      if (pet && next && next.cheer > pet.cheer && officeCat && !reducedMotion) heartsAt(officeCat.group.position, 4, performance.now() / 1000);
       pet = next;
       if (!officeCat) return;
       officeCat.group.visible = Boolean(next);
@@ -1811,11 +1978,6 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
     setVotes(next) {
       votes = next;
-      drawBoard(performance.now() / 1000);
-    },
-
-    setLeaders(next) {
-      leaders = next;
       drawBoard(performance.now() / 1000);
     },
 
@@ -1865,7 +2027,14 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
         if (node.userData.ownedMaterial) (node.material as THREE.MeshStandardMaterial).map?.dispose();
         (node.userData.fadeMaterial as THREE.Material | undefined)?.dispose();
       });
-      for (const character of characters.values()) character.bodyMaterial.dispose();
+      for (const character of characters.values()) {
+        endEmote(character);
+        character.bodyMaterial.dispose();
+      }
+      for (const { sprite } of hearts) sprite.material.dispose();
+      heartMap.dispose();
+      emoteTextures.note.dispose();
+      emoteTextures.star.dispose();
       for (const material of materials.values()) material.dispose();
       lampGlow.map?.dispose();
       lampGlow.dispose();

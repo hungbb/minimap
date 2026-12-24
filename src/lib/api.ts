@@ -3,6 +3,7 @@ import type { CelebrateView } from '../../shared/celebrate.ts';
 import type { FundPerson } from '../../shared/fund.ts';
 import type { PetView } from '../../shared/pet.ts';
 import type { PointsView } from '../../shared/points.ts';
+import type { ShopView } from '../../shared/shop.ts';
 import type { TeamState } from '../../shared/types.ts';
 import type { VoteView } from '../../shared/vote.ts';
 
@@ -52,9 +53,10 @@ export interface Listeners {
   onCelebrate?: (view: CelebrateView) => void;
   onPet?: (pet: PetView) => void;
   onPoints?: (points: PointsView) => void;
+  onShop?: (shop: ShopView) => void;
 }
 
-export function subscribe({ onState, onConnection, onVotes, onFund, onCelebrate, onPet, onPoints }: Listeners): () => void {
+export function subscribe({ onState, onConnection, onVotes, onFund, onCelebrate, onPet, onPoints, onShop }: Listeners): () => void {
   let source: EventSource;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryMs = RETRY_MIN_MS;
@@ -78,6 +80,7 @@ export function subscribe({ onState, onConnection, onVotes, onFund, onCelebrate,
     if (onVotes) source.addEventListener('vote', (event) => onVotes(JSON.parse((event as unknown as { data: string }).data) as VoteView[]));
     if (onFund) source.addEventListener('fund', (event) => onFund(JSON.parse((event as unknown as { data: string }).data) as FundPerson[]));
     if (onPoints) source.addEventListener('points', (event) => onPoints(JSON.parse((event as unknown as { data: string }).data) as PointsView));
+    if (onShop) source.addEventListener('shop', (event) => onShop(JSON.parse((event as unknown as { data: string }).data) as ShopView));
     if (onPet) source.addEventListener('pet', (event) => onPet(JSON.parse((event as unknown as { data: string }).data) as PetView));
     if (onCelebrate) {
       source.addEventListener('celebrate', (event) => onCelebrate(JSON.parse((event as unknown as { data: string }).data) as CelebrateView));

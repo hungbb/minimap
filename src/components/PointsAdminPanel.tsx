@@ -81,8 +81,8 @@ export function PointsAdminPanel({ users, places, call, run }: { users: TeamUser
         <h2>Reward points</h2>
         <PanelHint style={{ margin: 0 }}>
           People earn points for time in an earning office during office hours on workdays. Someone who doesn’t check in at all on a workday
-          loses points, unless nobody checked in that day. Points never go below zero. Everyone sees the board on{' '}
-          <a href="/points">Reward points</a> and the notice board.
+          loses points, unless nobody checked in that day. Points never go below zero. People see their own on{' '}
+          <a href="/points">Reward points</a>, and everyone's balance is on their card on the map.
         </PanelHint>
         <Fields>
           <Field>

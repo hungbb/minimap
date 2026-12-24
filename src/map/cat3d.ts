@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import type { PetMood } from '../../shared/pet.ts';
-import { CAT, STAGE_SCALE, type PetShown } from '../lib/petLook.ts';
+import { CAT, GREETINGS, STAGE_SCALE, type Greeting, type PetShown } from '../lib/petLook.ts';
 
 const hex = (color: string) => parseInt(color.slice(1), 16);
 const HOP_S = 0.8;
@@ -18,6 +18,8 @@ export interface OfficeCat3D {
   set(pet: PetShown): void;
   /** Whether the scene is walking it somewhere: it stands up and trots. */
   setWalking(on: boolean): void;
+  /** What it does beside someone it is visiting, or null to stop. */
+  greet(kind: Greeting | null): void;
   /** How far its body reaches from its middle, for keeping clear of furniture and people. */
   radius(): number;
   animate(time: number): void;
@@ -106,6 +108,8 @@ export function createOfficeCat(size: number): OfficeCat3D {
   let hopStart = -Infinity;
   let pendingHop = false;
   let pose: Pose = 'sit';
+  let greeting: Greeting | null = null;
+  let greetStart = -1;
 
   const scale = () => (size / MODEL_WIDTH) * stage;
 
@@ -170,6 +174,14 @@ export function createOfficeCat(size: number): OfficeCat3D {
       walking = on;
       applyPose();
     },
+    greet(kind) {
+      if (kind === greeting) return;
+      greeting = kind;
+      greetStart = -1;
+      inner.rotation.set(0, 0, 0);
+      inner.position.set(0, 0, 0);
+      applyPose();
+    },
     radius: () => 0.9 * scale(),
     animate(time) {
       if (pendingHop) {
@@ -190,6 +202,28 @@ export function createOfficeCat(size: number): OfficeCat3D {
       const base = pose === 'sleep' ? 0.65 : 1.05;
       body.scale.y = base * (1 + Math.sin(time * 2.2) * 0.025);
       inner.position.y = hop || (mood === 'joyful' ? Math.abs(Math.sin(time * 4)) * 0.12 : 0);
+      if (!greeting || pose !== 'sit') return;
+      if (greetStart < 0) greetStart = time;
+      const g = time - greetStart;
+      // Eases in, so the cat never jumps into a pose.
+      const ease = Math.min(1, g / 0.5);
+      if (greeting === 'sniff') head.rotation.x = 0.25 * ease + Math.sin(time * 16) * 0.05;
+      else if (greeting === 'purr') inner.position.x = Math.sin(time * 45) * 0.025 * scale();
+      else if (greeting === 'rub') {
+        // Leans on them, first with one cheek and then the other.
+        inner.position.x = Math.sin(g * 5) * 0.35 * ease * scale();
+        inner.rotation.z = Math.sin(g * 5) * 0.28 * ease;
+        head.rotation.z = Math.sin(g * 5) * 0.35 * ease;
+      } else {
+        // On its back with its paws in the air, wriggling.
+        const over = Math.min(ease, Math.max(0, (GREETINGS.roll.seconds - g) / 0.5));
+        inner.rotation.z = over * (Math.PI + Math.sin(g * 7) * 0.25);
+        inner.position.y = Math.sin((over * Math.PI) / 2) * 1.6 * scale();
+        legs.forEach((hip, i) => {
+          hip.visible = over > 0.5;
+          hip.rotation.x = Math.sin(g * 9 + i * 1.6) * 0.5;
+        });
+      }
     },
   };
 }

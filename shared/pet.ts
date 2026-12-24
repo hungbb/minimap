@@ -1,7 +1,9 @@
-// The office cat: the rules the server and the browser share. Each person can feed it once a
-// day. A day with enough feeds is a good day, and good days make it grow up, from kitten to
-// cat to big cat; it never shrinks or goes away. Its mood comes from today's feeds and how
-// many people are in the main office, and it naps when nobody is there.
+// The office cat: the rules the server and the browser share. People feed it with cat food
+// bought in the shop, a few times a day at most. A day when enough different people fed it is a
+// good day, and good days make it grow up, from kitten to cat to big cat; it never shrinks or
+// goes away. Each feed also raises the cat's affection for that person, which never drops: the
+// cat visits the people it likes more often, and is sweeter to them. Its mood comes from today's
+// feeders and how many people are in the main office, and it naps when nobody is there.
 
 export type PetStage = 'kitten' | 'cat' | 'bigcat';
 export type PetMood = 'sleeping' | 'sad' | 'content' | 'happy' | 'joyful';
@@ -11,8 +13,12 @@ export interface PetState {
   name: string;
   /** The day `fed` is for, YYYY-MM-DD on the team's calendar. Empty before the first day. */
   day: string;
-  /** Who fed it that day. */
+  /** Who fed it that day, each person once. */
   fed: string[];
+  /** How many times each of them fed it that day. */
+  feeds: [string, number][];
+  /** The cat's affection for each person who ever fed it. */
+  affinity: [string, number][];
   goodDays: number;
   /** Days in a row, up to the last one, that weren't good. */
   quietDays: number;
@@ -24,9 +30,71 @@ export interface PetView extends PetState {
   toGrow: number | null;
 }
 
+/** What only the person sees: the food they carry, and their own day with the cat. */
+export interface PetMe {
+  food: Record<FoodId, number>;
+  feedsToday: number;
+  affinity: number;
+}
+
+/** Cat food, sold in the shop. Better food costs more and raises affection more. */
+export const FOODS = [
+  { id: 'kibble', name: 'Kibble', price: 5, affection: 1 },
+  { id: 'tuna', name: 'Tuna can', price: 15, affection: 4 },
+  { id: 'salmon', name: 'Salmon sashimi', price: 40, affection: 12 },
+] as const;
+
+export type FoodId = (typeof FOODS)[number]['id'];
+
+export function foodOf(id: unknown): (typeof FOODS)[number] | undefined {
+  return FOODS.find((food) => food.id === id);
+}
+
+/** Feeds a person can give in one day, so nobody buys their way to the top in an afternoon. */
+export const MAX_FEEDS_A_DAY = 3;
+/** The most of one food a person can carry. */
+export const MAX_FOOD = 99;
+export const MAX_AFFINITY = 99_999;
+
+/** Affection levels, with the affection each needs. */
+export const AFFINITY_LEVELS: [string, number][] = [['Stranger', 0], ['Friend', 10], ['Close friend', 40], ['Best friend', 120]];
+
+/** A person's level with the cat, from 1 (stranger) to 4 (best friend). */
+export function affinityLevel(affinity: number): number {
+  let level = 1;
+  AFFINITY_LEVELS.forEach(([, needed], i) => {
+    if (affinity >= needed) level = i + 1;
+  });
+  return level;
+}
+
+export function levelName(level: number): string {
+  return AFFINITY_LEVELS[level - 1]?.[0] ?? AFFINITY_LEVELS[0]![0];
+}
+
+/** Like "Friend: 6 more to Close friend". */
+export function affinityText(affinity: number): string {
+  const level = affinityLevel(affinity);
+  const next = AFFINITY_LEVELS[level];
+  return next ? `${levelName(level)}: ${next[1] - affinity} more to ${next[0]}` : `${levelName(level)}: as close as can be`;
+}
+
+/** How far along the bar to the next level, from 0 to 1. */
+export function affinityProgress(affinity: number): number {
+  const level = affinityLevel(affinity);
+  const from = AFFINITY_LEVELS[level - 1]![1];
+  const next = AFFINITY_LEVELS[level];
+  return next ? (affinity - from) / (next[1] - from) : 1;
+}
+
+/** The value kept for a name in a list of pairs, or 0. */
+export function pairValue(pairs: readonly (readonly [string, number])[], name: string): number {
+  return pairs.find(([n]) => n === name)?.[1] ?? 0;
+}
+
 export const DEFAULT_NAME = 'Miu';
 export const MAX_NAME = 20;
-/** Feeds that make a day a good day. */
+/** How many different people must feed it to make a day a good day. */
 export const GOOD_DAY_FEEDS = 3;
 /** Good days needed for each stage. */
 export const STAGES: [PetStage, number][] = [['kitten', 0], ['cat', 5], ['bigcat', 20]];
@@ -67,24 +135,26 @@ function daysBetween(from: string, to: string): number {
  * feeds, and every day nobody looked in between counts as quiet. Returns the same state
  * when it is still the same day.
  */
-export function rollOver(state: PetState, today: string): PetState {
+export function rollOver<T extends PetState>(state: T, today: string): T {
   if (state.day === today) return state;
-  if (!state.day) return { ...state, day: today, fed: [] };
+  if (!state.day) return { ...state, day: today, fed: [], feeds: [] };
   const gap = daysBetween(state.day, today);
-  if (gap <= 0) return { ...state, day: today, fed: [] }; // The clock went back: just start the day again.
+  if (gap <= 0) return { ...state, day: today, fed: [], feeds: [] }; // The clock went back: just start the day again.
   const good = state.fed.length >= GOOD_DAY_FEEDS;
   const missed = gap - 1;
   return {
     ...state,
     day: today,
     fed: [],
+    feeds: [],
     goodDays: state.goodDays + (good ? 1 : 0),
     quietDays: good ? missed : state.quietDays + 1 + missed,
   };
 }
 
 export function toView(state: PetState): PetView {
-  return { ...state, stage: stageFor(state.goodDays), toGrow: toGrow(state.goodDays) };
+  const { name, day, fed, feeds, affinity, goodDays, quietDays } = state;
+  return { name, day, fed, feeds, affinity, goodDays, quietDays, stage: stageFor(state.goodDays), toGrow: toGrow(state.goodDays) };
 }
 
 /** How the cat feels, with `inOffice` people in the main office now. */

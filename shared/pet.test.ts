@@ -1,9 +1,9 @@
 // Tests for the office cat's shared rules: growing up, closing days, mood and names.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanName, dateIn, moodOf, rollOver, stageFor, stageText, toView, type PetState } from './pet.ts';
+import { affinityLevel, affinityProgress, affinityText, cleanName, dateIn, moodOf, rollOver, stageFor, stageText, toView, type PetState } from './pet.ts';
 
-const cat = (change: Partial<PetState> = {}): PetState => ({ name: 'Miu', day: '2026-11-10', fed: [], goodDays: 0, quietDays: 0, ...change });
+const cat = (change: Partial<PetState> = {}): PetState => ({ name: 'Miu', day: '2026-11-10', fed: [], feeds: [], affinity: [], goodDays: 0, quietDays: 0, ...change });
 
 test('good days make it grow from kitten to cat to big cat', () => {
   assert.deepEqual([0, 4, 5, 19, 20, 99].map(stageFor), ['kitten', 'kitten', 'cat', 'cat', 'bigcat', 'bigcat']);
@@ -44,4 +44,17 @@ test('names are trimmed and kept short', () => {
 
 test('a day is read on the team’s calendar', () => {
   assert.equal(dateIn(new Date('2026-11-09T18:30:00Z'), 'Asia/Ho_Chi_Minh'), '2026-11-10');
+});
+
+test('affection climbs through four levels and never passes the last', () => {
+  assert.deepEqual([0, 9, 10, 39, 40, 119, 120, 5000].map(affinityLevel), [1, 1, 2, 2, 3, 3, 4, 4]);
+  assert.equal(affinityText(34), 'Friend: 6 more to Close friend');
+  assert.equal(affinityText(120), 'Best friend: as close as can be');
+  assert.equal(affinityProgress(25), 0.5);
+  assert.equal(affinityProgress(500), 1);
+});
+
+test('a new day clears how often each person fed it, and keeps its affection', () => {
+  const next = rollOver(cat({ fed: ['a'], feeds: [['a', 3]], affinity: [['a', 14]] }), '2026-11-11');
+  assert.deepEqual([next.feeds, next.affinity], [[], [['a', 14]]]);
 });

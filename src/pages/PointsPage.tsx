@@ -1,9 +1,11 @@
-// Reward points page (/points): the whole team's board, your own points and today's earnings with
+// Reward points page (/points): your own points and today's earnings with
 // the Claim button (which asks whether you're done for the day), the rules, and the last few days
 // and hand changes.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { pointsText, windowsText, workdaysText, type PointsMe, type PointsView } from '../../shared/points.ts';
+import type { ShopMe } from '../../shared/shop.ts';
+import { PurchaseList } from '../components/PurchaseList.tsx';
 import { SheetNav, StatusLine } from '../components/SheetNav.tsx';
 import { api } from '../lib/api.ts';
 import { useMessage, useTeamState } from '../lib/hooks.ts';
@@ -35,12 +37,6 @@ const Table = styled.table`
   th, td { padding: 6px 4px; border-bottom: ${theme.dashedLine}; text-align: left; }
   th { color: ${theme.inkSoft}; font-size: 14px; }
   td:last-child, th:last-child, td.num { text-align: right; white-space: nowrap; }
-  tr[data-me='true'] td { background: ${theme.hover}; font-weight: 800; }
-`;
-
-const Plus = styled.span`
-  color: ${theme.inkSoft};
-  font-size: 14px;
 `;
 
 const ClaimBox = styled.div`
@@ -122,6 +118,7 @@ export function PointsPage() {
   const [auth] = useState(() => savedLogin());
   const [view, setView] = useState<PointsView | null>(null);
   const [me, setMe] = useState<PointsMe | null>(null);
+  const [shop, setShop] = useState<ShopMe | null>(null);
   const [message, showMessage] = useMessage();
   const [claiming, setClaiming] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -141,15 +138,22 @@ export function PointsPage() {
     if (!auth) return;
     api<PointsMe>('GET', '/api/points/me', undefined, { Authorization: `Bearer ${auth.token}` })
       .then(setMe)
-      .catch(() => {}); // The board still shows without it.
+      .catch(() => {}); // The balance still shows without it.
   }, [auth]);
 
-  // Read again when the board changes, which is also when someone moves, and each minute.
+  // Read again when the team's points change, which is also when someone moves, and each minute.
   useEffect(() => {
     loadMe();
     const timer = setInterval(loadMe, 60_000);
     return () => clearInterval(timer);
   }, [loadMe, live, state]);
+
+  useEffect(() => {
+    if (!auth) return;
+    api<ShopMe>('GET', '/api/shop/me', undefined, { Authorization: `Bearer ${auth.token}` })
+      .then(setShop)
+      .catch(() => {}); // The points still show without it.
+  }, [auth]);
 
   async function claim(goOff: boolean) {
     if (!auth) return;
@@ -172,8 +176,9 @@ export function PointsPage() {
 
   return (
     <Page>
-      <SheetNav links={[{ href: '/', label: 'Map' }, { href: '/me', label: 'My status' }, { href: '/vote', label: 'Votes' }]} />
+      <SheetNav links={[{ href: '/', label: 'Map' }, { href: '/me', label: 'My status' }, { href: '/shop', label: 'Marketplace' }, { href: '/vote', label: 'Votes' }]} />
       <h1>Reward points</h1>
+      {!view && <PanelHint>Loading…</PanelHint>}
 
       {view && (
         <Panel aria-labelledby="mine">
@@ -223,35 +228,6 @@ export function PointsPage() {
         </Panel>
       )}
 
-      <Panel aria-labelledby="board">
-        <h2 id="board">Team board</h2>
-        {!view && <PanelHint style={{ margin: 0 }}>Loading…</PanelHint>}
-        {view && !view.board.length && <PanelHint style={{ margin: 0 }}>Nobody is on the team yet.</PanelHint>}
-        {view && view.board.length > 0 && (
-          <Table>
-            <thead>
-              <tr>
-                <th scope="col">#</th>
-                <th scope="col">Name</th>
-                <th scope="col">Points</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.board.map((line, i) => (
-                <tr key={line.username} data-me={line.username === username}>
-                  <td>{i + 1}</td>
-                  <td>{nameOf(line.username)}</td>
-                  <td>
-                    {line.balance}
-                    {line.toClaim > 0 && <Plus> (+{line.toClaim} to claim)</Plus>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Panel>
-
       {view && (
         <Panel aria-labelledby="rules">
           <h2 id="rules">How it works</h2>
@@ -272,7 +248,17 @@ export function PointsPage() {
               morning are lost.
             </li>
             <li>Points never go below zero.</li>
+            <li>
+              Spend them in the <a href="/shop">Marketplace</a> on things for your character and food for the office cat.
+            </li>
           </List>
+        </Panel>
+      )}
+
+      {username && shop && shop.purchases.length > 0 && (
+        <Panel aria-labelledby="bought">
+          <h2 id="bought">Your purchases</h2>
+          <PurchaseList purchases={shop.purchases} />
         </Panel>
       )}
 

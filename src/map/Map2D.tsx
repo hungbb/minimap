@@ -16,6 +16,10 @@ import { media, theme } from '../styles/theme.ts';
 import { DECOR, Tree, STREET_ART, Umbrella } from './decor.tsx';
 import { ArcadeCabinet2D } from './ArcadeCabinet.tsx';
 import { OfficeCat2D } from './OfficeCat2D.tsx';
+import { useCatVisit } from './useCatVisit.ts';
+import { EmoteStage } from '../components/EmoteStage.tsx';
+import { untilNextTurn } from '../lib/emotes.ts';
+import { animOf } from '../lib/shopArt.ts';
 import { parkTrees } from '../lib/parkTrees.ts';
 import { PickerCabinet } from './PickerCabinet.tsx';
 import { NoticeBoard2D } from './NoticeBoard2D.tsx';
@@ -513,6 +517,8 @@ interface PersonProps {
   /** Hasn't voted on a vote shown on the map. */
   waiting: boolean;
   reaction: ReactionKind | undefined;
+  /** The cat's best friend while it rolls over for them: heart eyes and hops. */
+  smitten: boolean;
   /** Set only for the person logged in on this browser, who may drag themselves to another room. */
   drag?: PersonDrag;
 }
@@ -586,7 +592,27 @@ function useDrag(drag: PersonDrag | undefined) {
   return { offset, handlers };
 }
 
-function Person({ user, seat, layout, scale, dimmed, selected, onSelect, umbrella, waiting, reaction, drag }: PersonProps) {
+/** Goes up by one each time it is this person's turn to play their shop animation. */
+function useEmotePlays(username: string, anim: string | null): number {
+  const [plays, setPlays] = useState(0);
+  useEffect(() => {
+    if (!anim) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      timer = setTimeout(() => {
+        setPlays((n) => n + 1);
+        wait();
+      }, untilNextTurn(username, Date.now()));
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }, [username, anim]);
+  return plays;
+}
+
+function Person({ user, seat, layout, scale, dimmed, selected, onSelect, umbrella, waiting, reaction, smitten, drag }: PersonProps) {
+  const anim = animOf(user.wear);
+  const plays = useEmotePlays(user.username, anim);
   const zoneId = seat.zone.id;
   const previousZone = useRef(zoneId);
   const [moving, setMoving] = useState(false);
@@ -629,7 +655,7 @@ function Person({ user, seat, layout, scale, dimmed, selected, onSelect, umbrell
       style={style}
       {...handlers}
     >
-      {reaction === 'cheer' && <ReactionTag aria-hidden="true">🙌</ReactionTag>}
+      {reaction === 'cheer' && !smitten && <ReactionTag aria-hidden="true">🙌</ReactionTag>}
       {reaction === 'clap' && <ReactionTag aria-hidden="true">👏</ReactionTag>}
       {reaction === 'confetti' && (
         <Confetti aria-hidden="true">
@@ -650,7 +676,9 @@ function Person({ user, seat, layout, scale, dimmed, selected, onSelect, umbrell
                 <Umbrella colour={UMBRELLA_COLOURS[lookFor(user.username).phase % UMBRELLA_COLOURS.length]!} />
               </UmbrellaBox>
             )}
-            <Mochi user={user} />
+            <EmoteStage anim={anim} play={plays}>
+              <Mochi user={smitten ? { ...user, wear: { ...user.wear, eyes: 'eyes.heart' } } : user} />
+            </EmoteStage>
             {seat.zone.kind === 'office' && <Desk />}
           </BadgeFigure>
         }
@@ -689,7 +717,7 @@ function isPlain(look: Ambience): boolean {
   return look.daylight === 1 && look.warmth === 0 && look.weather.gloom === 0;
 }
 
-export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, onPet, pet, onAssemble, onPicker, look, votes, leaders, voteMarks, reactions, mover, onMove }: MapProps) {
+export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, onPet, pet, onAssemble, onPicker, look, votes, voteMarks, reactions, mover, onMove }: MapProps) {
   const attendance = officeAssembly(state);
   const fillRef = useRef<HTMLDivElement>(null);
   const planRef = useRef<HTMLDivElement>(null);
@@ -725,6 +753,13 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
 
   const board = noticeBoardSpot(layout);
   const catSpot = petSpot(layout, state.places);
+  const inCatRoom = state.users.filter((u) => layout.seats.get(u.username)?.zone.id === catSpot?.zoneId).map((u) => u.username);
+  const catVisit = useCatVisit(pet, inCatRoom, reduced);
+  const visited = catVisit && layout.seats.get(catVisit.username);
+  // Beside the person it visits, inside the room, or else at its own spot.
+  const catAt = catSpot && visited
+    ? { x: Math.max(visited.zone.x + catSpot.size / 2, visited.x - visited.cell * 0.4), y: Math.min(visited.zone.y + visited.zone.h * 0.97, visited.y + visited.cell * 0.1) }
+    : catSpot;
   const activities = parkActivities(layout);
   const playing = usePlaying(reactions);
   const street = layout.zones.find((z) => z.kind === 'street');
@@ -805,10 +840,10 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
             <ArcadeCabinet2D x={percent(activities.arcade.x + activities.arcade.w / 2, layout.width)} y={percent(activities.arcade.y + activities.arcade.h, layout.height)} width={activities.arcade.w * scale} onPlay={onArcade}/>
             <PickerCabinet x={percent(activities.picker.x + activities.picker.w / 2, layout.width)} y={percent(activities.picker.y + activities.picker.h, layout.height)} width={activities.picker.w * scale} disabled={!state.users.length} onPlay={onPicker}/>
           </>}
-          {pet && catSpot && (
-            <OfficeCat2D pet={pet} x={percent(catSpot.x, layout.width)} y={percent(catSpot.y, layout.height)} width={catSpot.size * scale} onOpen={onPet} />
+          {pet && catSpot && catAt && (
+            <OfficeCat2D pet={pet} act={catVisit?.act} visiting={Boolean(catVisit)} x={percent(catAt.x, layout.width)} y={percent(catAt.y, layout.height)} width={catSpot.size * scale} onOpen={onPet} />
           )}
-          {board && <NoticeBoard2D spot={board} width={layout.width} height={layout.height} votes={votes} leaders={leaders} />}
+          {board && <NoticeBoard2D spot={board} width={layout.width} height={layout.height} votes={votes} />}
           {hasWeather(look) && <WeatherOverlay look={look} reduced={reduced} />}
           {street && <Traffic2D street={street} scale={scale} plan={planRef} daylight={look.daylight} reduced={reduced} />}
           {street && voteMarks?.result && <ResultBanner2D result={voteMarks.result} street={street} width={layout.width} height={layout.height} />}
@@ -827,7 +862,8 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
                 onSelect={onSelect}
                 umbrella={wet && (seat.zone.kind === 'street' || seat.zone.kind === 'off')}
                 waiting={voteMarks?.waiting.has(user.username) ?? false}
-                reaction={playing.get(user.username)}
+                reaction={playing.get(user.username) ?? (catVisit?.act === 'roll' && catVisit.username === user.username ? 'cheer' : undefined)}
+                smitten={catVisit?.act === 'roll' && catVisit.username === user.username}
                 drag={user.username === mover ? drag : undefined}
               />
             );

@@ -31,6 +31,7 @@ import {
   minuteOf,
   officeMinutes,
   pointsDay,
+  pointsText,
   unclaimed,
   type Adjustment,
   type DayLine,
@@ -334,8 +335,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
         username,
         balance: current.balances.get(username) ?? 0,
         toClaim: unclaimed(minutes.get(username) ?? 0, current.claimed.get(username) ?? 0, settings),
-      }))
-      .sort((a, b) => b.balance - a.balance || b.toClaim - a.toClaim || a.username.localeCompare(b.username));
+      }));
     return {
       settings: { ...settings, offices: earningOffices(settings, team.places()) },
       day: current.day,
@@ -403,6 +403,25 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       return Promise.resolve();
     }
     return change(() => {}).catch((err) => console.error(err));
+  }
+
+  /**
+   * Takes points out of someone's balance, for the shop. Resolves once it is stored, and throws
+   * when they have too few, leaving the balance alone.
+   */
+  function spend(username: string, amount: number): Promise<void> {
+    return change((s) => {
+      const balance = s.balances.get(username) ?? 0;
+      if (amount > balance) throw new ApiError(409, `You need ${pointsText(amount - balance)} more. Time in the office earns points.`);
+      s.balances.set(username, balance - amount);
+    });
+  }
+
+  /** Gives points back when what they paid for could not be handed over. */
+  function refund(username: string, amount: number): Promise<void> {
+    return change((s) => {
+      s.balances.set(username, (s.balances.get(username) ?? 0) + amount);
+    });
   }
 
   async function route(req: ApiRequest): Promise<ApiResponse> {
@@ -522,7 +541,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       }),
   };
 
-  return { handle, save, view, observe, tick: observe, feature };
+  return { handle, save, view, observe, tick: observe, spend, refund, feature };
 }
 
 export type Points = ReturnType<typeof createPoints>;

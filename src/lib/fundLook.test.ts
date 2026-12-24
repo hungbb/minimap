@@ -2,7 +2,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FUND_TIERS } from '../../shared/fund.ts';
-import { MAX_DRAWING_POINTS } from '../../shared/look.ts';
 import { fundArt, userFundTier, withFund } from './fundLook.ts';
 
 test('normal and hidden looks wear nothing', () => {
@@ -23,11 +22,11 @@ test('people behind look poor and get no headwear, people ahead dress up more th
   assert.deepEqual([...sizes].sort((a, b) => a - b), sizes);
 });
 
-test('every line stays in the character’s drawing space and within the drawing limits', () => {
+test('every line stays in the character’s drawing space, and each look stays light to draw', () => {
   for (const tier of FUND_TIERS) {
     const { strokes } = fundArt(tier);
     const points = strokes.reduce((sum, s) => sum + s.points.length / 2, 0);
-    assert.ok(points <= MAX_DRAWING_POINTS, tier);
+    assert.ok(points <= 600, tier);
     for (const stroke of strokes) {
       assert.equal(stroke.points.length % 2, 0);
       stroke.points.forEach((n, i) => assert.ok(n >= 0 && n <= (i % 2 ? 62 : 64), `${tier} point ${n}`));

@@ -310,7 +310,9 @@ test('the office cat survives Durable Object eviction, and open maps get it as i
   const { api, join, evict, events } = await setup(t);
   const lan = await join('lan');
   assert.equal((await api('PATCH', '/api/pet/admin', { name: 'Tofu' }, ADMIN)).status, 200);
-  assert.equal((await api('POST', '/api/pet/feed', {}, { Authorization: `Bearer ${lan}` })).status, 200);
+  await api('POST', '/api/points/admin/adjust', { username: 'lan', amount: 100, reason: 'Cat food' }, ADMIN);
+  assert.equal((await api('POST', '/api/shop/buy', { item: 'food.kibble' }, { Authorization: `Bearer ${lan}` })).status, 200);
+  assert.equal((await api('POST', '/api/pet/feed', { food: 'kibble' }, { Authorization: `Bearer ${lan}` })).status, 200);
   await evict();
   const view = (await api('GET', '/api/pet')).json;
   assert.deepEqual([view.name, view.fed, view.stage], ['Tofu', ['lan'], 'kitten']);
@@ -322,7 +324,8 @@ test('the office cat survives Durable Object eviction, and open maps get it as i
 });
 
 test('reward points, settings and stays survive Durable Object eviction, and maps get a points event', async (t) => {
-  const { api, join, me, evict, events } = await setup(t);
+  // Office hours must start after the reset, whatever the time is when this runs.
+  const { api, join, me, evict, events } = await setup(t, { ADMIN_PASSWORD: 'secret', RESET_AT: '00:00' });
   const lan = await join('lan');
   const admin = (await api('GET', '/api/points/admin', undefined, ADMIN)).json;
   const settings = { ...admin.settings, claimWindows: [{ from: '18:30', to: '19:00' }] };
@@ -362,4 +365,16 @@ test('birthdays and wishes survive Durable Object eviction, and open maps get th
   assert.deepEqual(backup.celebrate.people, [['lan', { birthday: today.slice(5), joined: null }]]);
   const live = await events();
   assert.equal((await live.nextEvent('celebrate')).celebrations[0].username, 'lan');
+});
+
+test('shop purchases survive Durable Object eviction, and open maps get what people wear', async (t) => {
+  const { api, join, evict, events } = await setup(t);
+  const auth = { Authorization: `Bearer ${await join('lan')}` };
+  await api('POST', '/api/points/admin/adjust', { username: 'lan', amount: 100, reason: 'Welcome' }, ADMIN);
+  assert.equal((await api('POST', '/api/shop/buy', { item: 'eyes.sparkle' }, auth)).status, 200);
+  await evict();
+  assert.deepEqual((await api('GET', '/api/shop/me', undefined, auth)).json.owned, ['eyes.sparkle']);
+  assert.equal((await api('GET', '/api/points')).json.board[0].balance, 40);
+  const live = await events();
+  assert.deepEqual(await live.nextEvent('shop'), { equipped: [['lan', { eyes: 'eyes.sparkle' }]] });
 });

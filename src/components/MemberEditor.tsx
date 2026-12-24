@@ -470,6 +470,7 @@ function Editor({ user, state, token, onLogOut, account, embedded, onUserSaved, 
           <Suspense fallback={<Panel role="status">Loading account settings…</Panel>}>
             <CharacterEditor
               user={user}
+              token={token}
               message={lookMessage}
               onSave={(look) => void patchMe({ look }, 'Character saved', showLookMessage)}
             />

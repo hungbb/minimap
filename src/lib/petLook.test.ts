@@ -3,11 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PetView } from '../../shared/pet.ts';
 import type { Place, TeamUser } from '../../shared/types.ts';
-import { inMainOffice, newFeed, petShown } from './petLook.ts';
+import { greetingFor, inMainOffice, newFeed, petShown, pickVisit } from './petLook.ts';
 
 const places: Place[] = [{ id: 'main', name: 'Main', kind: 'office' }, { id: 'other', name: 'Other', kind: 'office' }];
 const user = (username: string, place: string | null) => ({ username, place }) as TeamUser;
-const view = (fed: string[], day = '2026-11-10'): PetView => ({ name: 'Miu', day, fed, goodDays: 0, quietDays: 0, stage: 'kitten', toGrow: 5 });
+const view = (fed: string[], day = '2026-11-10'): PetView => ({ name: 'Miu', day, fed, feeds: fed.map((name) => [name, 1]), affinity: [], goodDays: 0, quietDays: 0, stage: 'kitten', toGrow: 5 });
 
 test('only people in the main office keep the cat company', () => {
   const users = [user('a', 'main'), user('b', 'other'), user('c', 'main'), user('d', null)];
@@ -27,4 +27,19 @@ test('a hop plays for a new feed on the same day only', () => {
   assert.equal(newFeed(view(['a']), view(['a'])), false);
   assert.equal(newFeed(null, view(['a'])), false);
   assert.equal(newFeed(view(['a', 'b'], '2026-11-09'), view(['a', 'b', 'c'])), false);
+});
+
+test('the cat visits people it likes more often, and greets them by level', () => {
+  const levels = new Map([['friend', 4]]);
+  assert.equal(pickVisit([], levels), null);
+  assert.equal(pickVisit(['a'], new Map(), () => 0.5), null, 'a room of strangers is left alone more often');
+  let seed = 1;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const visits = { friend: 0, stranger: 0 };
+  for (let i = 0; i < 2000; i++) {
+    const name = pickVisit(['stranger', 'friend'], levels, random);
+    if (name) visits[name as keyof typeof visits] += 1;
+  }
+  assert.ok(visits.friend > visits.stranger * 5, JSON.stringify(visits));
+  assert.deepEqual([1, 2, 3, 4].map(greetingFor), ['sniff', 'purr', 'rub', 'roll']);
 });

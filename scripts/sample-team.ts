@@ -19,33 +19,23 @@ interface Member {
   leaving?: { inHours: number; status: string };
 }
 
-const INK = '#2a2657';
-const RED = '#e5383b';
-
 const MEMBERS: Member[] = [
   { nickname: 'Test An', place: 'main', leaving: { inHours: 2, status: 'Dentist appointment' } },
   { nickname: 'Test Bình', place: 'main', status: 'In a meeting', leaving: { inHours: 3, status: '' } },
-  { nickname: 'Test Chi', place: 'main', look: { color: '#a9714b', wearing: ['glasses'], strokes: [] } },
+  { nickname: 'Test Chi', place: 'main', look: { color: '#a9714b' } },
   { nickname: 'Test Dũng', place: 'main', status: 'Leave at 4pm' },
   { nickname: 'Test Giang', place: 'main', status: 'Out for a client visit until about 3pm, call me if it is urgent' },
-  { nickname: 'Test Hải', place: 'main', look: { color: '#ffd23f', wearing: ['hat'], strokes: [] } },
+  { nickname: 'Test Hải', place: 'main', look: { color: '#ffd23f' } },
   { nickname: 'Test Nguyễn Thị Minh Anh', place: 'main' },
   { nickname: 'Test Khánh', place: 'wfh' },
   { nickname: 'Test Lan', place: 'wfh', status: 'Back soon' },
-  { nickname: 'Test Long', place: 'wfh', look: { color: '#8fc9ff', wearing: ['mustache'], strokes: [] } },
+  { nickname: 'Test Long', place: 'wfh', look: { color: '#8fc9ff' } },
   { nickname: 'Test My', place: 'wfh', status: 'Waiting for a delivery, may be slow to reply this morning' },
   { nickname: 'Test Nga', place: 'wfh' },
   {
     nickname: 'Test Oanh',
     place: 'wfh',
-    look: {
-      color: '#f6c9a0',
-      wearing: [],
-      strokes: [
-        { color: RED, width: 3.5, points: [14, 47, 17, 49] },
-        { color: RED, width: 3.5, points: [50, 47, 47, 49] },
-      ],
-    },
+    look: { color: '#f6c9a0' },
   },
   { nickname: 'Test Phúc', place: 'wfh' },
   { nickname: 'Test Quỳnh', place: 'other' },
@@ -53,10 +43,10 @@ const MEMBERS: Member[] = [
   {
     nickname: 'Test Tâm',
     place: 'other',
-    look: { color: '#6f4a33', wearing: ['hat', 'glasses'], strokes: [{ color: INK, width: 2, points: [26, 28, 30, 27] }] },
+    look: { color: '#6f4a33' },
   },
   { nickname: 'Test Uyên', place: 'out', status: 'Client visit' },
-  { nickname: 'Test Việt', place: 'out', look: { color: '#ffe3cc', wearing: ['glasses', 'mustache'], strokes: [] } },
+  { nickname: 'Test Việt', place: 'out', look: { color: '#ffe3cc' } },
   { nickname: 'Test Xuân', place: 'off', status: 'Left early' },
 ];
 

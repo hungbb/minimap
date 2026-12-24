@@ -1,7 +1,7 @@
 // Team Minimap on Cloudflare Workers.
 //
 // Cloudflare serves the built pages in dist/ by itself. Everything else comes here:
-// /me, /admin, /vote and /points get the same page as /, and /api/ goes to one Durable Object that holds
+// /me, /admin, /vote, /points and /shop get the same page as /, and /api/ goes to one Durable Object that holds
 // the whole team. It runs the same API as the Node.js server (server/core.ts and each
 // feature's folder), keeps the data in its own storage (one key for the team and one for
 // each feature), and sends live updates to every open map.
@@ -13,6 +13,7 @@ import { createFund, type Fund } from '../server/fund/core.ts';
 import { createPet, type Pet } from '../server/pet/core.ts';
 import { createCelebrate, type Celebrate } from '../server/celebrate/core.ts';
 import { createPoints, type Points } from '../server/points/core.ts';
+import { createShop, takeOldWearing, type Shop } from '../server/shop/core.ts';
 import { ApiError, createCore, MAX_BODY, WEATHER_EVERY_MS, type ApiRequest, type Core, type JsonBody } from '../server/core.ts';
 
 interface Env {
@@ -24,7 +25,7 @@ interface Env {
 }
 
 // React decides which page to show, so these serve the same file as /.
-const PAGES = new Set(['/me', '/account', '/admin', '/vote', '/points']);
+const PAGES = new Set(['/me', '/account', '/admin', '/vote', '/points', '/shop']);
 const PING_MS = 25 * 1000;
 const encoder = new TextEncoder();
 
@@ -52,6 +53,11 @@ data: ${JSON.stringify(view)}
 // Reward points too.
 function pointsEvent(view: unknown): string {
   return `event: points\ndata: ${JSON.stringify(view)}\n\n`;
+}
+
+// The shop: what everyone wears.
+function shopEvent(view: unknown): string {
+  return `event: shop\ndata: ${JSON.stringify(view)}\n\n`;
 }
 
 // Birthdays and anniversaries too.
@@ -103,6 +109,7 @@ export class Minimap extends DurableObject<Env> {
   private celebrate!: Celebrate;
   // Missing until the constructor creates it, after the core.
   private points: Points | undefined;
+  private shop!: Shop;
   private clients = new Set<WritableStreamDefaultWriter<Uint8Array>>();
   private ticker: ReturnType<typeof setInterval> | undefined;
   private weatherAt = 0;
@@ -113,6 +120,7 @@ export class Minimap extends DurableObject<Env> {
       const saved = await ctx.storage.get<string>('data');
       const teamSaved = saved ? JSON.parse(saved) : null;
       const oldBasketball = takeOldBasketball(teamSaved);
+      const oldWearing = takeOldWearing(teamSaved);
       this.core = createCore({
         saved: teamSaved,
         // Not awaited: Cloudflare holds back the reply until the write is safely stored.
@@ -193,6 +201,22 @@ export class Minimap extends DurableObject<Env> {
       });
       this.core.attach(this.points.feature);
 
+      // The shop pays with reward points and hands cat food to the cat, so it comes after both.
+      const shopSaved = await ctx.storage.get<string>('shop');
+      this.shop = createShop({
+        saved: shopSaved ? JSON.parse(shopSaved) : null,
+        // Awaited, so a reply only says a purchase is stored once it is.
+        save: (data) => ctx.storage.put('shop', JSON.stringify(data)),
+        team: this.core.team,
+        wallet: this.points,
+        cat: this.pet,
+        oldWearing,
+        onChange: (view) => this.sendAll(shopEvent(view)),
+      });
+      this.core.attach(this.shop.feature);
+      // Hats and glasses from the team's value get their own key before the team's is written without them.
+      if (oldWearing) await this.shop.save();
+
       this.runTimedChanges();
       this.core.save();
       this.syncAlarm();
@@ -240,7 +264,7 @@ export class Minimap extends DurableObject<Env> {
     };
     const { status, body, headers } =
       (await this.basketball.handle(req)) ?? (await this.votes.handle(req)) ?? (await this.fund.handle(req)) ?? (await this.celebrate.handle(req))
-      ?? (await this.pet.handle(req)) ?? (await this.points!.handle(req)) ?? (await this.core.handle(req));
+      ?? (await this.pet.handle(req)) ?? (await this.points!.handle(req)) ?? (await this.shop.handle(req)) ?? (await this.core.handle(req));
     return new Response(JSON.stringify(body), { status, headers });
   }
 
@@ -265,6 +289,7 @@ export class Minimap extends DurableObject<Env> {
     this.send(writer, celebrateEvent(this.celebrate.view()));
     this.send(writer, petEvent(this.pet.view()));
     this.send(writer, pointsEvent(this.points!.view()));
+    this.send(writer, shopEvent(this.shop.view()));
     // While a map is open, keep the connection alive and the reset and weather on time.
     this.ticker ??= setInterval(() => {
       this.sendAll(': ping\n\n');

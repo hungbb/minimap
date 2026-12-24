@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import styled from 'styled-components';
 import type { CelebrateView } from '../../shared/celebrate.ts';
 import type { PointsView } from '../../shared/points.ts';
+import { animOf } from '../lib/shopArt.ts';
+import { EmoteStage } from './EmoteStage.tsx';
 import type { AuthResult, Place, TeamUser } from '../../shared/types.ts';
 import { waitingVotes, type VoteView } from '../../shared/vote.ts';
 import { placeName } from '../lib/layout.ts';
@@ -160,7 +162,9 @@ export function DetailCard({ user, places, votes, users, celebrate, points, logi
     <Card role="dialog" aria-label={user.nickname} ref={cardRef}>
       <CardHead>
         <CardAvatar>
-          <Mochi user={user} />
+          <EmoteStage anim={animOf(user.wear)} play={1}>
+            <Mochi user={user} />
+          </EmoteStage>
         </CardAvatar>
         <div>
           <CardName>{user.nickname}</CardName>

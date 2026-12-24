@@ -8,7 +8,8 @@ A cute 2D and 3D map showing where your team is working today. It's a React and 
 | Update status | `/me` | Log in or claim a username, then set place, status and scheduled changes |
 | Account settings | `/account` | Manage nickname, character appearance, fund preferences and logout |
 | Admin | `/admin` | The admin creates usernames, sets the team address, clocks and office location, and links people to the team fund's sheet |
-| Reward points | `/points` | Everyone sees the team's points board, the rules and the admin's changes. Logged-in members see their own points and claim what they earned today |
+| Reward points | `/points` | Everyone sees the rules and the admin's changes. Logged-in members see their own points and claim what they earned today |
+| Marketplace | `/shop` | Everyone sees what's sold. Logged-in members spend reward points on looks, name frames, titles, animations and cat food, and try things on first |
 | Team votes | `/vote` | Everyone sees open votes and results. Logged-in members start votes and vote. `/vote?id=<id>` opens one vote, and each vote's **Share** button sends or copies that link |
 
 ## Run on your own computer (no Docker)
@@ -30,7 +31,7 @@ You need [Node.js](https://nodejs.org) 24 or newer.
 
 4. Open http://localhost:8080/admin, add some usernames, then claim one at http://localhost:8080/me.
 
-Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, and reward points in `data/points.json`. Delete those files while the server is stopped to start over.
+Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, reward points in `data/points.json`, and marketplace purchases in `data/shop.json`. Delete those files while the server is stopped to start over.
 
 ## Develop
 
@@ -106,7 +107,7 @@ The container restarts by itself after a crash or reboot. Data is kept in the Do
 
 **Back up the data**
 
-This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json` and the cat's `pet.json`. **Download backup** on the Admin page also saves all six, in one file.
+This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json`, the cat's `pet.json`, the points' `points.json` and the marketplace's `shop.json`. **Download backup** on the Admin page also saves all eight, in one file.
 
 ```bash
 docker compose cp minimap:/app/data ./backup
@@ -166,7 +167,7 @@ On the Admin page, under **Backup**:
 - **Download backup** saves everything, PINs included, to a file. Keep backups private: with one, anyone could work out every PIN.
 - **Restore from a file** replaces all usernames, PINs and settings with a backup's. It also accepts the `data.json` from the office server, which is how you move to Cloudflare.
 
-A restore brings over usernames, nicknames, PINs, characters, scheduled changes, offices, clocks, the weather location, arcade records, team votes, the team fund's settings, the office cat and reward points, and people stay logged in. If the backup is from before the last morning reset, places, statuses and scheduled changes are cleared, as on any morning. Otherwise, scheduled changes that are overdue apply straight away. Backups can be up to 2 MB.
+A restore brings over usernames, nicknames, PINs, characters, scheduled changes, offices, clocks, the weather location, arcade records, team votes, the team fund's settings, the office cat, reward points and marketplace purchases, and people stay logged in. If the backup is from before the last morning reset, places, statuses and scheduled changes are cleared, as on any morning. Otherwise, scheduled changes that are overdue apply straight away. Backups can be up to 2 MB.
 
 ## Random member picker
 
@@ -219,7 +220,7 @@ Avoid `$` in `ADMIN_PASSWORD` when using Docker, because Docker Compose treats i
 - **Recent updates:** when someone changes their place or status, a small card over the map's bottom left corner lists the latest changes, newest first, such as *Lan moved to Work from home* or *Minh: "Out for lunch"*. It shows up to five people, one line each with their latest change, and a scheduled change that fires is marked *(scheduled)*. A line leaves after 5 minutes, so the card hides by itself when nothing new has happened for that long. **✕** closes it until the next update, and a reload doesn't bring the closed lines back. Clicking a line shows that person on the map, like a row of the people list. A new nickname or character and the morning reset add nothing to it. A page that has just opened, or that was cut off from the server for a while, says where people are now instead, such as *Lan is in Work from home*. On a phone the card sits across the top of the map.
 - **Moving yourself on the map:** once you've logged in on the User page, go back to the map and drag your own character, or its name, onto another room to change your place there. Dropping it on Not checked in clears your place. Your status message stays the same, and choosing Out of Office this way cancels a scheduled change, just as it does on the User page. A plain click still opens your card. Nobody can move anyone else, and if your login has ended the map asks you to log in again.
 - **Leaving early:** on the User page, **Schedule a change** moves someone to Out of Office at a chosen time before the next morning reset, with an optional status message, even with their browser closed. Until then they stay where they are, and teammates see the time and message wherever a status appears. Each person can have one pending change, and can edit or cancel it at any time. When it fires, the message replaces the status, or the status is cleared if there's no message. Choosing Out of Office by hand cancels it; choosing any other place keeps it.
-- **Decorating characters:** on the User page, anyone can change their character's body color, add a hat, glasses or a mustache, and draw on its face with a pen. A hat replaces the character's automatic accessory. Drawings are saved as lines (up to 40 lines and 600 points each person), wrap around the face in 3D, and stay through the morning reset.
+- **Decorating characters:** on the Account page, anyone can change their character's body color for free, and wear or take off what they bought in the [Marketplace](#marketplace). Something on the head replaces the character's automatic accessory. Looks stay through the morning reset.
 - **Forgotten PIN:** the admin clicks Release on that username, and the person claims it again with a new PIN.
 - **Morning reset:** clears place, status and scheduled changes for everyone. Nicknames and PINs stay. If the server was off at reset time, the reset runs when it next starts, and it goes before any overdue scheduled changes, so nobody starts the day in Out of Office.
 - **More offices:** stop the server and add an entry to `places` in `data.json`. The first entry is the main office, and both maps make room for the rest. In Docker, copy the file out and back with `docker compose cp`.
@@ -277,17 +278,26 @@ The API: `GET /api/fund` (anyone: each linked member's title, months, tier and w
 
 A cat lives in the first office on the map, on both the 2D and 3D maps. In 2D it sits by the plant in the room's bottom-right corner; in 3D it walks around the room like the team's characters do, steering round desks and now and then trotting over to someone. It naps when nobody is in that office. Otherwise its mood comes from how many people are there and how many have fed it today: content, happy, or overjoyed with hearts. After two or more quiet days in a row with nobody feeding it, it looks lonely until someone does. It never goes away.
 
-Click the cat to open its card. People who are logged in can select **Feed** once a day, and the cat hops on every open map. Three feeds make a **good day**. After 5 good days the kitten grows into a cat, and after 20 into a big cat; it never shrinks. Days follow the team's time zone (`TZ`) and start at midnight, not at the daily reset time (`RESET_AT`).
+Click the cat to open its card. Feeding takes cat food, bought with reward points in the [Marketplace](#marketplace). People who are logged in can feed it up to 3 times a day, and the cat hops on every open map. A day when three different people feed it is a **good day**. After 5 good days the kitten grows into a cat, and after 20 into a big cat; it never shrinks. Days follow the team's time zone (`TZ`) and start at midnight, not at the daily reset time (`RESET_AT`).
+
+**Affection.** Each feed raises the cat's affection for that person: Kibble by 1, a Tuna can by 4, Salmon sashimi by 12. It never goes down. The cat visits the people it likes more often as it walks around the office, and greets them by level:
+
+| Level | Affection | What the cat does beside them |
+|---|---|---|
+| Stranger | 0 | Sniffs |
+| Friend | 10 | Purrs, with a heart |
+| Close friend | 40 | Rubs against them, with hearts |
+| Best friend | 120 | Rolls over in a shower of hearts, and the person hops with heart eyes |
 
 The admin names the cat under **Office cat** on the Admin page (it starts as Miu). To let the team choose, start a vote on `/vote` and save the winner there. The cat is kept in `data/pet.json` on Node.js and under the `pet` key on Cloudflare, and goes into the admin's backup under `pet`.
 
-The API: `GET /api/pet` (anyone: name, today's feeds, good days, quiet days, stage), `POST /api/pet/feed` (with a login) and `PATCH /api/pet/admin` (`name`, with `x-admin-password`). Live updates come on `/api/events` as `event: pet`.
+The API: `GET /api/pet` (anyone: name, today's feeds, everyone's affection, good days, quiet days, stage), `GET /api/pet/me` (with a login: the food you have, today's feeds and your affection), `POST /api/pet/feed` (with a login: `food` is `kibble`, `tuna` or `salmon`) and `PATCH /api/pet/admin` (`name`, with `x-admin-password`). Live updates come on `/api/events` as `event: pet`.
 
 ## Reward points
 
 People earn points for time spent in an earning office, like pay by the hour. By default the first office on the map (Main Office) earns **10 points an hour** from **07:00 to 19:00, Monday to Friday**, up to **8 hours a day**. Time counts from when someone checks in to that office until they move somewhere else or the morning reset clears their place.
 
-**Claiming.** Earned points don't reach the balance by themselves: people press **Claim** on `/points`. Claim works from **12:00 to 14:00** and from **17:00 to 23:59**, as often as people like, and takes everything earned so far. Time in the office keeps earning after a claim, so the 8-hour cap still decides the most anyone can get in a day. When someone in the office claims, a box asks whether they're done for today: **Claim and go Off** also sets them to Off, which stops their time counting; **Claim, still working** leaves them where they are. Whatever is still unclaimed at the morning reset (the server's `RESET_AT`, 05:00 by default) is lost, and a new day starts. The board shows each person's balance with what they have waiting to claim. Each person's card on the map shows the same, and on your own card you can claim right there, without opening `/points`.
+**Claiming.** Earned points don't reach the balance by themselves: people press **Claim** on `/points`. Claim works from **12:00 to 14:00** and from **17:00 to 23:59**, as often as people like, and takes everything earned so far. Time in the office keeps earning after a claim, so the 8-hour cap still decides the most anyone can get in a day. When someone in the office claims, a box asks whether they're done for today: **Claim and go Off** also sets them to Off, which stops their time counting; **Claim, still working** leaves them where they are. Whatever is still unclaimed at the morning reset (the server's `RESET_AT`, 05:00 by default) is lost, and a new day starts. Each person's card on the map shows their balance with what they have waiting to claim, and on your own card you can claim right there, without opening `/points`.
 
 On a workday, someone who never checks in loses **20 points**. Work from home, Out of Office and Off all count as checking in. Nobody loses points on a day when nobody checks in at all (a holiday, say), or on the day they joined or the day points were turned on. Points never go below zero.
 
@@ -295,9 +305,33 @@ The admin changes all of this under **Reward points** on the Admin page: the rat
 
 Points trust where people say they are: there is no office network check. On Cloudflare the server only sees each person's public address, and when everyone, in the office or at home, goes out through the company VPN, that address is the same for all of them.
 
-The board's top three (by balance) are on a note on the park's notice board (2D and 3D), which opens `/points`. Points are kept in `data/points.json` on Node.js and under the `points` key on Cloudflare, and go into the admin's backup under `points`. A deleted person's points go with them.
+Points are for spending in the [Marketplace](#marketplace), so nobody is ranked by them. They are kept in `data/points.json` on Node.js and under the `points` key on Cloudflare, and go into the admin's backup under `points`. A deleted person's points go with them.
 
-The API: `GET /api/points` (anyone: the board with balances and points waiting to be claimed, the rules, the morning reset time, the last 7 days and the latest hand changes), `GET /api/points/me` (with a login: whether you're in an earning office, today's minutes, what you can claim, whether Claim is open, and the open or next claim window), `POST /api/points/claim` (with a login), `GET/PATCH /api/points/admin` and `POST /api/points/admin/adjust` (`username`, `amount`, `reason`), both with `x-admin-password`. Live updates come on `/api/events` as `event: points`.
+The API: `GET /api/points` (anyone: everyone's balances and points waiting to be claimed, the rules, the morning reset time, the last 7 days and the latest hand changes), `GET /api/points/me` (with a login: whether you're in an earning office, today's minutes, what you can claim, whether Claim is open, and the open or next claim window), `POST /api/points/claim` (with a login), `GET/PATCH /api/points/admin` and `POST /api/points/admin/adjust` (`username`, `amount`, `reason`), both with `x-admin-password`. Live updates come on `/api/events` as `event: points`.
+
+## Marketplace
+
+`/shop` is where reward points are spent. Things to wear go on as soon as they're bought, and show on the 2D and 3D maps, on cards and in the games. Click an item's picture to try it on in the fitting room before buying. Each item is bought once and kept; there are no refunds. One item fits each slot, and **Account** has the same wardrobe for changing.
+
+| Category | What's in it | Points |
+|---|---|---|
+| Face | Eyes, mouths, cheeks | 30 to 150 |
+| Accessories | Glasses, whiskers, things on the head | 40 and up |
+| Outfits | Clothes, capes, wings | 60 to 600 |
+| Effects | Special skins and auras that shimmer, twinkle or burn | 200 to 1,000 |
+| Name | Name frames and title banners | 60 to 1,000 |
+| Animations | Cough, feel sick, rainbow puke, sing, dance, turn into a cat | 1,200 to 3,000 |
+| Cat food | Kibble 5, Tuna can 15, Salmon sashimi 40 | 5 to 40 |
+
+A character plays its animation about every 40 seconds on the map while standing still, and when someone opens its card. Devices set to reduce motion never play them. The **Cat whisperer** title is only for people who are at least Close friends with the cat.
+
+Team fund looks and party hats go over what someone wears.
+
+Drawing on the face was removed. The first start after the update deletes old drawings, and people who wore a hat, glasses or a mustache get them in the Marketplace for free. Restoring a backup from before the Marketplace brings back body colors, but not those items.
+
+Purchases are kept in `data/shop.json` on Node.js and under the `shop` key on Cloudflare, and go into the admin's backup under `shop`. A deleted person's things go with them. Items and prices are in `shared/shop.ts`.
+
+The API: `GET /api/shop` (anyone: what everyone wears), `GET /api/shop/me` (with a login: what you own and wear, and your latest purchases), `POST /api/shop/buy` (`item`, and `quantity` for cat food) and `PATCH /api/shop/me` (`equipped`: an item id for each slot, or null to take it off). Live updates come on `/api/events` as `event: shop`.
 
 ## Birthdays and anniversaries
 

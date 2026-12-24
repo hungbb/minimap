@@ -23,7 +23,7 @@ test('a confirmed edit replaces canonical values while preserving other members'
     place: 'out',
     scheduled: null,
     updatedAt: '2026-11-11T09:00:00Z',
-    look: { color: '#abcdef', wearing: ['hat'], strokes: [] },
+    look: { color: '#abcdef' },
   };
   const after = replaceSavedMember(before, saved);
   assert.equal(after[0]!.nickname, 'Alex');

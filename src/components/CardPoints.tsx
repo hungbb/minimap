@@ -111,7 +111,7 @@ export function CardPoints({ user, points, login }: CardPointsProps) {
       )}
       {own && (
         <p>
-          <a href="/points">Reward points</a>
+          <a href="/points">Reward points</a> · <a href="/shop">Marketplace</a>
         </p>
       )}
     </Box>

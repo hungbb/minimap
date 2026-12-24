@@ -1,6 +1,6 @@
 // How each fund tier dresses a character, for both 2D and 3D. Things on the body (patches, a
 // "nợ 50k" note, bow tie, medal, suit, gold chain) are ready-made lines, like the glasses in
-// wornItems.ts, so they wrap around the 3D body for free. Things off the body (rain cloud,
+// shopArt.ts, so they wrap around the 3D body for free. Things off the body (rain cloud,
 // fly, top hat, crown, sparkles) are named here and drawn by each renderer.
 import { shownTier, type FundPerson, type FundTier } from '../../shared/fund.ts';
 import type { Stroke } from '../../shared/look.ts';
@@ -18,7 +18,7 @@ const NOTE = '#ffe27a';
 const RED = '#e24b4a';
 
 export interface FundArt {
-  /** Drawn over the person's own drawing, so nobody can paint over a debt. */
+  /** Drawn over what the person wears from the shop, so nobody can cover up a debt. */
   strokes: Stroke[];
   mouth: 'smile' | 'frown' | 'flat';
   /** Takes the place of the person's hat and automatic accessory. */

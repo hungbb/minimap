@@ -1,0 +1,206 @@
+// The marketplace: the rules the server and the browser share. People spend the reward points
+// they earn in the office on things for their character (face parts, accessories, outfits,
+// skins, auras), a frame and a title banner for their name, animations their character plays,
+// and cat food. Everything but cat food is bought once and kept for good. Someone wears at most
+// one thing in each slot. The prettier and livelier an item is, the more it costs: a full day in
+// the office earns about 80 points, so a common item is a day's work and an animation is weeks.
+
+import { FOODS, type FoodId } from './pet.ts';
+
+/** Where an item goes. One item for each slot at a time. */
+export const SLOTS = ['eyes', 'mouth', 'cheeks', 'face', 'whiskers', 'head', 'outfit', 'back', 'skin', 'aura', 'frame', 'title', 'anim'] as const;
+
+export type Slot = (typeof SLOTS)[number];
+
+export const SLOT_NAMES: Record<Slot, string> = {
+  eyes: 'Eyes',
+  mouth: 'Mouth',
+  cheeks: 'Cheeks',
+  face: 'Face',
+  whiskers: 'Whiskers',
+  head: 'Head',
+  outfit: 'Outfit',
+  back: 'Back',
+  skin: 'Skin',
+  aura: 'Aura',
+  frame: 'Name frame',
+  title: 'Title',
+  anim: 'Animation',
+};
+
+/** How special an item is, from 0 (common) to 4 (legendary). */
+export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'] as const;
+
+export const CATEGORIES = ['Face', 'Accessories', 'Outfits', 'Effects', 'Name', 'Animations', 'Cat food'] as const;
+
+export type Category = (typeof CATEGORIES)[number];
+
+export const CATEGORY_NOTES: Record<Category, string> = {
+  Face: 'Eyes, mouths and cheeks for your character.',
+  Accessories: 'One thing on the head, one on the face and one under the nose.',
+  Outfits: 'One outfit, and one thing on your back.',
+  Effects: 'Special skins and auras. The shinier, the pricier.',
+  Name: 'A frame around your name and a title banner above it, on both maps.',
+  Animations: 'Your character plays it now and then on the map, and when someone opens your card.',
+  'Cat food': 'Feeding the office cat takes food. Each feed raises its affection for you.',
+};
+
+export interface Item {
+  /** Like "eyes.sparkle": the slot, then the item's own name. */
+  id: string;
+  slot: Slot;
+  category: Category;
+  name: string;
+  price: number;
+  rarity: number;
+  /** What makes it special, in a few words. */
+  note: string;
+  /** The level with the office cat (see shared/pet.ts) needed to buy it. */
+  needsLevel?: number;
+}
+
+type Row = [slot: Slot, key: string, name: string, price: number, rarity: number, note?: string];
+
+function items(category: Category, rows: Row[]): Item[] {
+  return rows.map(([slot, key, name, price, rarity, note = '']) => ({ id: `${slot}.${key}`, slot, category, name, price, rarity, note }));
+}
+
+export const ITEMS: Item[] = [
+  ...items('Face', [
+    ['eyes', 'sleepy', 'Sleepy eyes', 40, 0],
+    ['eyes', 'sparkle', 'Sparkle eyes', 60, 0],
+    ['eyes', 'anime', 'Anime eyes', 120, 1],
+    ['eyes', 'heart', 'Heart eyes', 150, 1],
+    ['eyes', 'star', 'Star eyes', 150, 1],
+    ['mouth', 'cat', 'Cat mouth', 40, 0],
+    ['mouth', 'grin', 'Big grin', 40, 0],
+    ['mouth', 'tongue', 'Tongue out', 60, 0],
+    ['mouth', 'fangs', 'Little fangs', 80, 0],
+    ['cheeks', 'freckles', 'Freckles', 30, 0],
+    ['cheeks', 'bandage', 'Bandage', 40, 0],
+    ['cheeks', 'hearts', 'Heart blush', 60, 0],
+  ]),
+  ...items('Accessories', [
+    ['face', 'glasses', 'Glasses', 40, 0],
+    ['face', 'shades', 'Sunglasses', 80, 0],
+    ['face', 'monocle', 'Gold monocle', 100, 1],
+    ['whiskers', 'mustache', 'Mustache', 40, 0],
+    ['whiskers', 'cat', 'Cat whiskers', 60, 0],
+    ['head', 'hat', 'Black hat', 50, 0],
+    ['head', 'cap', 'Cap', 50, 0],
+    ['head', 'beanie', 'Beanie', 60, 0],
+    ['head', 'catears', 'Cat ears', 100, 1],
+    ['head', 'flowers', 'Flower crown', 120, 1],
+    ['head', 'horns', 'Devil horns', 150, 1],
+    ['head', 'wizard', 'Wizard hat', 250, 2, 'With a gold star'],
+    ['head', 'halo', 'Halo', 400, 2, 'Floats and glows'],
+  ]),
+  ...items('Outfits', [
+    ['outfit', 'bowtie', 'Bow tie', 60, 0],
+    ['outfit', 'scarf', 'Scarf', 80, 0],
+    ['outfit', 'hoodie', 'Hoodie', 150, 1],
+    ['outfit', 'suit', 'Suit and tie', 200, 1],
+    ['outfit', 'aodai', 'Ao dai', 300, 2],
+    ['back', 'cape', 'Hero cape', 350, 2],
+    ['back', 'wings', 'Angel wings', 450, 2],
+    ['back', 'butterfly', 'Butterfly wings', 600, 3, 'The wings flap'],
+  ]),
+  ...items('Effects', [
+    ['skin', 'pastel', 'Pastel skin', 200, 1, 'Pink fading into blue'],
+    ['skin', 'galaxy', 'Galaxy skin', 600, 3, 'Twinkling stars'],
+    ['skin', 'gold', 'Golden skin', 900, 3, 'Shimmers'],
+    ['aura', 'bubbles', 'Bubbles', 500, 2, 'Bubbles rise around you'],
+    ['aura', 'sparkle', 'Sparkle aura', 800, 3, 'Stars twinkle around you'],
+    ['aura', 'flame', 'Flame aura', 1000, 3, 'Burns behind you'],
+  ]),
+  ...items('Name', [
+    ['frame', 'pastel', 'Pastel frame', 60, 0],
+    ['frame', 'gold', 'Gold frame', 250, 2, 'Shimmers'],
+    ['frame', 'neon', 'Neon frame', 500, 2, 'A pulsing glow'],
+    ['frame', 'rainbow', 'Rainbow frame', 800, 3, 'Colors run around it'],
+    ['frame', 'stars', 'Starry night', 1000, 3, 'Twinkling stars'],
+    ['title', 'coffee', 'Coffee addict', 80, 0],
+    ['title', 'bughunter', 'Bug hunter', 80, 0],
+    ['title', 'nightowl', 'Night owl', 80, 0],
+    ['title', 'catwhisperer', 'Cat whisperer', 300, 2, 'Pink. For close friends of the cat'],
+    ['title', 'legend', 'Office legend', 600, 3, 'Gold, and it shimmers'],
+  ]),
+  ...items('Animations', [
+    ['anim', 'cough', 'Cough', 1200, 4, 'Coughs out little puffs'],
+    ['anim', 'sick', 'Feeling sick', 1500, 4, 'Green face, shivers, a thermometer'],
+    ['anim', 'vomit', 'Rainbow puke', 1800, 4, 'Throws up a rainbow'],
+    ['anim', 'sing', 'Sing', 2000, 4, 'Sings with floating notes'],
+    ['anim', 'dance', 'Dance', 2400, 4, 'Wiggle, squash and spin'],
+    ['anim', 'transform', 'Transform', 3000, 4, 'Poof! Turns into a cat and back'],
+  ]),
+].map((item) => (item.id === 'title.catwhisperer' ? { ...item, needsLevel: 3 } : item));
+
+const BY_ID = new Map(ITEMS.map((item) => [item.id, item]));
+
+export function itemOf(id: unknown): Item | undefined {
+  return typeof id === 'string' ? BY_ID.get(id) : undefined;
+}
+
+/** What someone wears: an item id for each slot in use. */
+export type Equipped = Partial<Record<Slot, string>>;
+
+/** What everyone may see: what each person wears. */
+export interface ShopView {
+  equipped: [string, Equipped][];
+}
+
+export interface Purchase {
+  at: string;
+  /** An item id, or "food.<id>" for cat food. */
+  item: string;
+  quantity: number;
+  /** Points paid in all. */
+  paid: number;
+}
+
+/** What only the person sees. */
+export interface ShopMe {
+  owned: string[];
+  equipped: Equipped;
+  /** Their latest purchases, newest first. */
+  purchases: Purchase[];
+}
+
+/** Purchases kept for each person. */
+export const MAX_PURCHASES = 20;
+/** The most cat food in one purchase. */
+export const MAX_QUANTITY = 20;
+
+/**
+ * What someone asks to wear, checked against what they own: a clean copy, or a message saying
+ * what is wrong. A slot left out, or set to null, is taken off.
+ */
+export function cleanEquipped(value: unknown, owned: ReadonlySet<string>): Equipped | string {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'Send what you wear as an object.';
+  const out: Equipped = {};
+  for (const [slot, id] of Object.entries(value as Record<string, unknown>)) {
+    if (id === null || id === undefined) continue;
+    const item = itemOf(id);
+    if (!item || item.slot !== slot) return 'Pick items from the shop, each in its own slot.';
+    if (!owned.has(item.id)) return `Buy ${item.name} in the shop before you wear it.`;
+    out[item.slot] = item.id;
+  }
+  return out;
+}
+
+/** The part of an item id after its slot: "sparkle" for "eyes.sparkle". */
+export function itemKey(id: string | undefined): string | null {
+  return id ? id.slice(id.indexOf('.') + 1) : null;
+}
+
+/** What it costs to buy some cat food. */
+export function foodPrice(id: FoodId, quantity: number): number {
+  return (FOODS.find((food) => food.id === id)?.price ?? 0) * quantity;
+}
+
+/** The items that take the place of what people could wear before the shop opened. */
+export const OLD_WORN: Record<string, string> = { hat: 'head.hat', glasses: 'face.glasses', mustache: 'whiskers.mustache' };
+
+export function priceText(price: number): string {
+  return `${price.toLocaleString('en-US')} ${price === 1 ? 'point' : 'points'}`;
+}

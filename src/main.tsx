@@ -10,6 +10,9 @@ const VotePage = lazy(() => import('./pages/VotePage.tsx').then((m) => ({ defaul
 // Reward points too.
 const PointsPage = lazy(() => import('./pages/PointsPage.tsx').then((m) => ({ default: m.PointsPage })));
 
+// The marketplace too.
+const ShopPage = lazy(() => import('./pages/ShopPage.tsx').then((m) => ({ default: m.ShopPage })));
+
 const MePage = lazy(() => import('./pages/MePage.tsx').then(m => ({default:m.MePage})));
 const AccountPage = lazy(() => import('./pages/AccountPage.tsx').then(m => ({ default: m.AccountPage })));
 
@@ -25,6 +28,12 @@ function Page() {
       return (
         <Suspense fallback={null}>
           <PointsPage />
+        </Suspense>
+      );
+    case '/shop':
+      return (
+        <Suspense fallback={null}>
+          <ShopPage />
         </Suspense>
       );
     case '/vote':

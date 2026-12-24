@@ -3,17 +3,7 @@
 // (server.ts) and on Cloudflare Workers (worker/index.ts).
 
 import * as crypto from 'node:crypto';
-import {
-  isHexColor,
-  isOnFace,
-  MAX_DRAWING_POINTS,
-  MAX_STROKE_WIDTH,
-  MAX_STROKES,
-  MIN_STROKE_WIDTH,
-  WORN_ITEMS,
-  type CharacterDesign,
-  type Stroke,
-} from '../shared/look.ts';
+import { isHexColor, type CharacterDesign } from '../shared/look.ts';
 import type { AuthResult, MeUpdateResult, TeamUser, Clock, OfficeLocation, Place, ScheduledChange, SunTimes, TeamState, Weather } from '../shared/types.ts';
 
 export type JsonBody = Record<string, unknown>;
@@ -281,33 +271,13 @@ function cleanOffice(value: unknown): OfficeLocation | null {
   return { name: name.trim(), latitude, longitude };
 }
 
-function cleanStroke(value: Partial<Stroke> | null): Stroke | null {
-  const { color, width, points } = value ?? {};
-  const validWidth = typeof width === 'number' && width >= MIN_STROKE_WIDTH && width <= MAX_STROKE_WIDTH;
-  if (!isHexColor(color) || !validWidth || !Array.isArray(points)) return null;
-  if (points.length < 2 || points.length % 2 !== 0) return null;
-
-  for (let i = 0; i < points.length; i += 2) {
-    const [x, y] = [points[i], points[i + 1]];
-    if (typeof x !== 'number' || typeof y !== 'number' || !isOnFace(x, y)) return null;
-  }
-  return { color, width, points: points.map((n: number) => Math.round(n * 10) / 10) };
-}
-
+// A character is only its body color now: everything it wears comes from the shop. Drawings and
+// worn items from older browsers and backups are dropped.
 function cleanLook(value: unknown): CharacterDesign | null {
   if (value === null) return null;
-  const invalid = new ApiError(400, 'That character could not be saved. Clear the drawing and try again.');
-  const { color, wearing = [], strokes } = (value ?? {}) as Partial<CharacterDesign>;
-  if (!isHexColor(color) || !Array.isArray(strokes) || !Array.isArray(wearing)) throw invalid;
-  if (!wearing.every((item) => WORN_ITEMS.includes(item))) throw invalid;
-
-  const cleaned = strokes.map(cleanStroke);
-  if (cleaned.includes(null)) throw invalid;
-  const total = strokes.reduce((sum, stroke) => sum + stroke.points.length / 2, 0);
-  if (strokes.length > MAX_STROKES || total > MAX_DRAWING_POINTS) {
-    throw new ApiError(400, 'That drawing is too big. Undo a few strokes and try again.');
-  }
-  return { color, wearing: WORN_ITEMS.filter((item) => wearing.includes(item)), strokes: cleaned as Stroke[] };
+  const { color } = (value ?? {}) as Partial<CharacterDesign>;
+  if (!isHexColor(color)) throw new ApiError(400, 'That character could not be saved. Pick a body color and try again.');
+  return { color };
 }
 
 // ---- Backups ------------------------------------------------------------
@@ -429,8 +399,7 @@ export function createCore({
       status: u.status,
       updatedAt: u.updatedAt,
       claimed: Boolean(u.pinHash),
-      // Characters saved before accessories existed have no "wearing" list.
-      look: u.look ? { color: u.look.color, wearing: u.look.wearing ?? [], strokes: u.look.strokes } : null,
+      look: u.look ? { color: u.look.color } : null,
       scheduled: u.scheduled ?? null,
     };
   }
