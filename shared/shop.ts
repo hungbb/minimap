@@ -1,21 +1,32 @@
 // The marketplace: the rules the server and the browser share. People spend the reward points
 // they earn in the office on things for their character (face parts, accessories, outfits,
-// skins, auras), a frame and a title banner for their name, animations their character plays,
+// skins, auras), for their desk in the Main Office, a frame and a title banner for their name, animations their character plays,
 // and cat food. Everything but cat food is bought once and kept for good. Someone wears at most
 // one thing in each slot. The prettier and livelier an item is, the more it costs: a full day in
 // the office earns about 80 points, so a common item is a day's work and an animation is weeks.
 
 import { FOODS, type FoodId } from './pet.ts';
 
+/** The slots on someone's desk. Not `food`: ids starting with "food." are cat food. */
+export const DESK_SLOTS = ['computer', 'meal', 'drink', 'gadget'] as const;
+
+export type DeskSlot = (typeof DESK_SLOTS)[number];
+
 /** Where an item goes. One item for each slot at a time. */
-export const SLOTS = ['eyes', 'mouth', 'cheeks', 'face', 'whiskers', 'head', 'outfit', 'back', 'skin', 'aura', 'frame', 'title', 'anim'] as const;
+export const SLOTS = ['eyes', 'mouth', 'cheeks', 'forehead', 'nose', 'face', 'whiskers', 'head', 'outfit', 'back', 'skin', 'aura', ...DESK_SLOTS, 'frame', 'title', 'anim'] as const;
 
 export type Slot = (typeof SLOTS)[number];
+
+export function isDeskSlot(slot: Slot): slot is DeskSlot {
+  return (DESK_SLOTS as readonly Slot[]).includes(slot);
+}
 
 export const SLOT_NAMES: Record<Slot, string> = {
   eyes: 'Eyes',
   mouth: 'Mouth',
   cheeks: 'Cheeks',
+  forehead: 'Forehead',
+  nose: 'Nose',
   face: 'Face',
   whiskers: 'Whiskers',
   head: 'Head',
@@ -23,6 +34,10 @@ export const SLOT_NAMES: Record<Slot, string> = {
   back: 'Back',
   skin: 'Skin',
   aura: 'Aura',
+  computer: 'Computer',
+  meal: 'Food',
+  drink: 'Drink',
+  gadget: 'Gadget',
   frame: 'Name frame',
   title: 'Title',
   anim: 'Animation',
@@ -31,15 +46,16 @@ export const SLOT_NAMES: Record<Slot, string> = {
 /** How special an item is, from 0 (common) to 4 (legendary). */
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'] as const;
 
-export const CATEGORIES = ['Face', 'Accessories', 'Outfits', 'Effects', 'Name', 'Animations', 'Cat food'] as const;
+export const CATEGORIES = ['Face', 'Accessories', 'Outfits', 'Effects', 'Desk', 'Name', 'Animations', 'Cat food'] as const;
 
 export type Category = (typeof CATEGORIES)[number];
 
 export const CATEGORY_NOTES: Record<Category, string> = {
-  Face: 'Eyes, mouths and cheeks for your character.',
+  Face: 'Eyes, mouths, cheeks, noses and a forehead tattoo for your character.',
   Accessories: 'One thing on the head, one on the face and one under the nose.',
   Outfits: 'One outfit, and one thing on your back.',
   Effects: 'Special skins and auras. The shinier, the pricier.',
+  Desk: 'For your desk in the Main Office, on both maps: one computer, one food, one drink and one gadget.',
   Name: 'A frame around your name and a title banner above it, on both maps.',
   Animations: 'Your character plays it now and then on the map, and when someone opens your card.',
   'Cat food': 'Feeding the office cat takes food. Each feed raises its affection for you.',
@@ -79,6 +95,8 @@ export const ITEMS: Item[] = [
     ['cheeks', 'freckles', 'Freckles', 30, 0],
     ['cheeks', 'bandage', 'Bandage', 40, 0],
     ['cheeks', 'hearts', 'Heart blush', 60, 0],
+    ['nose', 'clown', 'Clown nose', 80, 0],
+    ['forehead', 'moon', 'Crescent moon tattoo', 120, 1, 'In the middle of the forehead'],
   ]),
   ...items('Accessories', [
     ['face', 'glasses', 'Glasses', 40, 0],
@@ -112,6 +130,14 @@ export const ITEMS: Item[] = [
     ['aura', 'bubbles', 'Bubbles', 500, 2, 'Bubbles rise around you'],
     ['aura', 'sparkle', 'Sparkle aura', 800, 3, 'Stars twinkle around you'],
     ['aura', 'flame', 'Flame aura', 1000, 3, 'Burns behind you'],
+  ]),
+  ...items('Desk', [
+    ['computer', 'laptop', 'Laptop', 80, 0, 'With stickers'],
+    ['computer', 'macbook', 'MacBook', 400, 2, 'Slim and silver'],
+    ['meal', 'banhmi', 'Banh mi', 50, 0],
+    ['meal', 'hotpot', 'Hotpot', 300, 2, 'Always steaming'],
+    ['drink', 'beer', 'Beer', 60, 0],
+    ['gadget', 'fan', 'Desk fan', 150, 1, 'It really spins'],
   ]),
   ...items('Name', [
     ['frame', 'pastel', 'Pastel frame', 60, 0],

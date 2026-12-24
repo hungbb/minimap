@@ -21,15 +21,6 @@ export const MochiSvg = styled.svg`
   overflow: visible;
 `;
 
-export const DeskSvg = styled.svg`
-  position: absolute;
-  left: 50%;
-  bottom: -12px;
-  width: 66px;
-  height: 22px;
-  transform: translateX(-50%);
-`;
-
 const ACCESSORY_ART: Record<Accessory, ReactNode> = {
   sprout: (
     <>
@@ -224,14 +215,5 @@ export function Mochi({ user }: { user: Pick<TeamUser, 'username' | 'look' | 'fu
     <MochiSvg viewBox="0 0 64 62" aria-hidden="true">
       <MochiArt look={userLook(user)} />
     </MochiSvg>
-  );
-}
-
-export function Desk() {
-  return (
-    <DeskSvg viewBox="0 0 66 22" aria-hidden="true">
-      <rect x="2" y="9" width="62" height="11" rx="4" fill="#ffd9a0" stroke={INK} strokeWidth="2.5" />
-      <rect x="46" y="1" width="15" height="10" rx="2" fill="#dfe3ff" stroke={INK} strokeWidth="2.5" />
-    </DeskSvg>
   );
 }

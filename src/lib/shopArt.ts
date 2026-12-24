@@ -3,7 +3,8 @@
 // same shapes and they wrap around the 3D body for free. Things off the body (headwear, wings,
 // auras) and skins are only named here, and each renderer draws them its own way.
 import type { Stroke } from '../../shared/look.ts';
-import { itemKey, itemOf, type Equipped } from '../../shared/shop.ts';
+import type { TeamState, TeamUser } from '../../shared/types.ts';
+import { itemKey, itemOf, type DeskSlot, type Equipped } from '../../shared/shop.ts';
 
 const INK = '#2a2657';
 const WHITE = '#ffffff';
@@ -117,6 +118,29 @@ const CHEEKS: Record<string, ArtStroke[]> = {
   hearts: [16.5, 47.5].flatMap((x) => [line('#ff7b9c', 1.8, heart(x, 43, 2.2)), dot('#ff7b9c', 2.6, x, 43)]),
 };
 
+/** The part of a circle around (cx, cy) between two angles, in degrees clockwise from the right. */
+function arc(cx: number, cy: number, radius: number, from: number, to: number, steps = 10): number[] {
+  const points: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const angle = ((from + ((to - from) * i) / steps) * Math.PI) / 180;
+    points.push(round(cx + Math.cos(angle) * radius), round(cy + Math.sin(angle) * radius));
+  }
+  return points;
+}
+
+// A crescent open to the right: the outer edge from tip to tip, then the inner edge back, with a
+// thick line filling its middle. The gold sits on an ink outline, so it shows on every body color
+// and skin, and is lifted enough to stay on top of it in 3D.
+const CRESCENT = [...arc(31.6, 25.2, 4.4, 50, 310, 16), ...arc(33.8, 25.2, 3.4, 281, 79, 12)];
+
+const FOREHEAD: Record<string, ArtStroke[]> = {
+  moon: [line(INK, 2.4, CRESCENT), line('#ffd23f', 0.9, CRESCENT, 1.6), line('#ffd23f', 2.9, arc(32.4, 25.2, 3.6, 125, 235), 1.2)],
+};
+
+const NOSES: Record<string, ArtStroke[]> = {
+  clown: [dot('#e5383b', 6.6, 32, 37.6, 1), dot(WHITE, 1.6, 30.9, 36.2, 4.4)],
+};
+
 const FACE: Record<string, ArtStroke[]> = {
   glasses: [
     line(INK, 1.8, ring(23, 36, 6.5)),
@@ -204,7 +228,7 @@ export function wearArt(wear: Equipped | null | undefined): WearArt {
   const cheeks = CHEEKS[key('cheeks') ?? ''];
   const whiskers = key('whiskers');
   return {
-    strokes: [...(cheeks ?? []), ...(eyes ?? []), ...(mouth ?? []), ...(WHISKERS[whiskers ?? ''] ?? []), ...(FACE[key('face') ?? ''] ?? [])],
+    strokes: [...(cheeks ?? []), ...(eyes ?? []), ...(mouth ?? []), ...(WHISKERS[whiskers ?? ''] ?? []), ...(FOREHEAD[key('forehead') ?? ''] ?? []), ...(FACE[key('face') ?? ''] ?? []), ...(NOSES[key('nose') ?? ''] ?? [])],
     clipped: OUTFITS[key('outfit') ?? ''] ?? [],
     mouthStrokes: mouth ?? [],
     eyes: Boolean(eyes),
@@ -216,6 +240,17 @@ export function wearArt(wear: Equipped | null | undefined): WearArt {
     aura: key('aura'),
     skin: SKINS[key('skin') ?? ''] ? key('skin') : null,
   };
+}
+
+/** What stands on someone's desk, by slot. */
+export function deskOf(wear: Equipped | null | undefined): Record<DeskSlot, string | null> {
+  const key = (slot: DeskSlot) => (itemOf(wear?.[slot]) ? itemKey(wear?.[slot]) : null);
+  return { computer: key('computer'), meal: key('meal'), drink: key('drink'), gadget: key('gadget') };
+}
+
+/** What to dress someone's desk with. Their things are in the Main Office (the first place); desks elsewhere are plain. */
+export function deskWear(user: Pick<TeamUser, 'place' | 'wear'>, places: TeamState['places']): Equipped | undefined {
+  return user.place !== null && user.place === places[0]?.id ? user.wear : undefined;
 }
 
 /** The smile moves down this far to make room under a mustache. */

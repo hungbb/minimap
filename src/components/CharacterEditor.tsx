@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import type { CharacterDesign } from '../../shared/look.ts';
-import { itemOf, SLOT_NAMES, SLOTS, type Equipped, type ShopMe, type Slot } from '../../shared/shop.ts';
+import { DESK_SLOTS, isDeskSlot, itemOf, SLOT_NAMES, SLOTS, type Equipped, type ShopMe, type Slot } from '../../shared/shop.ts';
 import type { TeamUser } from '../../shared/types.ts';
 import { api, errorText } from '../lib/api.ts';
 import { useMessage, type Message } from '../lib/hooks.ts';
 import { defaultDesign, DEFAULT_COLORS, userLook } from '../lib/look.ts';
 import { theme } from '../styles/theme.ts';
 import { Button, Chip, Chips, FieldLabel, PanelHint, Row, StackPanel } from '../styles/ui.ts';
+import { DeskArt } from './DeskArt.tsx';
 import { MochiArt } from './Mochi.tsx';
 import { StatusLine } from './SheetNav.tsx';
 
@@ -108,13 +109,16 @@ export function CharacterEditor({ user, token, message, onSave }: CharacterEdito
     else delete equipped[slot];
     try {
       setMine(await api<ShopMe>('PATCH', '/api/shop/me', { equipped }, { Authorization: `Bearer ${token}` }));
-      showWardrobeMessage(id ? `Wearing ${itemOf(id)?.name}` : 'Taken off');
+      const name = itemOf(id)?.name;
+      if (isDeskSlot(slot)) showWardrobeMessage(id ? `${name} is on your desk` : 'Put away');
+      else showWardrobeMessage(id ? `Wearing ${name}` : 'Taken off');
     } catch (err) {
       showWardrobeMessage(errorText(err), true);
     }
   }
 
   const wearing = mine?.equipped ?? user.wear ?? {};
+  const showDesk = DESK_SLOTS.some((slot) => wearing[slot]);
   const owned = (mine?.owned ?? []).map(itemOf).filter((item) => item !== undefined);
 
   return (
@@ -122,8 +126,10 @@ export function CharacterEditor({ user, token, message, onSave }: CharacterEdito
       <h2>Your character</h2>
       <Hint>Pick a body color, and wear what you bought in the shop. It shows on the map in 2D and 3D.</Hint>
 
-      <Preview viewBox="-12 -16 88 82" role="img" aria-label="Your character">
+      <Preview viewBox={showDesk ? '-15 -16 94 94' : '-12 -16 88 82'} role="img" aria-label="Your character">
         <MochiArt look={{ ...userLook({ ...user, wear: wearing }), color: draft.color }} />
+        {/* The desk at the size and spot it has on the map, where a character is 52 px and a desk 66. */}
+        {showDesk && <g transform="translate(-7.3 50) scale(1.19)"><DeskArt wear={wearing} /></g>}
       </Preview>
 
       <ToolGroup>

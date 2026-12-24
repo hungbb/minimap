@@ -249,7 +249,7 @@ Paths are from the project root. Function names are given instead of line number
 ### Marketplace
 | Feature | Code |
 |---|---|
-| Catalog (items, slots, prices, rarity) and checks shared by browser and server. To sell a new item, add it here and its art below | `shared/shop.ts` (`ITEMS`, `SLOTS`, `CATEGORIES`, `itemOf`, `foodPrice`, `cleanEquipped`, `OLD_WORN`) |
+| Catalog (items, slots, prices, rarity) and checks shared by browser and server. To sell a new item, add it here and its art below | `shared/shop.ts` (`ITEMS`, `SLOTS`, `DESK_SLOTS`, `CATEGORIES`, `itemOf`, `foodPrice`, `cleanEquipped`, `OLD_WORN`) |
 | API: what everyone wears, my things, buy, wear | `server/shop/core.ts`: `createShop` → `route()` with `GET /api/shop`, `GET/PATCH /api/shop/me`, `POST /api/shop/buy`. Both hosts give it `wallet: points` and `cat: pet`. A purchase takes the points first, then hands the item over, and refunds if that fails |
 | Stored data | `ShopData` (`owned`, `equipped`, latest `purchases`, all as pairs): `data/shop.json` on Node, key `shop` on Cloudflare |
 | Moving old hats, glasses and mustaches out of `data.json`, and dropping old drawings | `takeOldWearing` in `server/shop/core.ts`, called before `createCore` in both hosts |
@@ -258,6 +258,7 @@ Paths are from the project root. Function names are given instead of line number
 | Page `/shop`: fitting room, items, cat food, latest purchases | `src/pages/ShopPage.tsx` (lazy in `main.tsx`), `src/components/FoodArt.tsx`, `src/components/PurchaseList.tsx` (also on `/points`) |
 | Stall on the map that opens `/shop` | `src/map/MarketStall.tsx` (`MarketStall2D`), `src/map/marketStall3d.ts` (`createMarketStall`), its spot `parkActivities().shop` in `src/lib/layout.ts`; click through `onLink` in `scene3d.ts`, link `[data-market-stall]` in `Map3D.tsx` |
 | Item art | Lines on the body, for 2D and 3D: `src/lib/shopArt.ts` (`wearArt`, `SKINS`, `headroom`, `titleOf`, `frameOf`, `animOf`); off the body in 2D: `src/components/WearArt.tsx` (moving parts: `data-wear` in `GlobalStyle.ts`), drawn by `Mochi.tsx`; in 3D: `character3d.ts` (`addHeadwear`, `addBackAndAura`, `skinTexture`, `animateWear`) |
+| Desk things (computer, food, drink, gadget), in the Main Office only | `src/lib/shopArt.ts` (`deskOf`, `deskWear`); 2D: `src/components/DeskArt.tsx` (`Desk`, `DeskArt`, `DeskItemPicture`), drawn by `Map2D.tsx`, the shop and the account page; 3D: `src/map/desk3d.ts` (`createDesk`), placed by `buildDesks` in `scene3d.ts`, moved by `animateWear` |
 | Name frames and titles | `src/components/Badge.tsx` (`FRAMES`, `BadgeName`, `BadgeTitle`), on both maps |
 | Animations | Times and turns: `src/lib/emotes.ts` (`EMOTE_MS`, `emoteTurn`, `untilNextTurn`); 2D: `src/components/EmoteStage.tsx`, played by `Map2D.tsx` (`useEmotePlays`), `DetailCard.tsx` and the shop; 3D: `src/map/emote3d.ts` (`startEmote`), played by `scene3d.ts` (`animateEmote`) |
 | Tests | `server/shop/shop.test.ts`, `src/lib/shopArt.test.ts` (catalog, art and animation times), the shop test in `worker/worker.test.ts`, moving old items in `server/server.test.ts` |
