@@ -57,9 +57,9 @@ export const MAX_FOOD = 99;
 export const MAX_AFFINITY = 99_999;
 
 /** Affection levels, with the affection each needs. */
-export const AFFINITY_LEVELS: [string, number][] = [['Stranger', 0], ['Friend', 10], ['Close friend', 40], ['Best friend', 120]];
+export const AFFINITY_LEVELS: [string, number][] = [['Stranger', 0], ['Friend', 10], ['Close friend', 40], ['Best friend', 120], ['Soulmate', 300]];
 
-/** A person's level with the cat, from 1 (stranger) to 4 (best friend). */
+/** A person's level with the cat, from 1 (stranger) to 5 (soulmate). */
 export function affinityLevel(affinity: number): number {
   let level = 1;
   AFFINITY_LEVELS.forEach(([, needed], i) => {

@@ -51,8 +51,8 @@ const View = styled.div<{ $namesOff: boolean }>`
   ${({ $namesOff }) =>
     $namesOff &&
     css`
-      /* Your own name stays, so you can still find yourself. */
-      ${BadgeName}:not([data-me]) {
+      /* Your own name stays, so you can still find yourself, and the cat's, which opens its card. */
+      ${BadgeName}:not([data-me], [data-office-cat] *) {
         display: none;
       }
     `}
@@ -243,7 +243,10 @@ export default function Map3D({
   onSelect,
   onArcade,
   onPet,
+  onCallCat,
   pet,
+  catCall,
+  onCatHere,
   wishes,
   onTet,
   onWishBubbleShown,
@@ -275,8 +278,12 @@ export default function Map3D({
   const onArcadeRef = useRef(onArcade);
   onArcadeRef.current = onArcade;
   const [petSlot, setPetSlot] = useState<HTMLElement | null>(null);
-  const onPetRef = useRef(onPet);
-  onPetRef.current = onPet;
+  const onCallCatRef = useRef(onCallCat);
+  onCallCatRef.current = onCallCat;
+  const onCatHereRef = useRef(onCatHere);
+  onCatHereRef.current = onCatHere;
+  // A call from before this map opened was the other map's to answer.
+  const answeredCall = useRef(catCall?.id);
   const [maiSlot, setMaiSlot] = useState<HTMLElement | null>(null);
   const [bubbleSlot, setBubbleSlot] = useState<HTMLElement | null>(null);
   const [bubble3d, setBubble3d] = useState<WishBubble3D | null>(null);
@@ -311,7 +318,8 @@ export default function Map3D({
       onPicker: trigger => onPickerRef.current(trigger),
       onPresent: (id, trigger) => onPresentRef.current(id, trigger),
       onArcade: (trigger) => onArcadeRef.current(trigger),
-      onPet: (trigger) => onPetRef.current(trigger),
+      onCallCat: (trigger) => onCallCatRef.current(trigger),
+      onCatHere: () => onCatHereRef.current(),
       onMai: (trigger) => onTetRef.current(trigger),
       onWishBubble: setBubble3d,
       onWishBubbleVisible: (visible) => onWishBubbleShownRef.current(visible),
@@ -362,6 +370,12 @@ export default function Map3D({
   useEffect(() => {
     sceneRef.current?.setPet(pet);
   }, [pet, petSlot]);
+
+  useEffect(() => {
+    if (!catCall || catCall.id === answeredCall.current) return;
+    answeredCall.current = catCall.id;
+    sceneRef.current?.callCat(catCall.username);
+  }, [catCall]);
 
   // After the update above, which lays out the town the boxes lie in.
   useEffect(() => {
@@ -453,7 +467,7 @@ export default function Map3D({
           arcadeSlot,
         )}
 
-      {/* The cat's name, which is also its button for keyboards and screen readers. */}
+      {/* The cat's name opens its card. A click on the cat itself calls it over. */}
       {petSlot && pet &&
         createPortal(
           <PetName

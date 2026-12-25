@@ -107,10 +107,13 @@ interface PetCardProps {
   users: TeamUser[];
   login: AuthResult | null;
   anchor: HTMLElement;
+  /** Whether the cat's voice plays on this screen. */
+  soundOn: boolean;
+  onSound: () => void;
   onClose: () => void;
 }
 
-export function PetCard({ pet, shown, users, login, anchor, onClose }: PetCardProps) {
+export function PetCard({ pet, shown, users, login, anchor, soundOn, onSound, onClose }: PetCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [feeding, setFeeding] = useState(false);
   const [error, setError] = useState('');
@@ -237,6 +240,11 @@ export function PetCard({ pet, shown, users, login, anchor, onClose }: PetCardPr
           <Soft>
             <a href="/shop">Buy cat food in the shop</a>
           </Soft>
+          <Line>
+            <Button $small type="button" aria-pressed={soundOn} onClick={onSound}>
+              Cat sounds
+            </Button>
+          </Line>
         </>
       ) : (
         <Soft>Log in on <a href="/me">Update status</a> to feed {pet.name}.</Soft>

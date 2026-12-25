@@ -314,7 +314,7 @@ The API: `GET /api/fund` (anyone: each linked member's title, months, tier and w
 
 A cat lives in the first office on the map, on both the 2D and 3D maps. In 2D it sits by the plant in the room's bottom-right corner; in 3D it walks around the room like the team's characters do, steering round desks and now and then trotting over to someone. It naps when nobody is in that office. Otherwise its mood comes from how many people are there and how many have fed it today: content, happy, or overjoyed with hearts. After two or more quiet days in a row with nobody feeding it, it looks lonely until someone does. It never goes away.
 
-Click the cat to open its card. Feeding takes cat food, bought with reward points in the [Marketplace](#marketplace). People who are logged in can feed it up to 3 times a day, and the cat hops on every open map. A day when three different people feed it is a **good day**. After 5 good days the kitten grows into a cat, and after 20 into a big cat; it never shrinks. Days follow the team's time zone (`TZ`) and start at midnight, not at the daily reset time (`RESET_AT`).
+Click the cat's name to open its card. Feeding takes cat food, bought with reward points in the [Marketplace](#marketplace). People who are logged in can feed it up to 3 times a day, and the cat hops on every open map. A day when three different people feed it is a **good day**. After 5 good days the kitten grows into a cat, and after 20 into a big cat; it never shrinks. Days follow the team's time zone (`TZ`) and start at midnight, not at the daily reset time (`RESET_AT`).
 
 **Affection.** Each feed raises the cat's affection for that person: Kibble by 1, a Tuna can by 4, Salmon sashimi by 12. It never goes down. The cat visits the people it likes more often as it walks around the office, and greets them by level:
 
@@ -324,6 +324,9 @@ Click the cat to open its card. Feeding takes cat food, bought with reward point
 | Friend | 10 | Purrs, with a heart |
 | Close friend | 40 | Rubs against them, with hearts |
 | Best friend | 120 | Rolls over in a shower of hearts, and the person hops with heart eyes |
+| Soulmate | 300 | Cuddles up with its eyes shut and purrs, with slow hearts, and the person gets heart eyes |
+
+**Calling it.** When someone who is logged in and at least its Friend clicks the cat itself, it hurries over to their character and greets them as above. A Close friend also hears a small meow, a Best friend a "mew-mew", and a Soulmate the small meow, then a contented purr that ends in a sleepy meow. Only the person who clicked hears it, and **Cat sounds** on the cat's card turns it off on that browser. If their character is in another room, the cat greets them from where it is. A sleeping cat stays asleep. For a Stranger, or while it sleeps, clicking the cat opens its card instead. The purr is a real cat, cut from [Cat Purr & Meow](https://opengameart.org/content/cat-purr-meow) by Kerzoven (CC0, free for any use).
 
 The admin names the cat under **Office cat** on the Admin page (it starts as Miu). To let the team choose, start a vote on `/vote` and save the winner there. The cat is kept in `data/pet.json` on Node.js and under the `pet` key on Cloudflare, and goes into the admin's backup under `pet`.
 

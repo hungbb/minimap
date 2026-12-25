@@ -1,6 +1,6 @@
 // The office cat in the browser: what both maps draw (its name, size and mood, from the cat's
-// own data and how many people are in the main office), its colours, and when to play the
-// happy hop after someone feeds it.
+// own data and how many people are in the main office), its colours, when to play the happy hop
+// after someone feeds it, and how it greets people: on its own visits, and when a click calls it.
 import { affinityLevel, moodOf, type PetMood, type PetStage, type PetView } from '../../shared/pet.ts';
 import type { TeamState } from '../../shared/types.ts';
 
@@ -10,7 +10,7 @@ export interface PetShown {
   mood: PetMood;
   /** Goes up by one each time someone feeds it, so the maps play a hop. */
   cheer: number;
-  /** The cat's level with each person it knows, from 1 (stranger) to 4 (best friend). */
+  /** The cat's level with each person it knows, from 1 (stranger) to 5 (soulmate). */
   levels: ReadonlyMap<string, number>;
 }
 
@@ -36,22 +36,42 @@ export function newFeed(prev: PetView | null, next: PetView): boolean {
 }
 
 /** What the cat does when it reaches someone, by its level with them. */
-export type Greeting = 'sniff' | 'purr' | 'rub' | 'roll';
+export type Greeting = 'sniff' | 'purr' | 'rub' | 'roll' | 'cuddle';
 
-/** How long each greeting lasts, in seconds, and how many hearts come with it. */
-export const GREETINGS: Record<Greeting, { seconds: number; hearts: number }> = {
-  sniff: { seconds: 1.2, hearts: 0 },
-  purr: { seconds: 2.4, hearts: 1 },
-  rub: { seconds: 2.8, hearts: 6 },
-  roll: { seconds: 3.6, hearts: 20 },
+/** How long each greeting lasts, how many hearts come with it, and the time between two hearts, in seconds. */
+export const GREETINGS: Record<Greeting, { seconds: number; hearts: number; gap: number }> = {
+  sniff: { seconds: 1.2, hearts: 0, gap: 0 },
+  purr: { seconds: 2.4, hearts: 1, gap: 0 },
+  rub: { seconds: 2.8, hearts: 6, gap: 0.12 },
+  roll: { seconds: 3.6, hearts: 20, gap: 0.12 },
+  // As long as the purr and the sleepy meow after it (PARTS in catSound.ts).
+  cuddle: { seconds: 5.9, hearts: 7, gap: 0.6 },
 };
 
 export function greetingFor(level: number): Greeting {
-  return level >= 4 ? 'roll' : level === 3 ? 'rub' : level === 2 ? 'purr' : 'sniff';
+  return level >= 5 ? 'cuddle' : level === 4 ? 'roll' : level === 3 ? 'rub' : level === 2 ? 'purr' : 'sniff';
+}
+
+/** The person using this browser clicked the cat, to call it over. A new `id` is a new call. */
+export interface CatCall {
+  id: number;
+  username: string;
+}
+
+/** Whether the cat comes when this person calls it. Strangers can't, and a sleeping cat stays asleep. */
+export function comesTo(pet: PetShown, username: string): boolean {
+  return pet.mood !== 'sleeping' && (pet.levels.get(username) ?? 1) >= 2;
+}
+
+/** What the cat says to someone who called it. Friends just get its company. */
+export type CatVoice = 'meow' | 'mew' | 'purr';
+
+export function voiceFor(level: number): CatVoice | null {
+  return level >= 5 ? 'purr' : level === 4 ? 'mew' : level === 3 ? 'meow' : null;
 }
 
 // How much likelier the cat is to visit someone at each level than a stranger.
-const VISIT_WEIGHT = [1, 1, 2, 4, 8];
+const VISIT_WEIGHT = [1, 1, 2, 4, 8, 12];
 
 /** Who the cat visits next, or null to just wander. It goes to people it likes more often. */
 export function pickVisit(usernames: readonly string[], levels: ReadonlyMap<string, number>, random: () => number = Math.random): string | null {

@@ -150,8 +150,10 @@ export function createOfficeCat(size: number): OfficeCat3D {
       ear.rotation.x = sad ? -0.7 : 0;
       ear.position.y = sad ? 0.45 : 0.55;
     }
-    for (const eye of eyes) eye.visible = pose !== 'sleep';
-    for (const line of shut) line.visible = pose === 'sleep';
+    // Asleep, or purring against its favourite person.
+    const closed = pose === 'sleep' || (pose === 'sit' && greeting === 'cuddle');
+    for (const eye of eyes) eye.visible = !closed;
+    for (const line of shut) line.visible = closed;
     inner.scale.setScalar(scale());
     label.position.set(0, (pose === 'sleep' ? 1.3 : pose === 'walk' ? 2.3 : 2.6) * scale(), 0);
   }
@@ -209,7 +211,15 @@ export function createOfficeCat(size: number): OfficeCat3D {
       const ease = Math.min(1, g / 0.5);
       if (greeting === 'sniff') head.rotation.x = 0.25 * ease + Math.sin(time * 16) * 0.05;
       else if (greeting === 'purr') inner.position.x = Math.sin(time * 45) * 0.025 * scale();
-      else if (greeting === 'rub') {
+      else if (greeting === 'cuddle') {
+        // Settles down low with its eyes shut, head nestling slowly, and purrs.
+        inner.position.x = Math.sin(time * 45) * 0.018 * scale();
+        inner.rotation.z = 0.08 * ease;
+        body.scale.y *= 1 - 0.1 * ease;
+        head.position.y = 1.55 - 0.14 * ease;
+        head.rotation.x = 0.16 * ease;
+        head.rotation.z = (0.2 + Math.sin(g * 1.6) * 0.09) * ease;
+      } else if (greeting === 'rub') {
         // Leans on them, first with one cheek and then the other.
         inner.position.x = Math.sin(g * 5) * 0.35 * ease * scale();
         inner.rotation.z = Math.sin(g * 5) * 0.28 * ease;

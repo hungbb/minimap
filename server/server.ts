@@ -42,6 +42,7 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg',
 };
 
 // React decides which page to show, so these all serve the same file.
