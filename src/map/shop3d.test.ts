@@ -59,6 +59,20 @@ test('character sets add clothes and back pieces and leave room above the head f
   for (const { slot, id } of ITEMS) {
     if (slot === 'back' || slot === 'outfit') assert.ok(meshes(character({ [slot]: id })) > plain, id);
   }
+  // The wings themselves, not what they shed, stay off the floor and close to the body.
+  for (const back of ['angelpremium', 'butterflypremium']) {
+    const group = character({ back: 'back.' + back });
+    for (let time = 0; time < 6; time += 0.2) {
+      animateWear(group, time);
+      group.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      group.children.find((part) => part.name === 'wings')!.traverse((part) => {
+        if (part instanceof THREE.Mesh) box.union(new THREE.Box3().setFromObject(part));
+      });
+      const { min, max } = box;
+      assert.ok(min.x > -2.8 && max.x < 2.8 && min.y > 0 && max.y < 3.6, `${back} ${min.y} ${max.y}`);
+    }
+  }
   for (const head of ['kendo', 'courier', 'sleepmask', 'chef', 'straw']) {
     const wear = { head: 'head.' + head };
     const { max } = new THREE.Box3().setFromObject(character(wear));

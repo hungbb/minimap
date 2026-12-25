@@ -135,6 +135,8 @@ export const ITEMS: Item[] = [
     ['back', 'cape', 'Hero cape', 350, 2],
     ['back', 'wings', 'Angel wings', 450, 2],
     ['back', 'butterfly', 'Butterfly wings', 600, 3, 'The wings flap'],
+    ['back', 'angelpremium', 'Angel wings Premium', 1200, 4, 'Sheds shimmering star dust'],
+    ['back', 'butterflypremium', 'Butterfly wings Premium', 1400, 4, 'Sheds golden pollen'],
     ['back', 'shinai', 'Bamboo shinai', 250, 2],
     ['back', 'boba', 'Boba delivery box', 300, 2],
     ['back', 'fish', 'Fish bolster', 250, 2],
