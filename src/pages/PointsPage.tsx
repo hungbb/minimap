@@ -2,7 +2,7 @@
 // last few days and hand changes.
 import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
-import { pointsText, workdaysText, type PointsMe, type PointsView } from '../../shared/points.ts';
+import { pointsText, rateOf, workdaysText, type PointsMe, type PointsView } from '../../shared/points.ts';
 import type { ShopMe } from '../../shared/shop.ts';
 import { PurchaseList } from '../components/PurchaseList.tsx';
 import { SheetNav } from '../components/SheetNav.tsx';
@@ -89,8 +89,9 @@ export function PointsPage() {
   }, [auth]);
 
   const nameOf = (name: string) => state?.users.find((u) => u.username === name)?.nickname ?? 'a former member';
-  const offices = view && state ? view.settings.offices.map((id) => placeName(state.places, id)) : [];
-  const officeText = offices.length ? offices.join(' or ') : 'the office';
+  const roomName = (id: string) => placeName(state?.places ?? [], id);
+  const earning = view?.settings.rates.filter((r) => r.perHour > 0) ?? [];
+  const earningText = earning.map((r) => roomName(r.place)).join(' or ');
   const mine = view?.board.find((line) => line.username === username);
   const myDays = view?.history.flatMap((d) => d.lines.filter((l) => l.username === username).map((l) => ({ day: d.day, ...l }))) ?? [];
 
@@ -119,17 +120,19 @@ export function PointsPage() {
                   +{pointsText(mine.pending)} earned today so far, added to your balance at {view.settings.end}.
                 </PanelHint>
               )}
-              {me && !me.inOffice && !me.atHome && (
+              {me && !me.earningIn && earning.length > 0 && (
                 <PanelHint style={{ margin: '8px 0 0' }}>
-                  {me.checkedIn ? `You’re checked in. Move to ${officeText} to earn points.` : `Check in on My status. ${officeText} earns points.`}
+                  {me.checkedIn ? `You’re checked in. Move to ${earningText} to earn points.` : `Check in to ${earningText} on My status to earn points.`}
                 </PanelHint>
               )}
-              {me?.inOffice && (
-                <PanelHint style={{ margin: '8px 0 0' }}>You’re in {officeText} ({minutesText(me.minutesToday)} counted today).</PanelHint>
-              )}
-              {me?.atHome && (
+              {me?.earningIn && (
                 <PanelHint style={{ margin: '8px 0 0' }}>
-                  You’re working from home, which earns {view.settings.wfhPercent}% of the office’s points ({minutesText(me.homeMinutesToday)} counted today).
+                  You’re checked in to {roomName(me.earningIn)}, which earns {pointsText(rateOf(view.settings, me.earningIn))} an hour.
+                </PanelHint>
+              )}
+              {me && me.minutes.length > 0 && (
+                <PanelHint style={{ margin: '8px 0 0' }}>
+                  Counted today: {me.minutes.map((m) => `${roomName(m.place)} ${minutesText(m.minutes)}`).join(', ')}.
                 </PanelHint>
               )}
             </>
@@ -142,10 +145,18 @@ export function PointsPage() {
           <h2 id="rules">How it works</h2>
           <List>
             <li>
-              {pointsText(view.settings.perHour)} for each hour in {officeText}, {view.settings.start} to {view.settings.end},{' '}
-              {workdaysText(view.settings.workdays)}, up to {view.settings.dailyCapHours} hours a day.
+              Each hour from {view.settings.start} to {view.settings.end}, {workdaysText(view.settings.workdays)}, earns points in these rooms:
+              <List>
+                {earning.map((r) => (
+                  <li key={r.place}>
+                    {roomName(r.place)}: {pointsText(r.perHour)}
+                  </li>
+                ))}
+              </List>
             </li>
-            {view.settings.wfhPercent > 0 && <li>Work from home earns {view.settings.wfhPercent}% of that, and its hours count towards the same daily limit.</li>}
+            <li>
+              Up to {view.settings.dailyCapHours} hours a day count, from all rooms together, starting with the ones that earn the most.
+            </li>
             {view.settings.missPenalty > 0 && (
               <li>
                 Not checking in at all on a workday costs {pointsText(view.settings.missPenalty)}. Work from home, Out of Office and Off all

@@ -1,5 +1,6 @@
 // The 3D map: React draws the controls and badges around a three.js scene.
 import { officeAssembly } from '../lib/assembly.ts';
+import { RoomRate } from '../components/RoomRate.tsx';
 import { AssemblePlay } from '../components/AssemblyDecor.tsx';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
@@ -235,7 +236,7 @@ interface Map3DProps extends MapProps {
 }
 
 export default function Map3D({
-  state,
+  state, rates,
   isDimmed,
   selected,
   focus,
@@ -536,7 +537,7 @@ export default function Map3D({
         createPortal(
           <ZoneLabel style={attendance.unlocked && officeIds.has(zone.id) && zone.count>0 ? {background:'#fff0bf',borderColor:'#bd913c'} : undefined}>
             <span>{zone.name}</span>
-            <ZoneLabelCount>{zone.count}</ZoneLabelCount>
+            <ZoneLabelCount>{zone.count}</ZoneLabelCount> <RoomRate rates={rates} place={zone.id} />
             {isFestive(season) && <Holly />}
             {/* Main Office's own trim at Tết is the câu đối on its back wall, under this name. */}
             {isTet(season) && zone.id !== state.places[0]?.id && <MaiSprig />}

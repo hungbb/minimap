@@ -33,8 +33,8 @@ export function CardPoints({ user, points, login }: CardPointsProps) {
   const own = login?.username === user.username;
 
   const line = points?.board.find((l) => l.username === user.username);
-  // A rate and a penalty of 0 is how the admin turns points off.
-  const off = points && !points.settings.perHour && !points.settings.missPenalty;
+  // Rates and a penalty of 0 is how the admin turns points off.
+  const off = points && points.settings.rates.every((r) => !r.perHour) && !points.settings.missPenalty;
   if (!points || off || !line || !user.claimed) return null;
 
   return (

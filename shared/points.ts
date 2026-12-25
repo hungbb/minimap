@@ -1,16 +1,20 @@
 // Reward points: the rules the server and the browser share. People earn points for the time
-// they spend in an earning office (by default the first office on the map) during office hours
-// on workdays, up to a daily cap, like pay by the hour. Time at Work from home earns a share of
-// that, set by the admin. The day's points go into the balance by
-// themselves when office hours end, so nobody has to do anything to get them.
+// they spend in a room during office hours on workdays, up to a daily cap, like pay by the hour.
+// The admin sets what an hour in each room earns, and 0 means nothing. The day's points go into
+// the balance by themselves when office hours end, so nobody has to do anything to get them.
 // On a workday, someone who never checks in loses points. A balance never goes below zero. A day
 // when nobody checks in at all costs nobody anything, so holidays and closures need no setup.
 
-export interface PointsSettings {
-  /** Points for each hour in an earning office. */
+export interface RoomRate {
+  /** An office's id, or `wfh`, `out` or `off`. */
+  place: string;
+  /** Points for each hour there. 0 means nothing. */
   perHour: number;
-  /** What an hour at Work from home earns, as a percentage of an hour in the office. 0 means nothing. */
-  wfhPercent: number;
+}
+
+export interface PointsSettings {
+  /** What an hour in each room earns, in map order. */
+  rates: RoomRate[];
   /** Hours a day that can earn, at most. */
   dailyCapHours: number;
   /** Points lost on a workday without a check-in. */
@@ -20,8 +24,6 @@ export interface PointsSettings {
   end: string;
   /** Days that earn and can cost points: 0 is Sunday, 6 is Saturday. */
   workdays: number[];
-  /** Ids of the offices that earn. Empty means the first office on the map. */
-  offices: string[];
 }
 
 /** One person's line in a closed day. */
@@ -57,29 +59,29 @@ export interface PointsView {
   adjustments: Adjustment[];
 }
 
-/** What only the person sees about their own stay in the office. */
+/** What only the person sees about their own day. */
 export interface PointsMe {
-  /** In an earning office now. */
-  inOffice: boolean;
-  /** Minutes in the office counted today so far, before the cap. */
-  minutesToday: number;
-  /** At Work from home now, while that earns. */
-  atHome: boolean;
-  /** Minutes at Work from home counted today so far, before the cap and the lower rate. */
-  homeMinutesToday: number;
+  /** The room they are in now, while it earns. */
+  earningIn: string | null;
+  /** Minutes counted today so far in each room, before the cap. */
+  minutes: { place: string; minutes: number }[];
   checkedIn: boolean;
 }
 
 export const DEFAULT_SETTINGS: PointsSettings = {
-  perHour: 10,
-  wfhPercent: 50,
+  rates: [],
   dailyCapHours: 8,
   missPenalty: 20,
   start: '07:00',
   end: '19:00',
   workdays: [1, 2, 3, 4, 5],
-  offices: [],
 };
+
+/** Rooms every map has besides its offices. People who haven't checked in are in no room. */
+const FIXED_ROOMS = ['wfh', 'out', 'off'];
+/** What rooms earn until the admin sets it: the first office most, other offices the same as Work from home. */
+const MAIN_RATE = 10;
+const HOME_RATE = 5;
 
 export const MAX_PER_HOUR = 1000;
 export const MAX_PENALTY = 10_000;
@@ -97,12 +99,38 @@ export function minuteOf(time: string): number {
 
 const isWhole = (value: unknown, max: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max;
 
+/** Every room someone can check in to, in map order. */
+function roomsOf(places: readonly string[]): string[] {
+  return [...places, ...FIXED_ROOMS];
+}
+
+/** A rate for every room on the map: the one that was set, or else its default. */
+export function roomRates(rates: readonly RoomRate[], places: readonly string[]): RoomRate[] {
+  return roomsOf(places).map((place) => {
+    const set = rates.find((r) => r.place === place);
+    const usual = place === places[0] ? MAIN_RATE : place === 'wfh' || places.includes(place) ? HOME_RATE : 0;
+    return { place, perHour: set?.perHour ?? usual };
+  });
+}
+
+/** What an hour in a room earns. Nothing for no room, or one that is no longer on the map. */
+export function rateOf(settings: Pick<PointsSettings, 'rates'>, place: string | null): number {
+  return settings.rates.find((r) => r.place === place)?.perHour ?? 0;
+}
+
 /** Settings from a request or a file, or an error message for the first thing that is wrong. */
 export function cleanSettings(value: unknown, places: readonly string[]): PointsSettings | string {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'Send the settings as an object.';
   const v = value as Record<string, unknown>;
-  if (!isWhole(v.perHour, MAX_PER_HOUR)) return `Points an hour must be a whole number from 0 to ${MAX_PER_HOUR}.`;
-  if (!isWhole(v.wfhPercent, 100)) return 'The Work from home rate must be a whole number from 0 to 100.';
+  if (!Array.isArray(v.rates)) return 'Set the points an hour for each room.';
+  const rooms = roomsOf(places);
+  const rates: RoomRate[] = [];
+  for (const r of v.rates as (Partial<RoomRate> | null)[]) {
+    const { place, perHour } = r ?? {};
+    if (typeof place !== 'string' || !rooms.includes(place) || rates.some((x) => x.place === place)) return 'Set one rate for each room on the map.';
+    if (!isWhole(perHour, MAX_PER_HOUR)) return `Points an hour must be a whole number from 0 to ${MAX_PER_HOUR}.`;
+    rates.push({ place, perHour });
+  }
   if (!isWhole(v.dailyCapHours, 24) || v.dailyCapHours === 0) return 'The daily cap must be 1 to 24 hours.';
   if (!isWhole(v.missPenalty, MAX_PENALTY)) return `The penalty must be a whole number from 0 to ${MAX_PENALTY}.`;
   if (typeof v.start !== 'string' || !TIME.test(v.start) || typeof v.end !== 'string' || !TIME.test(v.end)) {
@@ -110,45 +138,35 @@ export function cleanSettings(value: unknown, places: readonly string[]): Points
   }
   if (minuteOf(v.end) <= minuteOf(v.start)) return 'Office hours must end after they start.';
   if (!Array.isArray(v.workdays) || !v.workdays.every((d) => isWhole(d, 6))) return 'Workdays must be numbers from 0 (Sunday) to 6.';
-  if (!Array.isArray(v.offices) || !v.offices.every((id) => typeof id === 'string' && places.includes(id))) {
-    return 'Pick offices that are on the map.';
-  }
   return {
-    perHour: v.perHour,
-    wfhPercent: v.wfhPercent,
+    rates: roomRates(rates, places),
     dailyCapHours: v.dailyCapHours,
     missPenalty: v.missPenalty,
     start: v.start,
     end: v.end,
     workdays: [...new Set(v.workdays as number[])].sort(),
-    offices: [...new Set(v.offices as string[])],
   };
 }
 
-/** The offices that earn: the chosen ones still on the map, or the first office. */
-export function earningOffices(settings: Pick<PointsSettings, 'offices'>, places: readonly string[]): string[] {
-  const chosen = settings.offices.filter((id) => places.includes(id));
-  if (chosen.length) return chosen;
-  return places.length ? [places[0]!] : [];
-}
+type Rates = Pick<PointsSettings, 'rates' | 'dailyCapHours'>;
 
-type Rates = Pick<PointsSettings, 'perHour' | 'wfhPercent' | 'dailyCapHours'>;
-
-/** Minutes counted on one day, by where they were spent. */
-export interface WorkedMinutes {
-  office: number;
-  home: number;
-}
+/** Minutes counted on one day, by the room they were spent in. */
+export type WorkedMinutes = ReadonlyMap<string, number>;
 
 /**
- * Points for one day. The cap is on hours, not points, so a full day at home earns exactly its
- * share of a full day in the office. Office time fills the cap first, as it is worth the most.
+ * Points for one day. The cap is on hours, not points, so a full day in a room earns exactly
+ * that room's rate for each hour. Time in the best-paid rooms fills the cap first.
  */
-export function pointsFor({ office, home }: WorkedMinutes, settings: Rates): number {
-  const cap = settings.dailyCapHours * 60;
-  const inOffice = Math.min(office, cap);
-  const atHome = Math.min(home, cap - inOffice);
-  return Math.floor(((inOffice * 100 + atHome * settings.wfhPercent) * settings.perHour) / 6000);
+export function pointsFor(worked: WorkedMinutes, settings: Rates): number {
+  let left = settings.dailyCapHours * 60;
+  let sum = 0;
+  const byRate = [...worked].map(([place, minutes]) => ({ minutes, perHour: rateOf(settings, place) })).sort((a, b) => b.perHour - a.perHour);
+  for (const { minutes, perHour } of byRate) {
+    const counted = Math.min(minutes, left);
+    sum += counted * perHour;
+    left -= counted;
+  }
+  return Math.floor(sum / 60);
 }
 
 /** A balance after a change, never below zero. */
