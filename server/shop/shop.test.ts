@@ -58,6 +58,37 @@ test('buying takes the points, puts the item on, and is kept in its own file', a
   assert.deepEqual((await api('GET', '/api/shop')).json, { equipped: [['lan', { eyes: 'eyes.sparkle' }]] });
 });
 
+test('the character sets, football shirts and office desk items can be bought separately and mixed after a restart', async (t) => {
+  const { api, join, balance, restart } = await setup(t);
+  const lan = await join('lan', 6160);
+  const prices = {
+    head: { kendo: 250, courier: 100, sleepmask: 80, chef: 120, straw: 100 },
+    outfit: { kendo: 300, courier: 150, pajamas: 150, apron: 150, island: 150, alnassr7: 450, manutd8: 450, miami10: 450 },
+    back: { shinai: 250, boba: 300, fish: 250, pan: 250, duck: 300 },
+    meal: { squid: 150, fruit: 120, noodles: 80, rice: 60, ricepaper: 100, snails: 120 },
+    drink: { boba: 80, energy: 60, icedtea: 30, coffee: 120, kumquat: 60, coconut: 100 },
+    gadget: { painrelief: 40, cigarettes: 50, pig: 200, oil: 40, chicken: 150, speaker: 150, crab: 200 },
+  };
+  for (const [slot, items] of Object.entries(prices)) {
+    for (const [key, price] of Object.entries(items)) {
+      const item = `${slot}.${key}`;
+      const { status, json } = await api('POST', '/api/shop/buy', { item }, lan);
+      assert.equal(status, 200, item);
+      assert.equal(json.purchases[0].paid, price, item);
+      assert.equal(json.equipped[slot], item);
+    }
+  }
+  assert.equal(await balance('lan'), 0);
+  await restart();
+  const equipped = {
+    head: 'head.kendo', outfit: 'outfit.pajamas', back: 'back.boba',
+    meal: 'meal.squid', drink: 'drink.boba', gadget: 'gadget.pig',
+  };
+  const { json } = await api('PATCH', '/api/shop/me', { equipped }, lan);
+  assert.equal(json.owned.length, 37);
+  assert.deepEqual(json.equipped, equipped);
+});
+
 test('nobody buys twice, buys what they cannot afford, or buys what is not sold', async (t) => {
   const { api, join, balance } = await setup(t);
   const lan = await join('lan', 100);

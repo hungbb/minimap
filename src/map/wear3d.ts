@@ -4,9 +4,11 @@
 // lib/facePaint.ts.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BODY_CENTER_Y, BODY_RADIUS, BODY_SCALE_Y, BODY_SCALE_Z, surfacePoint } from '../lib/drawing.ts';
+import { BODY_CENTER_Y, BODY_RADIUS, BODY_SCALE_Y, BODY_SCALE_Z, pointPairs, surfacePoint } from '../lib/drawing.ts';
 import { CLOTHES_SCALE, CLOTHES_TOP_ANGLE } from '../lib/facePaint.ts';
+import { JERSEYS } from '../lib/shopArt.ts';
 import type { CharacterTools } from './character3d.ts';
+import { shopParts } from './shopParts3d.ts';
 import type { Effect3D } from './wearFx3d.ts';
 
 const INK = 0x2a2657;
@@ -51,6 +53,7 @@ export interface Worn {
   whiskers: string | null;
   nose: string | null;
   outfit: string | null;
+  back: string | null;
   /** The fund's suit, bow tie and monocle, worn over anything from the shop. */
   fundSuit: boolean;
   fundBowtie: boolean;
@@ -59,7 +62,7 @@ export interface Worn {
 
 /** Whether these clothes cover the lower body, so what the fund paints there must sit on top of them. */
 export function coversBody(worn: Worn): boolean {
-  return worn.fundSuit || worn.outfit === 'hoodie' || worn.outfit === 'suit' || worn.outfit === 'aodai';
+  return worn.fundSuit || (worn.outfit !== null && worn.outfit !== 'bowtie' && worn.outfit !== 'scarf');
 }
 
 /** Adds everything in `worn` to the character. Returns the parts that move. */
@@ -118,10 +121,66 @@ export function addWorn(inner: THREE.Group, worn: Worn, { mat, mesh }: Character
     }
   };
 
+  const jersey = JERSEYS[worn.outfit ?? ''];
   if (worn.fundSuit) {
     cloth(INK, 0.75);
     collar(CLOTHES_TOP_ANGLE, 0.07, INK);
     lapels(INK, 8.5);
+  } else if (jersey) {
+    const trim = parseInt(jersey.trim.slice(1), 16);
+    cloth(parseInt(jersey.color.slice(1), 16));
+    collar(CLOTHES_TOP_ANGLE, 0.045, trim);
+    // Rotate the markings half a turn so the number reads correctly from behind.
+    for (const side of [1, -1]) {
+      for (const digit of jersey.digits) {
+        let previous: THREE.Vector3 | undefined;
+        for (const [x, y] of pointPairs(digit)) {
+          // Leave space for the raised collar above the number.
+          const point = onBody(new THREE.Object3D(), x, y + 1, 0.072).position;
+          point.x *= side;
+          point.z *= side;
+          if (previous) rod(previous, point, 0.044, trim);
+          add(still, new THREE.SphereGeometry(0.044, 8, 6), trim, point.x, point.y, point.z);
+          previous = point;
+        }
+      }
+      cord([[32 + side * 18, 48.5], [32 + side * 16, 52], [32 + side * 13, 56]], 0.07, 0.072, trim);
+    }
+  } else if (worn.outfit === 'kendo') {
+    cloth(0x384776);
+    collar(CLOTHES_TOP_ANGLE + 0.1, 0.13, 0x212a45);
+    collar(CLOTHES_TOP_ANGLE, 0.04, 0xffcc7a);
+    for (const side of [-1, 1]) cord([[32 + side * 5, 54], [32 + side * 6, 58]], 0.06, 0.043, INK);
+  } else if (worn.outfit === 'courier') {
+    cloth(0x20b59c);
+    for (const side of [-1, 1]) {
+      cord([[32 + side * 19, 50], [32 + side * 13, 52], [32 + side * 7, 54]], 0.06, 0.078, 0xeaff87);
+    }
+    cord([[32, 48], [32, 53], [32, 58]], 0.06, 0.04, INK);
+  } else if (worn.outfit === 'pajamas') {
+    cloth(0x95dbf2);
+    for (const x of [19, 26, 38, 45]) cord([[x, 48.5], [x, 52], [x, 56]], 0.06, 0.05, WHITE);
+    cord([[19, 48], [26, 52], [32, 48], [38, 52], [45, 48]], 0.08, 0.065, WHITE);
+    onBody(add(still, new THREE.SphereGeometry(0.09, 10, 8), 0xf2b631), 32, 54, 0.08);
+  } else if (worn.outfit === 'apron') {
+    cloth(0xfc5656);
+    const egg = onBody(new THREE.Group(), 32, 52.5, 0.06);
+    still.add(egg);
+    add(egg, new THREE.SphereGeometry(0.2, 14, 10), WHITE).scale.set(1.6, 1, 0.35);
+    add(egg, new THREE.SphereGeometry(0.11, 10, 8), 0xffb326, 0, 0, 0.07);
+  } else if (worn.outfit === 'island') {
+    cloth(0x1fb7b2);
+    cord([[26, 48], [32, 54], [38, 48]], 0.06, 0.04, 0x12666f);
+    for (const x of [21, 43]) {
+      const flower = onBody(new THREE.Group(), x, 51, 0.06);
+      still.add(flower);
+      for (const turn of [0, Math.PI / 2]) {
+        const petals = add(flower, new THREE.SphereGeometry(0.07, 10, 8), WHITE);
+        petals.scale.set(3, 1, 0.5);
+        petals.rotation.z = turn;
+      }
+      add(flower, new THREE.SphereGeometry(0.075, 10, 8), 0xf2b631, 0, 0, 0.04);
+    }
   } else if (worn.outfit === 'hoodie') {
     cloth(0x7d6bff);
     collar(CLOTHES_TOP_ANGLE, 0.1, 0x9485ff);
@@ -237,11 +296,57 @@ export function addWorn(inner: THREE.Group, worn: Worn, { mat, mesh }: Character
     add(still, new THREE.SphereGeometry(0.045, 8, 6), WHITE, -0.07, 1.42, 1.56);
   }
 
+  if (worn.back) addBackPiece(still, worn.back, mesh);
   for (const part of joined(still, mesh)) inner.add(part);
   return effects;
 }
 
 // ---- On the back --------------------------------------------------------
+
+// These stay fixed to the body, so their meshes can be joined with the clothes.
+function addBackPiece(inner: THREE.Group, back: string, mesh: CharacterTools['mesh']) {
+  if (back === 'shinai') {
+    const sword = shopParts(inner, mesh).group(0, 1.43, -1.24);
+    sword.rotation.z = -1;
+    const { cylinder } = shopParts(sword, mesh);
+    cylinder(0xefb868, 0, -0.34, 0, 0.13, 0.11, 3.32);
+    cylinder(0xfff8ed, 0, 1.73, 0, 0.135, 0.135, 0.86);
+    for (const y of [1.54, 1.78, 2.02]) cylinder(0x9f9cb4, 0, y, 0, 0.14, 0.14, 0.055);
+    cylinder(0xb3673c, 0, 1.38, 0, 0.4, 0.4, 0.1);
+  } else if (back === 'boba') {
+    const { cylinder, box, ball } = shopParts(inner, mesh);
+    box(0x189783, 0, 1, -1.22, 3.48, 1.23, 0.88);
+    box(0xaaffaf, 0, 0.83, -1.22, 3.5, 0.12, 0.9);
+    for (const side of [-1, 1]) {
+      const x = side * 1.41;
+      cylinder(0xfcc47b, x, 1.86, -1.2, 0.34, 0.28, 0.55);
+      cylinder(0xfffefa, x, 2.15, -1.2, 0.37, 0.37, 0.08);
+      cylinder(0xf84e8a, x, 2.4, -1.2, 0.065, 0.065, 0.56).rotation.z = 0.3;
+      for (const dx of [-0.1, 0.1]) ball(INK, x + dx, 1.74, -0.94, 0.075);
+    }
+  } else if (back === 'fish') {
+    const { ball, cylinder } = shopParts(inner, mesh);
+    ball(0xffac62, -0.17, 1.1, -1.14, 1.87, 0.64, 0.52);
+    ball(INK, -1.72, 1.22, -0.87, 0.09);
+    cylinder(0xff9447, 1.62, 1.1, -1.14, 0.68, 0.06, 0.79).rotation.z = -Math.PI / 2;
+  } else if (back === 'pan') {
+    const pan = shopParts(inner, mesh).group(0, 1.22, -1);
+    pan.rotation.z = -0.45;
+    const { cylinder, box } = shopParts(pan, mesh);
+    box(0xce784d, 0.91, 0, 0, 2.35, 0.25, 0.2);
+    cylinder(0x768299, -1.21, 0, 0, 0.89, 0.75, 0.26).rotation.x = Math.PI / 2;
+    cylinder(0x49546e, -1.21, 0, 0.13, 0.72, 0.72, 0.03).rotation.x = Math.PI / 2;
+  } else if (back === 'duck') {
+    const { add, ball } = shopParts(inner, mesh);
+    const ring = add(new THREE.TorusGeometry(1.5, 0.36, 8, 24), 0xffd444, 0, 0.96, -1.2);
+    ring.rotation.x = Math.PI / 2;
+    ring.scale.y = 0.57;
+    ball(0xffdc51, -1.57, 1.57, -1.07, 0.48, 0.54, 0.46);
+    ball(INK, -1.78, 1.68, -0.67, 0.08);
+    ball(0xff9040, -2, 1.49, -0.91, 0.31, 0.13, 0.28);
+    ball(0xffd444, 1.71, 1.19, -1.18, 0.21, 0.43, 0.26).rotation.z = -0.57;
+  }
+}
 
 const CAPE_COLUMNS = 12;
 const CAPE_ROWS = 8;
@@ -321,7 +426,7 @@ function createWings(kind: 'wings' | 'butterfly', { mat, mesh }: CharacterTools)
   };
 }
 
-/** What someone wears on their back, or null. */
+/** Moving back pieces need their own geometry and animation. */
 export function createBack(back: string | null, tools: CharacterTools): Effect3D | null {
   if (back === 'cape') return createCape(tools);
   if (back === 'wings' || back === 'butterfly') return createWings(back, tools);

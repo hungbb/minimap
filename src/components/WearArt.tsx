@@ -23,6 +23,42 @@ function Star({ x, y, r, delay = 0 }: { x: number; y: number; r: number; delay?:
 
 /** Headwear drawn over the head. Cat ears are behind it, so they are in HEAD_BEHIND. */
 export const HEAD_ART: Record<string, ReactNode> = {
+  kendo: (
+    <g stroke={INK} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 35Q6 4 32 4T55 35L61 43L52 48L49 28Q32 17 15 28L12 48 3 43Z" fill="#394f7a" />
+      <path d="M13 32Q14 19 32 19T51 32L49 41Q32 50 15 41Z" fill="none" stroke="#ac363f" strokeWidth="2.7" />
+      <path d="M16 28H48M14 32H50M15 40H49M18 43H46M29 22V44M35 22V44M21 24V32M43 24V32" fill="none" stroke="#7887a7" strokeWidth="1.5" />
+      <path d="M26 9q6-3 13 0" stroke="#8095af" fill="none" strokeWidth="2" />
+    </g>
+  ),
+  courier: (
+    <g stroke={INK} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 25Q11 6 32 6T55 25L53 34H49L46 25H18L15 34H11Z" fill="#32c9a4" />
+      <path d="M32 8v12" stroke="white" strokeWidth="5" />
+      <rect x="13" y="16" width="38" height="10" rx="4" fill="#b5ebff" strokeWidth="2.3" />
+      <path d="M19 22l3-3m3 3 3-3" stroke="white" strokeWidth="2" />
+    </g>
+  ),
+  sleepmask: (
+    <g stroke={INK} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 24Q9 11 23 11H41Q55 11 52 24Q48 33 39 28L32 24L25 28Q16 33 12 24Z" fill="#bc9bfa" />
+      <path d="M18 19q4 5 9 0m10 0q4 5 9 0" fill="none" strokeWidth="2" />
+    </g>
+  ),
+  chef: (
+    <g stroke={INK} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14 17Q2 12 10 2Q13-2 21 0Q32-13 43 0Q58-2 57 9Q57 15 50 17V24H14Z" fill="#fffefa" />
+      <path d="M15 19H49" stroke="#f65859" strokeWidth="4" />
+    </g>
+  ),
+  straw: (
+    <g stroke={INK} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14 22L18 7Q32 1 46 7L50 22Z" fill="#ffce72" />
+      <path d="M16 16H48" stroke="#ce873a" strokeWidth="1.7" />
+      <ellipse cx="32" cy="23" rx="30" ry="5" fill="#ffda82" />
+      <path d="M47 19l-6-5v10l6-4 7 4v-9Z" fill="#ff695d" strokeWidth="1.8" />
+    </g>
+  ),
   hat: (
     <>
       <rect x="18" y="1" width="28" height="13" rx="2" fill={INK} />
@@ -83,6 +119,57 @@ const WING = '#ff7fd0';
 
 /** Things on the back, drawn behind the body. */
 export const BACK_ART: Record<string, ReactNode> = {
+  shinai: (
+    <g stroke={INK} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+      <g transform="rotate(46 32 37)">
+        <rect x="29" y="-4" width="6" height="80" rx="2" fill="#efb868" />
+        <rect x="29" y="-6" width="6" height="18" rx="2" fill="#fff8ed" />
+        <path d="M30-2h4m-4 4h4m-4 4h4" stroke="#9f9cb4" strokeWidth="1.5" />
+        <rect x="23" y="6" width="18" height="4" rx="2" fill="#b3673c" />
+        <path d="M30 69h4" stroke="#fff3d2" />
+      </g>
+    </g>
+  ),
+  boba: (
+    <g stroke={INK} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="-1" y="27" width="66" height="29" rx="5" fill="#189783" />
+      <path d="M0 47h64" stroke="#aaffaf" />
+      {[0, 49].map((x) => (
+        <g key={x} transform={`translate(${x} 0)`}>
+          <path d="M6 26L2 13" stroke="#f84e8a" strokeWidth="3" />
+          <path d="M0 23h15l-2 16H2Z" fill="#fcc47b" strokeWidth="2" />
+          <path d="M-1 23h17" strokeWidth="4" />
+          <path d="M4 35h1m3 0h1" strokeWidth="2" />
+        </g>
+      ))}
+    </g>
+  ),
+  fish: (
+    <g stroke={INK} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 30Q-7 34-5 44T10 55L54 51L68 58L65 44L70 32L54 37Z" fill="#ffac62" />
+      <circle cx="2" cy="41" r="1.6" fill={INK} stroke="none" />
+      <path d="M-3 47h5m59-4 4-2m-5 5 4 2" fill="none" strokeWidth="1.5" />
+    </g>
+  ),
+  pan: (
+    <g stroke={INK} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+      <g transform="rotate(26 32 40)">
+        <rect x="14" y="36" width="56" height="7" rx="3" fill="#ce784d" />
+        <path d="M49 36v7" />
+        <circle cx="11" cy="40" r="17" fill="#768299" />
+        <circle cx="11" cy="40" r="12" fill="#49546e" />
+        <path d="M4 41q0-6 5-7" stroke="#bec5d7" fill="none" strokeWidth="2" />
+      </g>
+    </g>
+  ),
+  duck: (
+    <g stroke={INK} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1 39Q-3 25 8 21Q20 17 21 40H56L68 32Q70 49 58 53H10Q-3 49 1 39Z" fill="#ffd444" />
+      <circle cx="5" cy="30" r="10" fill="#ffdc51" />
+      <path d="M1 31v1" />
+      <path d="M0 34h-8q0 6 9 4" strokeWidth="2" fill="#ff9040" />
+    </g>
+  ),
   cape: <path d="M14 30 3 59q29 7 58 0L50 30Z" fill="#e5383b" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />,
   wings: (
     <>

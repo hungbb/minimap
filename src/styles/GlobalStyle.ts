@@ -1,3 +1,4 @@
+// Shared fonts, page defaults, and animations for the map and shop.
 import { createGlobalStyle } from 'styled-components';
 import { theme } from './theme.ts';
 
@@ -62,6 +63,18 @@ export const GlobalStyle = createGlobalStyle`
   [data-wear='rise'] { animation: wear-rise 2.2s linear infinite; }
   [data-wear='spin'] { transform-origin: 50% 50%; animation: wear-spin .7s linear infinite; }
   [data-wear='steam'] { animation: wear-steam 2.1s ease-out infinite; }
+  [data-wear='drop'] { animation: wear-drop 3.2s ease-in infinite; }
+  [data-wear='blink'] { transform-origin: center; animation: wear-blink 4s ease infinite; }
+  [data-wear='wiggle'] { transform-origin: right bottom; animation: wear-wiggle 4s ease infinite; }
+  [data-wear='bob'] { transform-origin: center bottom; animation: wear-bob 3.8s ease infinite; }
+  [data-wear='sound'] { animation: wear-sound 2.8s ease infinite; }
+  [data-wear='wave'] { transform-origin: left bottom; animation: wear-wave 3.2s ease infinite; }
+  @keyframes wear-drop { 0%, 45% { opacity: 0; transform: translateY(-4px); } 60% { opacity: 1; } 78%, 100% { opacity: 0; transform: translateY(12px); } }
+  @keyframes wear-blink { 68%, 73% { transform: scaleY(1); } 70% { transform: scaleY(.06); } }
+  @keyframes wear-wiggle { 72%, 84% { transform: rotate(0); } 77% { transform: rotate(-19deg); } }
+  @keyframes wear-bob { 66%, 87% { transform: scaleY(1); } 77% { transform: scaleY(.62); } 83% { transform: scaleY(1.04); } }
+  @keyframes wear-sound { 40%, 68%, 90% { opacity: 1; } 50%, 78% { opacity: 0; } }
+  @keyframes wear-wave { 50%, 70%, 90% { transform: rotate(0); } 60%, 80% { transform: rotate(-21deg); } }
   @keyframes wear-twinkle { from { opacity: .2; transform: scale(.6); } to { opacity: 1; transform: scale(1.15); } }
   @keyframes wear-float { to { transform: translateY(-2px); } }
   @keyframes wear-flap { to { transform: scaleX(.55); } }

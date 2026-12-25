@@ -16,6 +16,7 @@ import { SKINS, wearArt } from '../lib/shopArt.ts';
 import { isAura, isGlint, SKIN_DRIFT } from '../lib/wearFx.ts';
 import { addWorn, coversBody, createBack, type Worn } from './wear3d.ts';
 import { createAura, createGlints, createSkinTexture, type Effect3D } from './wearFx3d.ts';
+import { shopParts } from './shopParts3d.ts';
 
 const INK = 0x2a2657;
 
@@ -37,12 +38,18 @@ export interface CharacterTools {
 /** A part of a worn item that moves: how, where it started, and its own offset in time. */
 export interface WearMove {
   part: THREE.Object3D;
-  kind: 'float' | 'twinkle' | 'rain' | 'orbit' | 'sway' | 'spin' | 'steam';
+  kind: 'float' | 'twinkle' | 'rain' | 'orbit' | 'sway' | 'spin' | 'steam' | 'blink' | 'wiggle' | 'drop' | 'wave' | 'bob' | 'sound';
   base: number;
   offset: number;
 }
 
-/** Moves everything on a character (or a desk) that moves: auras, skins, capes, a blink, a halo, a desk's fan. Call it every frame. */
+// A brief movement once per cycle, returning to rest between turns.
+function pulse(time: number, period: number, center: number, width: number) {
+  const distance = Math.abs((time % period) / period - center);
+  return Math.max(0, 1 - distance / width);
+}
+
+/** Move the character's accessories and the things on the desk. Time is in seconds. */
 export function animateWear(inner: THREE.Object3D, time: number): void {
   inner.userData.wearTime = time;
   stepEffects(inner);
@@ -59,11 +66,19 @@ export function animateWear(inner: THREE.Object3D, time: number): void {
     } else if (kind === 'orbit') part.position.set(Math.cos(t * 1.9) * 1.55, base + Math.sin(t * 4.3) * 0.25, Math.sin(t * 1.9) * 1.55);
     else if (kind === 'sway') part.rotation.z = Math.sin(t * 1.4) * 0.07;
     else if (kind === 'spin') part.rotation.z = -t * 9;
-    else {
+    else if (kind === 'steam') {
       const cycle = (t * 0.45) % 1;
       part.position.y = base + cycle * 0.6;
       part.scale.setScalar(Math.sin(cycle * Math.PI));
-    }
+    } else if (kind === 'drop') {
+      const cycle = (t % 3.2) / 3.2;
+      part.visible = cycle > 0.45 && cycle < 0.78;
+      part.position.y = base - Math.max(0, cycle - 0.6) * 0.65;
+    } else if (kind === 'blink') part.scale.y = base * (1 - 0.94 * pulse(t, 4, 0.7, 0.026));
+    else if (kind === 'wiggle') part.rotation.z = base * (1 + 0.72 * pulse(t, 4, 0.77, 0.06));
+    else if (kind === 'bob') part.scale.y = base - 0.38 * pulse(t, 3.8, 0.77, 0.08);
+    else if (kind === 'wave') part.rotation.z = 0.37 * (pulse(t, 3.2, 0.6, 0.1) + pulse(t, 3.2, 0.8, 0.1));
+    else if (kind === 'sound') part.visible = pulse(t, 2.8, 0.5, 0.09) + pulse(t, 2.8, 0.78, 0.09) < 0.5;
   }
 }
 
@@ -213,7 +228,48 @@ export function createCharacterBuilder({ ramp, mat, mesh }: CharacterTools): (in
       part.scale.y = squash;
       inner.add(part);
     };
-    if (head === 'hat') addHat(inner);
+    const { add, ball, box, cylinder } = shopParts(inner, mesh);
+    if (head === 'kendo') {
+      dome(1.28, 0.76, 0x394f7a);
+      for (const side of [-1, 1]) {
+        ball(0x394f7a, side * 1.18, 1.53, 0.22, 0.31, 0.84, 0.72).rotation.z = side * 0.19;
+      }
+      // Curve the grille out from the oval rim, leaving a gap at eye level.
+      const rim = add(new THREE.TorusGeometry(1.04, 0.068, 6, 24), 0xac363f, 0, 1.57, 1.08);
+      rim.scale.y = 0.68;
+      for (const y of [1.03, 1.76, 1.95, 2.12]) {
+        const x = 1.04 * Math.sqrt(1 - ((y - 1.57) / (1.04 * 0.68)) ** 2);
+        const arc = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(-x, y, 1.08), new THREE.Vector3(0, y, 1.84), new THREE.Vector3(x, y, 1.08),
+        );
+        add(new THREE.TubeGeometry(arc, 12, 0.035, 5), 0xbac6d9, 0, 0, 0);
+      }
+      for (const x of [-0.14, 0.14]) cylinder(0xbac6d9, x, 1.575, 1.45, 0.034, 0.034, 1.09);
+    } else if (head === 'courier') {
+      dome(1.21, 0.72, 0x32c9a4);
+      const stripe = add(new THREE.TorusGeometry(1.21, 0.09, 6, 20, Math.PI), 0xffffff, 0, 2, 0);
+      stripe.rotation.y = Math.PI / 2;
+      stripe.scale.y = 0.72;
+      ball(0xb5ebff, 0, 2.17, 0.93, 1.06, 0.28, 0.32);
+      box(0xffffff, -0.52, 2.23, 1.2, 0.09, 0.25, 0.04).rotation.z = -0.5;
+    } else if (head === 'sleepmask') {
+      add(new THREE.TorusGeometry(1.05, 0.09, 6, 24), 0x895ac4, 0, 2, 0).rotation.x = Math.PI / 2;
+      for (const side of [-1, 1]) {
+        ball(0xbc9bfa, side * 0.45, 2.12, 0.92, 0.61, 0.42, 0.25);
+        add(new THREE.TorusGeometry(0.19, 0.04, 6, 12, Math.PI), INK, side * 0.45, 2.2, 1.17).rotation.z = Math.PI;
+      }
+    } else if (head === 'chef') {
+      cylinder(0xfffefa, 0, 2.64, 0, 0.86, 0.95, 0.72);
+      cylinder(0xf65859, 0, 2.46, 0, 0.96, 0.98, 0.18);
+      for (const x of [-0.64, 0, 0.64]) ball(0xfffefa, x, x ? 3 : 3.21, 0, 0.64, 0.52, 0.84);
+    } else if (head === 'straw') {
+      cylinder(0xffda82, 0, 2.2, 0, 1.55, 1.57, 0.12);
+      cylinder(0xffce72, 0, 2.48, 0, 0.77, 0.98, 0.54);
+      cylinder(0xce873a, 0, 2.36, 0, 0.97, 1, 0.12);
+      for (const side of [-1, 1]) {
+        cylinder(0xff695d, 0.66 + side * 0.17, 2.39, 0.82, 0.19, 0.035, 0.36).rotation.z = -side * Math.PI / 2;
+      }
+    } else if (head === 'hat') addHat(inner);
     else if (head === 'cap') {
       dome(1.13, 0.62, 0xff6f6f);
       const brim = mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.07, 16), 0xff6f6f, { y: 2.1, z: 1.2 });
@@ -353,6 +409,7 @@ export function createCharacterBuilder({ ramp, mat, mesh }: CharacterTools): (in
       whiskers: wear.whiskers,
       nose: wear.nose,
       outfit: wear.outfit,
+      back: wear.back,
       fundSuit: fund.suit,
       fundBowtie: fund.bowtie,
       fundMonocle: fund.monocle,

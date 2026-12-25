@@ -5,12 +5,14 @@ import * as THREE from 'three';
 import type { Equipped } from '../../shared/shop.ts';
 import { deskOf } from '../lib/shopArt.ts';
 import type { CharacterTools, WearMove } from './character3d.ts';
+import { addDrink, addGadget, addMeal } from './deskItems3d.ts';
+import { shopParts } from './shopParts3d.ts';
 
 /** The height of the desk's top. */
 const TOP = 0.775;
 
 /**
- * A desk for someone standing at the origin and facing +z. Its moving parts (the fan, steam)
+ * A desk for someone standing at the origin and facing +z. Its moving parts
  * are in `userData.wearMoves`, for `animateWear`.
  */
 export function createDesk({ mesh }: Pick<CharacterTools, 'mesh'>, wear?: Equipped | null): THREE.Group {
@@ -24,6 +26,7 @@ export function createDesk({ mesh }: Pick<CharacterTools, 'mesh'>, wear?: Equipp
   add(new THREE.BoxGeometry(3.4, 0.25, 1.4), 0xffd9a0, 0, 0.65, 2.35);
   add(new THREE.BoxGeometry(3.1, 0.55, 0.2), 0xf0b878, 0, 0.3, 2.85);
 
+  const { group } = shopParts(desk, mesh);
   const { computer, meal, drink, gadget } = deskOf(wear);
 
   if (computer === 'laptop' || computer === 'macbook') {
@@ -68,14 +71,14 @@ export function createDesk({ mesh }: Pick<CharacterTools, 'mesh'>, wear?: Equipp
       const puff = add(new THREE.SphereGeometry(0.08, 8, 6), 0xffffff, (i - 1) * 0.22, y, 2.4, false);
       moves.push({ part: puff, kind: 'steam', base: y, offset: i * 0.75 });
     }
-  }
+  } else if (meal) addMeal(meal, group(0.02, TOP, 2.4), mesh, moves);
 
   if (drink === 'beer') {
     add(new THREE.CylinderGeometry(0.17, 0.17, 0.46, 14), 0xffc233, -0.78, TOP + 0.23, 2.45);
     add(new THREE.CylinderGeometry(0.19, 0.18, 0.1, 14), 0xffffff, -0.78, TOP + 0.5, 2.45);
     add(new THREE.SphereGeometry(0.1, 8, 6), 0xffffff, -0.73, TOP + 0.56, 2.5);
     add(new THREE.TorusGeometry(0.12, 0.035, 6, 14), 0xffe9a8, -0.98, TOP + 0.25, 2.45);
-  }
+  } else if (drink) addDrink(drink, group(-0.78, TOP, 2.45), mesh, moves);
 
   if (gadget === 'fan') {
     add(new THREE.CylinderGeometry(0.2, 0.24, 0.08, 16), 0x5cc8bd, -1.36, TOP + 0.04, 2.3);
@@ -93,7 +96,7 @@ export function createDesk({ mesh }: Pick<CharacterTools, 'mesh'>, wear?: Equipp
     blades.add(mesh(new THREE.SphereGeometry(0.07, 8, 6), 0x2a2657, { z: 0.03, shadow: false }));
     desk.add(blades);
     moves.push({ part: blades, kind: 'spin', base: 0, offset: 0 });
-  }
+  } else if (gadget) addGadget(gadget, group(-1.38, TOP, 2.29), mesh, moves);
 
   desk.userData.wearMoves = moves.length ? moves : undefined;
   return desk;

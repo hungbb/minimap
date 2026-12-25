@@ -355,16 +355,20 @@ The API: `GET /api/points` (anyone: everyone's balances and points still to be a
 |---|---|---|
 | Face | Eyes, mouths, cheeks, a clown nose, a crescent moon tattoo on the forehead | 30 to 150 |
 | Accessories | Glasses, whiskers, things on the head | 40 and up |
-| Outfits | Clothes, capes, wings | 60 to 600 |
+| Outfits | Clothes, capes, wings, and things to carry on your back | 60 to 600 |
 | Effects | Special skins and auras that shimmer, twinkle or burn | 200 to 1,000 |
-| Desk | A laptop or MacBook, banh mi or hotpot, beer, and a fan for your desk | 50 to 400 |
+| Desk | Computers, meals, drinks and gadgets such as the desk piggy and paperwork crab | 30 to 400 |
 | Name | Name frames and title banners | 60 to 1,000 |
 | Animations | Cough, feel sick, rainbow puke, sing, dance, turn into a cat | 1,200 to 3,000 |
 | Cat food | Kibble 5, Tuna can 15, Salmon sashimi 40 | 5 to 40 |
 
 A character plays its animation about every 40 seconds on the map while standing still, and when someone opens its card. Devices set to reduce motion never play them. The **Cat whisperer** title is only for people who are at least Close friends with the cat.
 
-Desk things show on your desk while you're in the Main Office, on the 2D and 3D maps. A desk holds one computer, one food, one drink and one gadget at a time.
+Try a kendo fighter, bubble tea courier, sleepy coworker, chef or beachgoer. Buy the headwear in **Accessories** and the clothes and back pieces in **Outfits**. You can mix pieces from different sets.
+
+**Outfits** also has three football shirts for 450 points each. Choose Al Nassr #7, Manchester United #8 or Inter Miami #10. Use **Turn around** in the 3D fitting room to see the number on the back.
+
+Desk things show on your desk while you're in the Main Office, on the 2D and 3D maps. A desk holds one computer, one food, one drink and one gadget at a time. Try grilled squid with a cold drink, or watch the coffee drip while the paperwork crab waves a claw. Turn on reduced motion on your device to keep them still.
 
 Team fund looks and party hats go over what someone wears.
 
