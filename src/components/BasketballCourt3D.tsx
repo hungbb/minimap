@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { createCharacterBuilder, type CharacterTools } from '../map/character3d.ts';
+import { animateWear, createCharacterBuilder, type CharacterTools } from '../map/character3d.ts';
 import { crowdSpot, nameFontSize, bannerAngle, type BasketballCast } from '../lib/basketballCast.ts';
 import type { TeamUser } from '../../shared/types.ts';
 import { COURT, FREE_THROW_Z, courtMarkings } from '../lib/basketballCourt.ts';
@@ -408,6 +408,7 @@ export default function BasketballCourt3D(props: CourtProps & { onFail: () => vo
             actor.baseY + (reduced ? 0 : Math.max(0, Math.sin(beat)) * (basketCheer ? 0.32 : 0.07));
           actor.inner.rotation.z = actor.lean + (reduced ? 0 : Math.sin(beat) * (basketCheer ? 0.1 : 0.025));
         }
+        if (!reduced) animateWear(actor.inner, performance.now() / 1000);
       }
       const flight = shot ? Math.max(0, (elapsed - shot.at) / 650) : 1;
       const flying = !!shot && flight < 1;

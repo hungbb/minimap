@@ -123,7 +123,7 @@ Paths are from the project root. Function names are given instead of line number
 | Park tree placement (stable random positions shared by both maps) | `src/lib/parkTrees.ts`, `src/lib/parkTrees.test.ts`, tree art in `src/map/decor.tsx` |
 | 2D map | `src/map/Map2D.tsx` (`ZoneRoom`, `Person`, `StreetDecor`), furniture `src/map/decor.tsx` |
 | 3D map | `src/map/Map3D.tsx` (React around the scene, 2D fallback), `src/map/scene3d.ts` (`createScene3D`: rooms, lights, weather, camera) |
-| 3D characters (map, claw machine, arcade) | `src/map/character3d.ts` |
+| 3D characters (map, claw machine, arcade, assembly) | `src/map/character3d.ts` (`createCharacterBuilder`; `animateWear` moves everything that moves, called every frame by each view unless motion is reduced; `fadeWear` for the particles; what is made for one person is freed when their body material is disposed). The rule for 3D: paint what is part of the skin (eyes, mouth, cheeks, a tattoo, the fund's patches: `src/lib/facePaint.ts`), build what is put on as real parts (`src/map/wear3d.ts`), and move effects with particles (`src/lib/wearFx.ts`, `src/map/wearFx3d.ts`) |
 | 3D wandering | `src/lib/wander.ts` |
 | Street traffic, right-side lanes, spawning, yielding, pedestrian escape strips and daylight head/rear lights | `src/lib/traffic.ts`, `traffic.test.ts`; 2D `src/map/Traffic2D.tsx` and `Map2D.tsx`; 3D `src/map/traffic3d.ts` and `scene3d.ts` (`dodgeTraffic`); reduced-motion cars use `parkedTraffic` |
 | Person badge and detail card (with `CardParty` and `CardPoints`) | `src/components/Badge.tsx`, `src/components/DetailCard.tsx` |
@@ -214,7 +214,7 @@ Paths are from the project root. Function names are given instead of line number
 | Backup part, deleted people | `server/fund/core.ts`: `feature` (`checkBackup`, `forget`) |
 | Live updates | `onChange` → `event: fund` on `/api/events`, also sent when a stream opens; `useTeamState` adds it to users with `withFund` |
 | What each tier wears (lines on the body, mouth, headwear, cloud, fly, sparkles) | `src/lib/fundLook.ts` (`fundArt`, `userFundTier`, `withFund`); `Look.fund` in `src/lib/look.ts` |
-| Drawing it | 2D: `src/components/Mochi.tsx` (`TOP_HAT`, `CROWN`, `RAIN_CLOUD`, `FLY`, `SPARKLES`, `MOUTHS`); 3D: `src/map/character3d.ts` (`addTopHat`, `addCrown`, `addFundProps`); `scene3d.ts` `designKeyOf` (redraw on change), `labelHeight` (name above the cloud); arcade `BasketballCourt.tsx` |
+| Drawing it | 2D: `src/components/Mochi.tsx` (`TOP_HAT`, `CROWN`, `RAIN_CLOUD`, `FLY`, `SPARKLES`, `MOUTHS`); 3D: `painted` lines through `src/lib/facePaint.ts`, the suit, bow tie and monocle in `src/map/wear3d.ts` (`addWorn`), the rest in `src/map/character3d.ts` (`addTopHat`, `addCrown`, `addFundProps`); `scene3d.ts` `designKeyOf` (redraw on change), `labelHeight` (name above the cloud); arcade `BasketballCourt.tsx` |
 | Admin panel, account panel, title on the card | `src/components/FundAdminPanel.tsx` (on `AdminPage.tsx`), `src/components/FundPanel.tsx` (in `MemberEditor.tsx`), `CardFund` in `DetailCard.tsx` |
 | Tests | `shared/fund.test.ts`, `server/fund/fund.test.ts` (a pretend sheet through `fetchImpl`), `src/lib/fundLook.test.ts`, the fund test in `worker/worker.test.ts` |
 
@@ -257,11 +257,11 @@ Paths are from the project root. Function names are given instead of line number
 | Live updates | `onChange` → `event: shop` on `/api/events`, also sent when a stream opens; `useTeamState` adds `wear` to users with `withWear` |
 | Page `/shop`: fitting room, items, cat food, latest purchases | `src/pages/ShopPage.tsx` (lazy in `main.tsx`), `src/components/FoodArt.tsx`, `src/components/PurchaseList.tsx` (also on `/points`) |
 | Stall on the map that opens `/shop` | `src/map/MarketStall.tsx` (`MarketStall2D`), `src/map/marketStall3d.ts` (`createMarketStall`), its spot `parkActivities().shop` in `src/lib/layout.ts`; click through `onLink` in `scene3d.ts`, link `[data-market-stall]` in `Map3D.tsx` |
-| Item art | Lines on the body, for 2D and 3D: `src/lib/shopArt.ts` (`wearArt`, `SKINS`, `headroom`, `titleOf`, `frameOf`, `animOf`); off the body in 2D: `src/components/WearArt.tsx` (moving parts: `data-wear` in `GlobalStyle.ts`), drawn by `Mochi.tsx`; in 3D: `character3d.ts` (`addHeadwear`, `addBackAndAura`, `skinTexture`, `animateWear`) |
+| Item art | Lines on the body: `src/lib/shopArt.ts` (`wearArt`, `SKINS`, `headroom`, `titleOf`, `frameOf`, `animOf`), all drawn in 2D; off the body in 2D: `src/components/WearArt.tsx` (moving parts: `data-wear` in `GlobalStyle.ts`), drawn by `Mochi.tsx`. In 3D: face items are painted from the same lines (`src/lib/facePaint.ts`: `faceStrokes`, `facePatch`, `isBlinking`; `createFace` in `character3d.ts`); headwear is `addHeadwear` in `character3d.ts`; glasses, mustache, whiskers, nose and outfits are `addWorn`, capes and wings `createBack`, in `src/map/wear3d.ts`; auras, special skins and their glints are `createAura`, `createSkinTexture` and `createGlints` in `src/map/wearFx3d.ts`, moved by the rules in `src/lib/wearFx.ts` |
 | Desk things (computer, food, drink, gadget), in the Main Office only | `src/lib/shopArt.ts` (`deskOf`, `deskWear`); 2D: `src/components/DeskArt.tsx` (`Desk`, `DeskArt`, `DeskItemPicture`), drawn by `Map2D.tsx`, the shop and the account page; 3D: `src/map/desk3d.ts` (`createDesk`), placed by `buildDesks` in `scene3d.ts`, moved by `animateWear` |
 | Name frames and titles | `src/components/Badge.tsx` (`FRAMES`, `BadgeName`, `BadgeTitle`), on both maps |
 | Animations | Times and turns: `src/lib/emotes.ts` (`EMOTE_MS`, `emoteTurn`, `untilNextTurn`); 2D: `src/components/EmoteStage.tsx`, played by `Map2D.tsx` (`useEmotePlays`), `DetailCard.tsx` and the shop; 3D: `src/map/emote3d.ts` (`startEmote`), played by `scene3d.ts` (`animateEmote`) |
-| Tests | `server/shop/shop.test.ts`, `src/lib/shopArt.test.ts` (catalog, art and animation times), the shop test in `worker/worker.test.ts`, moving old items in `server/server.test.ts` |
+| Tests | `server/shop/shop.test.ts`, `src/lib/shopArt.test.ts` (catalog, art and animation times), `src/lib/facePaint.test.ts`, `src/lib/wearFx.test.ts`, the shop test in `worker/worker.test.ts`, moving old items in `server/server.test.ts` |
 
 ### Birthdays and anniversaries
 | Feature | Code |

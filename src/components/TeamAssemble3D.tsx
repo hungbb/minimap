@@ -5,7 +5,7 @@ import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer
 import type { TeamUser } from '../../shared/types.ts';
 import { ARRIVAL_MS, FLYBY_CLOSEUP_MS, FLYBY_RETURN_MS, heroPose, heroFormation } from '../lib/assembly.ts';
 import { assemblyProp } from '../lib/assemblyProps.ts';
-import { createCharacterBuilder, type CharacterTools } from '../map/character3d.ts';
+import { animateWear, createCharacterBuilder, fadeWear, type CharacterTools } from '../map/character3d.ts';
 
 export default function TeamAssemble3D(props: {
   members: TeamUser[];
@@ -726,6 +726,9 @@ export default function TeamAssemble3D(props: {
         hero.flashMat.opacity = pose.impact ** 3;
         hero.group.scale.setScalar(pose.scale * hero.size);
         hero.inner.rotation.z = (pose.lean * Math.PI) / 180;
+        // An aura's particles can't be cut by the doorway, so they grow in as the hero steps out.
+        fadeWear(hero.inner, reduced ? 1 : pose.emerge);
+        if (!reduced) animateWear(hero.inner, elapsed / 1000);
         hero.portal.visible = pose.portal > 0.01;
         hero.portal.scale.setScalar(pose.portalScale * hero.size * PORTAL_SCALE);
         hero.portalMat.opacity = pose.portal * 0.95;

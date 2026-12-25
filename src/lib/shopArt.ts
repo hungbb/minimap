@@ -1,7 +1,9 @@
 // How shop items look on a character, for both 2D and 3D. Things on the body and face (eyes,
-// mouths, cheeks, glasses, whiskers, outfits) are ready-made lines, so both renderers draw the
-// same shapes and they wrap around the 3D body for free. Things off the body (headwear, wings,
-// auras) and skins are only named here, and each renderer draws them its own way.
+// mouths, cheeks, glasses, whiskers, outfits) are ready-made lines, which 2D draws as they are.
+// 3D paints the ones that are part of the skin (`painted`) onto the body, and builds the ones a
+// character puts on (glasses, whiskers, a nose, outfits) as real parts, from their names here.
+// Things off the body (headwear, wings, auras) and skins are only named, and each renderer draws
+// them its own way.
 import type { Stroke } from '../../shared/look.ts';
 import type { TeamState, TeamUser } from '../../shared/types.ts';
 import { itemKey, itemOf, type DeskSlot, type Equipped } from '../../shared/shop.ts';
@@ -12,18 +14,22 @@ const PINK = '#ff4f87';
 const BLUSH = '#ff9ab5';
 const GOLD = '#f2b631';
 
-/** A line with a place in the pile: a higher `lift` sits on top of what is under it in 3D. */
-export interface ArtStroke extends Stroke {
-  lift?: number;
-}
-
 export interface WearArt {
   /** Lines over the face, drawn past the body's edge when they reach it (glasses' arms, whiskers). */
-  strokes: ArtStroke[];
+  strokes: Stroke[];
   /** Lines on the body, cut off at its edge (outfits). */
-  clipped: ArtStroke[];
+  clipped: Stroke[];
   /** The lines in `strokes` that are the mouth, which the fund's frown takes the place of. */
-  mouthStrokes: ArtStroke[];
+  mouthStrokes: Stroke[];
+  /** The lines in `strokes` that are the eyes, which close for a moment when a 3D character blinks. */
+  eyeStrokes: Stroke[];
+  /** The lines in `strokes` that 3D paints on the skin: cheeks, eyes, mouth and forehead. */
+  painted: Stroke[];
+  /** What 3D builds as real parts in place of the other lines. */
+  glasses: string | null;
+  whiskers: string | null;
+  nose: string | null;
+  outfit: string | null;
   /** Whether the lines above take the place of the usual eyes, mouth and blush. */
   eyes: boolean;
   mouth: boolean;
@@ -44,8 +50,8 @@ export const SKINS: Record<string, { top: string; bottom: string; stars: boolean
 };
 
 const round = (n: number) => Math.round(n * 10) / 10;
-const line = (color: string, width: number, points: number[], lift?: number): ArtStroke => (lift ? { color, width, points, lift } : { color, width, points });
-const dot = (color: string, width: number, x: number, y: number, lift?: number) => line(color, width, [x, y], lift);
+const line = (color: string, width: number, points: number[]): Stroke => ({ color, width, points });
+const dot = (color: string, width: number, x: number, y: number) => line(color, width, [x, y]);
 
 function ring(cx: number, cy: number, radius: number, steps = 16): number[] {
   const points: number[] = [];
@@ -73,7 +79,7 @@ function star(cx: number, cy: number, radius: number): number[] {
 }
 
 /** A line across the body from x1 to x2 that sags in the middle, with enough points to wrap in 3D. */
-function band(color: string, width: number, y: number, sag: number, x1 = 6, x2 = 58): ArtStroke {
+function band(color: string, width: number, y: number, sag: number, x1 = 6, x2 = 58): Stroke {
   const points: number[] = [];
   for (let i = 0; i <= 10; i++) {
     const t = i / 10;
@@ -82,38 +88,38 @@ function band(color: string, width: number, y: number, sag: number, x1 = 6, x2 =
   return line(color, width, points);
 }
 
-const both = (make: (x: number) => ArtStroke[]): ArtStroke[] => [...make(23), ...make(41)];
+const both = (make: (x: number) => Stroke[]): Stroke[] => [...make(23), ...make(41)];
 
-const EYES: Record<string, ArtStroke[]> = {
+const EYES: Record<string, Stroke[]> = {
   sleepy: both((x) => [line(INK, 2.5, [x - 3.5, 36, x - 2, 37.6, x, 38.2, x + 2, 37.6, x + 3.5, 36])]),
-  sparkle: both((x) => [dot(INK, 8.8, x, 36), dot(WHITE, 3, x - 1.4, 34.4, 5), dot(WHITE, 1.6, x + 1.5, 37.6, 5)]),
-  anime: both((x) => [line(INK, 7.6, [x, 34.6, x, 37.4]), dot('#5db8ff', 4.4, x, 37.6, 3), dot(WHITE, 2.8, x - 1.2, 33.6, 5)]),
+  sparkle: both((x) => [dot(INK, 8.8, x, 36), dot(WHITE, 3, x - 1.4, 34.4), dot(WHITE, 1.6, x + 1.5, 37.6)]),
+  anime: both((x) => [line(INK, 7.6, [x, 34.6, x, 37.4]), dot('#5db8ff', 4.4, x, 37.6), dot(WHITE, 2.8, x - 1.2, 33.6)]),
   heart: both((x) => [line(PINK, 2.6, heart(x, 36, 3)), dot(PINK, 4, x, 36)]),
   star: both((x) => [line(GOLD, 1.8, star(x, 36, 4.8)), dot(GOLD, 4.6, x, 36.2)]),
 };
 
-const MOUTHS: Record<string, ArtStroke[]> = {
+const MOUTHS: Record<string, Stroke[]> = {
   cat: [line(INK, 2.2, [25, 41, 26.5, 42.6, 28.5, 43, 30.5, 42.6, 32, 41, 33.5, 42.6, 35.5, 43, 37.5, 42.6, 39, 41])],
   grin: [
     line(WHITE, 3.4, [28.5, 42.2, 35.5, 42.2]),
     line(WHITE, 3, [30, 44.4, 34, 44.4]),
-    line(INK, 1.8, [26, 40, 38, 40, 37, 44, 34.5, 46.6, 32, 47, 29.5, 46.6, 27, 44, 26, 40], 1),
+    line(INK, 1.8, [26, 40, 38, 40, 37, 44, 34.5, 46.6, 32, 47, 29.5, 46.6, 27, 44, 26, 40]),
   ],
-  tongue: [line(INK, 2.5, [28, 41, 30, 42.6, 32, 43, 34, 42.6, 36, 41]), line('#ff7b9c', 3.2, [32, 44.4, 32, 45.8], 1)],
+  tongue: [line(INK, 2.5, [28, 41, 30, 42.6, 32, 43, 34, 42.6, 36, 41]), line('#ff7b9c', 3.2, [32, 44.4, 32, 45.8])],
   fangs: [
     line(INK, 2.5, [27, 41, 29.5, 42.8, 32, 43.2, 34.5, 42.8, 37, 41]),
-    line(WHITE, 1.8, [30, 43.8, 30, 45.2], 2),
-    line(WHITE, 1.8, [34, 43.8, 34, 45.2], 2),
+    line(WHITE, 1.8, [30, 43.8, 30, 45.2]),
+    line(WHITE, 1.8, [34, 43.8, 34, 45.2]),
   ],
 };
 
-const CHEEKS: Record<string, ArtStroke[]> = {
+const CHEEKS: Record<string, Stroke[]> = {
   freckles: [[14, 42], [17, 44], [19, 41.5], [45, 41.5], [47, 44], [50, 42]].map(([x = 0, y = 0]) => dot('#b8683c', 1.8, x, y)),
   bandage: [
     line(BLUSH, 5, [15, 43, 18, 43]),
     line('#f3d3a4', 4.4, [43.5, 44.4, 52.5, 41.6]),
-    dot(INK, 0.8, 47.2, 43.2, 1),
-    dot(INK, 0.8, 48.8, 42.7, 1),
+    dot(INK, 0.8, 47.2, 43.2),
+    dot(INK, 0.8, 48.8, 42.7),
   ],
   hearts: [16.5, 47.5].flatMap((x) => [line('#ff7b9c', 1.8, heart(x, 43, 2.2)), dot('#ff7b9c', 2.6, x, 43)]),
 };
@@ -130,18 +136,18 @@ function arc(cx: number, cy: number, radius: number, from: number, to: number, s
 
 // A crescent open to the right: the outer edge from tip to tip, then the inner edge back, with a
 // thick line filling its middle. The gold sits on an ink outline, so it shows on every body color
-// and skin, and is lifted enough to stay on top of it in 3D.
+// and skin.
 const CRESCENT = [...arc(31.6, 25.2, 4.4, 50, 310, 16), ...arc(33.8, 25.2, 3.4, 281, 79, 12)];
 
-const FOREHEAD: Record<string, ArtStroke[]> = {
-  moon: [line(INK, 2.4, CRESCENT), line('#ffd23f', 0.9, CRESCENT, 1.6), line('#ffd23f', 2.9, arc(32.4, 25.2, 3.6, 125, 235), 1.2)],
+const FOREHEAD: Record<string, Stroke[]> = {
+  moon: [line(INK, 2.4, CRESCENT), line('#ffd23f', 0.9, CRESCENT), line('#ffd23f', 2.9, arc(32.4, 25.2, 3.6, 125, 235))],
 };
 
-const NOSES: Record<string, ArtStroke[]> = {
-  clown: [dot('#e5383b', 6.6, 32, 37.6, 1), dot(WHITE, 1.6, 30.9, 36.2, 4.4)],
+const NOSES: Record<string, Stroke[]> = {
+  clown: [dot('#e5383b', 6.6, 32, 37.6), dot(WHITE, 1.6, 30.9, 36.2)],
 };
 
-const FACE: Record<string, ArtStroke[]> = {
+const FACE: Record<string, Stroke[]> = {
   glasses: [
     line(INK, 1.8, ring(23, 36, 6.5)),
     line(INK, 1.8, ring(41, 36, 6.5)),
@@ -150,18 +156,18 @@ const FACE: Record<string, ArtStroke[]> = {
     line(INK, 1.8, [47.5, 35, 54, 33]),
   ],
   shades: [
-    line(INK, 9, [19.5, 35.6, 26.5, 35.6], 2),
-    line(INK, 9, [37.5, 35.6, 44.5, 35.6], 2),
-    line(INK, 2, [27, 34.5, 37, 34.5], 2),
+    line(INK, 9, [19.5, 35.6, 26.5, 35.6]),
+    line(INK, 9, [37.5, 35.6, 44.5, 35.6]),
+    line(INK, 2, [27, 34.5, 37, 34.5]),
     line(INK, 2, [15, 34.5, 10, 33]),
     line(INK, 2, [49, 34.5, 54, 33]),
-    line(WHITE, 1.3, [18.5, 33.4, 22, 33.4], 9),
-    line(WHITE, 1.3, [36.5, 33.4, 40, 33.4], 9),
+    line(WHITE, 1.3, [18.5, 33.4, 22, 33.4]),
+    line(WHITE, 1.3, [36.5, 33.4, 40, 33.4]),
   ],
-  monocle: [line('#d9a514', 2, ring(41, 36, 7), 2), line('#d9a514', 1.1, [46, 41.2, 48.6, 47, 48, 55])],
+  monocle: [line('#d9a514', 2, ring(41, 36, 7)), line('#d9a514', 1.1, [46, 41.2, 48.6, 47, 48, 55])],
 };
 
-const WHISKERS: Record<string, ArtStroke[]> = {
+const WHISKERS: Record<string, Stroke[]> = {
   mustache: [line(INK, 3.5, [32, 44, 29, 45.8, 26, 46, 23.5, 44.6]), line(INK, 3.5, [32, 44, 35, 45.8, 38, 46, 40.5, 44.6])],
   cat: [
     line(INK, 1, [13, 40, 5, 38.4]),
@@ -175,7 +181,7 @@ const HOODIE = '#7d6bff';
 const NAVY = '#3b3f6b';
 const AODAI = '#ff9cc2';
 
-const OUTFITS: Record<string, ArtStroke[]> = {
+const OUTFITS: Record<string, Stroke[]> = {
   bowtie: [
     line('#ff5d9e', 3, [27.5, 47.3, 27.5, 50.7]),
     line('#ff5d9e', 2.6, [28.6, 47.7, 30.6, 48.7]),
@@ -183,41 +189,41 @@ const OUTFITS: Record<string, ArtStroke[]> = {
     line('#ff5d9e', 3, [36.5, 47.3, 36.5, 50.7]),
     line('#ff5d9e', 2.6, [35.4, 47.7, 33.4, 48.7]),
     line('#ff5d9e', 2.6, [35.4, 50.3, 33.4, 49.3]),
-    dot(INK, 2.4, 32, 49, 1),
+    dot(INK, 2.4, 32, 49),
   ],
   scarf: [
     band('#e5383b', 7, 46, 6),
     line('#e5383b', 6, [42, 52, 43, 58]),
-    line(WHITE, 1, [41, 55.5, 45, 55], 2),
-    line(WHITE, 1, [41.4, 57.6, 45.2, 57.2], 2),
+    line(WHITE, 1, [41, 55.5, 45, 55]),
+    line(WHITE, 1, [41.4, 57.6, 45.2, 57.2]),
   ],
   hoodie: [
     band(HOODIE, 6, 47.5, 3.5),
     band(HOODIE, 6, 52.5, 2),
     band(HOODIE, 6, 57, 1, 12, 52),
-    line(WHITE, 1.4, [29, 50.5, 29, 55], 2),
-    line(WHITE, 1.4, [35, 50.5, 35, 55], 2),
-    line(INK, 1.1, [26, 57, 38, 57], 2),
+    line(WHITE, 1.4, [29, 50.5, 29, 55]),
+    line(WHITE, 1.4, [35, 50.5, 35, 55]),
+    line(INK, 1.1, [26, 57, 38, 57]),
   ],
   suit: [
     band(NAVY, 6, 47, 3),
     band(NAVY, 6, 52, 2),
     band(NAVY, 6, 57, 1, 12, 52),
-    line(WHITE, 3.2, [28.5, 47.6, 32, 53, 35.5, 47.6], 2),
-    line('#e5383b', 2.4, [32, 49.4, 32, 56], 3),
+    line(WHITE, 3.2, [28.5, 47.6, 32, 53, 35.5, 47.6]),
+    line('#e5383b', 2.4, [32, 49.4, 32, 56]),
   ],
   aodai: [
     band(AODAI, 6, 46.5, 3.5),
     band(AODAI, 6, 51.5, 2.5),
     band(AODAI, 6, 56.5, 1, 12, 52),
-    line(WHITE, 1.6, [27, 46.6, 29.5, 48.6, 32, 49.2, 34.5, 48.6, 37, 46.6], 2),
-    line(WHITE, 1.1, [32, 50, 32, 60], 2),
-    dot(GOLD, 2, 34.4, 52, 3),
-    dot(GOLD, 2, 34.4, 55.4, 3),
+    line(WHITE, 1.6, [27, 46.6, 29.5, 48.6, 32, 49.2, 34.5, 48.6, 37, 46.6]),
+    line(WHITE, 1.1, [32, 50, 32, 60]),
+    dot(GOLD, 2, 34.4, 52),
+    dot(GOLD, 2, 34.4, 55.4),
   ],
 };
 
-const NONE: WearArt = { strokes: [], clipped: [], mouthStrokes: [], eyes: false, mouth: false, cheeks: false, mouthDrop: 0, head: null, back: null, aura: null, skin: null };
+const NONE: WearArt = { strokes: [], clipped: [], mouthStrokes: [], eyeStrokes: [], painted: [], glasses: null, whiskers: null, nose: null, outfit: null, eyes: false, mouth: false, cheeks: false, mouthDrop: 0, head: null, back: null, aura: null, skin: null };
 
 /** What the items someone wears look like. Items the shop no longer sells are left off. */
 export function wearArt(wear: Equipped | null | undefined): WearArt {
@@ -227,10 +233,18 @@ export function wearArt(wear: Equipped | null | undefined): WearArt {
   const mouth = MOUTHS[key('mouth') ?? ''];
   const cheeks = CHEEKS[key('cheeks') ?? ''];
   const whiskers = key('whiskers');
+  const forehead = FOREHEAD[key('forehead') ?? ''] ?? [];
+  const named = (art: Record<string, Stroke[]>, name: string | null) => (name && art[name] ? name : null);
   return {
-    strokes: [...(cheeks ?? []), ...(eyes ?? []), ...(mouth ?? []), ...(WHISKERS[whiskers ?? ''] ?? []), ...(FOREHEAD[key('forehead') ?? ''] ?? []), ...(FACE[key('face') ?? ''] ?? []), ...(NOSES[key('nose') ?? ''] ?? [])],
+    strokes: [...(cheeks ?? []), ...(eyes ?? []), ...(mouth ?? []), ...(WHISKERS[whiskers ?? ''] ?? []), ...forehead, ...(FACE[key('face') ?? ''] ?? []), ...(NOSES[key('nose') ?? ''] ?? [])],
     clipped: OUTFITS[key('outfit') ?? ''] ?? [],
     mouthStrokes: mouth ?? [],
+    eyeStrokes: eyes ?? [],
+    painted: [...(cheeks ?? []), ...(eyes ?? []), ...(mouth ?? []), ...forehead],
+    glasses: named(FACE, key('face')),
+    whiskers: named(WHISKERS, whiskers),
+    nose: named(NOSES, key('nose')),
+    outfit: named(OUTFITS, key('outfit')),
     eyes: Boolean(eyes),
     mouth: Boolean(mouth),
     cheeks: Boolean(cheeks),
