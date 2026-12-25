@@ -4,8 +4,9 @@
 // lib/facePaint.ts.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BODY_CENTER_Y, BODY_RADIUS, BODY_SCALE_Y, BODY_SCALE_Z, surfacePoint } from '../lib/drawing.ts';
+import { BODY_CENTER_Y, BODY_RADIUS, BODY_SCALE_Y, BODY_SCALE_Z, pointPairs, surfacePoint } from '../lib/drawing.ts';
 import { CLOTHES_SCALE, CLOTHES_TOP_ANGLE } from '../lib/facePaint.ts';
+import { JERSEYS } from '../lib/shopArt.ts';
 import type { CharacterTools } from './character3d.ts';
 import { shopParts } from './shopParts3d.ts';
 import type { Effect3D } from './wearFx3d.ts';
@@ -120,10 +121,31 @@ export function addWorn(inner: THREE.Group, worn: Worn, { mat, mesh }: Character
     }
   };
 
+  const jersey = JERSEYS[worn.outfit ?? ''];
   if (worn.fundSuit) {
     cloth(INK, 0.75);
     collar(CLOTHES_TOP_ANGLE, 0.07, INK);
     lapels(INK, 8.5);
+  } else if (jersey) {
+    const trim = parseInt(jersey.trim.slice(1), 16);
+    cloth(parseInt(jersey.color.slice(1), 16));
+    collar(CLOTHES_TOP_ANGLE, 0.045, trim);
+    // Rotate the markings half a turn so the number reads correctly from behind.
+    for (const side of [1, -1]) {
+      for (const digit of jersey.digits) {
+        let previous: THREE.Vector3 | undefined;
+        for (const [x, y] of pointPairs(digit)) {
+          // Leave space for the raised collar above the number.
+          const point = onBody(new THREE.Object3D(), x, y + 1, 0.072).position;
+          point.x *= side;
+          point.z *= side;
+          if (previous) rod(previous, point, 0.044, trim);
+          add(still, new THREE.SphereGeometry(0.044, 8, 6), trim, point.x, point.y, point.z);
+          previous = point;
+        }
+      }
+      cord([[32 + side * 18, 48.5], [32 + side * 16, 52], [32 + side * 13, 56]], 0.07, 0.072, trim);
+    }
   } else if (worn.outfit === 'kendo') {
     cloth(0x384776);
     collar(CLOTHES_TOP_ANGLE + 0.1, 0.13, 0x212a45);

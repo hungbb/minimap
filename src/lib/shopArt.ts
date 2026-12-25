@@ -186,7 +186,28 @@ function shirt(color: string): Stroke[] {
   return [band(color, 6, 47, 3), band(color, 6, 52, 2), band(color, 6, 57, 1, 12, 52)];
 }
 
+// The same block numbers fit the front of the 2D shirt and both sides of the 3D shirt.
+function jersey(color: string, trim: string, ...paths: number[][]) {
+  const digits = paths.map((points) => line(trim, 1.85, points));
+  return { color, trim, digits };
+}
+
+export const JERSEYS: Record<string, ReturnType<typeof jersey>> = {
+  alnassr7: jersey('#ffda32', '#1544a5', [29, 49, 35, 49, 31, 56]),
+  manutd8: jersey('#e22539', WHITE,
+    [29, 50, 30, 49, 34, 49, 35, 50, 35, 55, 34, 56, 30, 56, 29, 55, 29, 50], [29, 52.5, 35, 52.5]),
+  miami10: jersey('#ffafcb', '#242335',
+    [26, 51, 28, 49, 28, 56], [32, 50, 33, 49, 36, 49, 37, 50, 37, 55, 36, 56, 33, 56, 32, 55, 32, 50]),
+};
+
 const OUTFITS: Record<string, Stroke[]> = {
+  ...Object.fromEntries(Object.entries(JERSEYS).map(([key, { color, trim, digits }]) => [key, [
+    ...shirt(color),
+    band(trim, 1.5, 44.5, 2),
+    line(trim, 2.5, [14, 46, 20, 55]),
+    line(trim, 2.5, [50, 46, 44, 55]),
+    ...digits,
+  ]])),
   kendo: [
     ...shirt('#384776'),
     band('#212a45', 5, 48, 3, 15, 49),

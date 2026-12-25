@@ -366,6 +366,8 @@ A character plays its animation about every 40 seconds on the map while standing
 
 Try a kendo fighter, bubble tea courier, sleepy coworker, chef or beachgoer. Buy the headwear in **Accessories** and the clothes and back pieces in **Outfits**. You can mix pieces from different sets.
 
+**Outfits** also has three football shirts for 450 points each. Choose Al Nassr #7, Manchester United #8 or Inter Miami #10. Use **Turn around** in the 3D fitting room to see the number on the back.
+
 Desk things show on your desk while you're in the Main Office, on the 2D and 3D maps. A desk holds one computer, one food, one drink and one gadget at a time. Try grilled squid with a cold drink, or watch the coffee drip while the paperwork crab waves a claw. Turn on reduced motion on your device to keep them still.
 
 Team fund looks and party hats go over what someone wears.
