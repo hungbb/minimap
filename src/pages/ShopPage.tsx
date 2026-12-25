@@ -7,7 +7,6 @@ import { pointsText } from '../../shared/points.ts';
 import {
   CATEGORIES,
   CATEGORY_NOTES,
-  DESK_SLOTS,
   isDeskSlot,
   itemOf,
   ITEMS,
@@ -21,8 +20,8 @@ import {
 } from '../../shared/shop.ts';
 import type { TeamUser } from '../../shared/types.ts';
 import { BadgeName, BadgeTitle } from '../components/Badge.tsx';
-import { Desk, DeskItemPicture } from '../components/DeskArt.tsx';
-import { EmoteStage } from '../components/EmoteStage.tsx';
+import { DeskItemPicture } from '../components/DeskArt.tsx';
+import { FittingRoom } from '../components/FittingRoom.tsx';
 import { FoodArt } from '../components/FoodArt.tsx';
 import { Mochi } from '../components/Mochi.tsx';
 import { PurchaseList } from '../components/PurchaseList.tsx';
@@ -30,7 +29,7 @@ import { SheetNav, StatusLine } from '../components/SheetNav.tsx';
 import { api, errorText } from '../lib/api.ts';
 import { useMessage, useTeamState } from '../lib/hooks.ts';
 import { savedLogin } from '../lib/savedLogin.ts';
-import { animOf, frameOf, titleOf } from '../lib/shopArt.ts';
+import { frameOf, titleOf } from '../lib/shopArt.ts';
 import { media, theme } from '../styles/theme.ts';
 import { Button, Chip, Chips, Panel, PanelHint } from '../styles/ui.ts';
 
@@ -84,30 +83,11 @@ const Columns = styled.div`
   ${media.phone} { grid-template-columns: minmax(0, 1fr); }
 `;
 
-const Stage = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 6px 6px 12px;
-  border: ${theme.thinLine};
-  border-radius: 16px;
-  background: radial-gradient(${theme.divider} 1px, transparent 1.5px) 0 0 / 14px 14px, ${theme.white};
-`;
-
-const Figure = styled.div<{ $desk: boolean }>`
-  position: relative;
-  /* The desk hangs a little below the feet. */
-  margin-bottom: ${({ $desk }) => ($desk ? '28px' : 0)};
-  width: 190px;
-  height: 190px;
-  padding: 30px 22px 6px;
-`;
-
 const Slots = styled.div`
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 5px;
-  margin: 10px 0;
+  margin: 10px 0 0;
   font-size: 12px;
 `;
 
@@ -294,9 +274,6 @@ export function ShopPage() {
       return on ? `Wearing ${item.name}.` : `Took off ${item.name}.`;
     });
 
-  const anim = animOf(shown);
-  const showDesk = DESK_SLOTS.some((slot) => shown[slot]);
-
   return (
     <Page>
       <SheetNav links={[{ href: '/', label: 'Map' }, { href: '/me', label: 'My status' }, { href: '/points', label: 'Points' }]} />
@@ -312,24 +289,23 @@ export function ShopPage() {
 
       <Columns>
         <Panel aria-labelledby="fitting">
-          <h2 id="fitting">Fitting room</h2>
           {!user && (
-            <PanelHint>
-              Log in on <a href="/me">My status</a> to buy things and try them on.
-            </PanelHint>
+            <>
+              <h2 id="fitting">Fitting room</h2>
+              <PanelHint>
+                Log in on <a href="/me">My status</a> to buy things and try them on.
+              </PanelHint>
+            </>
           )}
           {user && (
             <>
-              <Stage>
-                <Figure $desk={showDesk}>
-                  <EmoteStage anim={anim} play={playing}>
-                    <Mochi user={{ ...user, wear: shown }} />
-                  </EmoteStage>
-                  {showDesk && <Desk wear={shown} style={{ width: 182, height: 61, bottom: -28 }} />}
-                </Figure>
-                {titleOf(shown) && <BadgeTitle $style={titleOf(shown)!.style}>{titleOf(shown)!.text}</BadgeTitle>}
-                <BadgeName $frame={frameOf(shown)}>{user.nickname}</BadgeName>
-              </Stage>
+              <FittingRoom
+                user={{ ...user, wear: shown }}
+                trying={Object.keys(trying).length > 0}
+                play={playing}
+                onPlay={() => setPlaying((n) => n + 1)}
+                onClear={() => setTrying({})}
+              />
               <Slots>
                 {SLOTS.map((slot) => (
                   <SlotBox key={slot} $trying={slot in trying && trying[slot] !== wearing[slot]}>
@@ -337,10 +313,6 @@ export function ShopPage() {
                   </SlotBox>
                 ))}
               </Slots>
-              <Chips>
-                {anim && <Chip type="button" onClick={() => setPlaying((n) => n + 1)}>Play animation</Chip>}
-                {Object.keys(trying).length > 0 && <Chip type="button" onClick={() => setTrying({})}>Take off try-ons</Chip>}
-              </Chips>
               <PanelHint style={{ margin: '8px 0 0' }}>
                 Click an item's picture to try it on. Change your body color on <a href="/account">Account</a>.
               </PanelHint>

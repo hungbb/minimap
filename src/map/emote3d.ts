@@ -22,6 +22,25 @@ export interface EmoteTextures {
   star: THREE.Texture;
 }
 
+/** A sign drawn in one color with an ink outline, for hearts, notes and stars. */
+export function signTexture(sign: string, color: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.font = '900 50px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 6;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#2a2657';
+  ctx.strokeText(sign, 32, 34);
+  ctx.fillStyle = color;
+  ctx.fillText(sign, 32, 34);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 /** 0 to 1 and back over the animation, holding at 1 in the middle. */
 function hold(t: number, rise: number, fall: number): number {
   return Math.max(0, Math.min(1, t / rise, (1 - t) / fall));

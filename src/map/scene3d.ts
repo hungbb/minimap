@@ -41,7 +41,7 @@ import { createBlimp } from './blimp3d.ts';
 import { createOfficeCat, type OfficeCat3D } from './cat3d.ts';
 import { animateWear, createCharacterBuilder, fadeWear } from './character3d.ts';
 import { createDesk } from './desk3d.ts';
-import { startEmote, type Emote3D } from './emote3d.ts';
+import { signTexture, startEmote, type Emote3D } from './emote3d.ts';
 import { emoteTurn } from '../lib/emotes.ts';
 import { GREETINGS, greetingFor, pickVisit } from '../lib/petLook.ts';
 import { animOf, deskOf, deskWear, headroom } from '../lib/shopArt.ts';
@@ -291,25 +291,6 @@ function ballotTexture() {
   return texture;
 }
 const BALLOT_POP_S = 0.4;
-
-/** A sign drawn in one color with an ink outline, for hearts, notes and stars. */
-function signTexture(sign: string, color: string) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
-  ctx.font = '900 50px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineWidth = 6;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#2a2657';
-  ctx.strokeText(sign, 32, 34);
-  ctx.fillStyle = color;
-  ctx.fillText(sign, 32, 34);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
 
 function emojiTexture(emoji: string) {
   const canvas = document.createElement('canvas');

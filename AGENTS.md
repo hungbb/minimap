@@ -103,6 +103,7 @@ Paths are from the project root. Function names are given instead of line number
 | Character design (body color), line and accessory types | `shared/look.ts` |
 | Frontend entry and page switch | `src/main.tsx` |
 | Fetch, live updates, errors in the browser | `src/lib/api.ts` (`api`, `subscribe`, which also takes features' named events such as `vote`, `fund`, `celebrate`, `pet`, `points`, `shop`, `tet` and `present`, `errorText`), `src/lib/hooks.ts` (`useTeamState` gives the state, with each user's fund standing, today's celebration and what they wear added, the votes, the fund, the celebrations, the office cat, everyone's points, the Tết wishes and the Christmas presents, `useNow`, `useAmbience`, ...) |
+| Keeping a page up when a lazy part fails | `src/components/Guard.tsx` (used by `MonitorPage.tsx` and `FittingRoom.tsx`) |
 | Styles and shared controls | `src/styles/theme.ts`, `src/styles/ui.ts`, `src/styles/GlobalStyle.ts` |
 | 3D support and lost-context fallback | `src/lib/webgl.ts` (`supportsWebGL`), `src/lib/contextLoss.ts` (`watchContextLoss`, 10 s wait) |
 | CI (read-only token, safe for pull requests from forks) | `.github/workflows/check.yml` |
@@ -255,12 +256,13 @@ Paths are from the project root. Function names are given instead of line number
 | Moving old hats, glasses and mustaches out of `data.json`, and dropping old drawings | `takeOldWearing` in `server/shop/core.ts`, called before `createCore` in both hosts |
 | Backup part, deleted people | `server/shop/core.ts`: `feature` (`parse`, `forget`) |
 | Live updates | `onChange` → `event: shop` on `/api/events`, also sent when a stream opens; `useTeamState` adds `wear` to users with `withWear` |
-| Page `/shop`: fitting room, items, cat food, latest purchases | `src/pages/ShopPage.tsx` (lazy in `main.tsx`), `src/components/FoodArt.tsx`, `src/components/PurchaseList.tsx` (also on `/points`) |
+| Page `/shop`: items, cat food, latest purchases | `src/pages/ShopPage.tsx` (lazy in `main.tsx`), `src/components/FoodArt.tsx`, `src/components/PurchaseList.tsx` (also on `/points`) |
+| Fitting room, 2D or 3D (key `minimap.fitting`, else the map's `minimap.mode`) | `src/components/FittingRoom.tsx`, with the turntable in lazy `src/components/FittingStage3D.tsx` (reuses `character3d.ts`, `desk3d.ts` and `emote3d.ts`; 2D while loading, without WebGL or after a lost context) |
 | Stall on the map that opens `/shop` | `src/map/MarketStall.tsx` (`MarketStall2D`), `src/map/marketStall3d.ts` (`createMarketStall`), its spot `parkActivities().shop` in `src/lib/layout.ts`; click through `onLink` in `scene3d.ts`, link `[data-market-stall]` in `Map3D.tsx` |
 | Item art | Lines on the body: `src/lib/shopArt.ts` (`wearArt`, `SKINS`, `headroom`, `titleOf`, `frameOf`, `animOf`), all drawn in 2D; off the body in 2D: `src/components/WearArt.tsx` (moving parts: `data-wear` in `GlobalStyle.ts`), drawn by `Mochi.tsx`. In 3D: face items are painted from the same lines (`src/lib/facePaint.ts`: `faceStrokes`, `facePatch`, `isBlinking`; `createFace` in `character3d.ts`); headwear is `addHeadwear` in `character3d.ts`; glasses, mustache, whiskers, nose and outfits are `addWorn`, capes and wings `createBack`, in `src/map/wear3d.ts`; auras, special skins and their glints are `createAura`, `createSkinTexture` and `createGlints` in `src/map/wearFx3d.ts`, moved by the rules in `src/lib/wearFx.ts` |
 | Desk things (computer, food, drink, gadget), in the Main Office only | `src/lib/shopArt.ts` (`deskOf`, `deskWear`); 2D: `src/components/DeskArt.tsx` (`Desk`, `DeskArt`, `DeskItemPicture`), drawn by `Map2D.tsx`, the shop and the account page; 3D: `src/map/desk3d.ts` (`createDesk`), placed by `buildDesks` in `scene3d.ts`, moved by `animateWear` |
 | Name frames and titles | `src/components/Badge.tsx` (`FRAMES`, `BadgeName`, `BadgeTitle`), on both maps |
-| Animations | Times and turns: `src/lib/emotes.ts` (`EMOTE_MS`, `emoteTurn`, `untilNextTurn`); 2D: `src/components/EmoteStage.tsx`, played by `Map2D.tsx` (`useEmotePlays`), `DetailCard.tsx` and the shop; 3D: `src/map/emote3d.ts` (`startEmote`), played by `scene3d.ts` (`animateEmote`) |
+| Animations | Times and turns: `src/lib/emotes.ts` (`EMOTE_MS`, `emoteTurn`, `untilNextTurn`); 2D: `src/components/EmoteStage.tsx`, played by `Map2D.tsx` (`useEmotePlays`), `DetailCard.tsx` and the shop; 3D: `src/map/emote3d.ts` (`startEmote`), played by `scene3d.ts` (`animateEmote`) and the shop's `FittingStage3D.tsx` |
 | Tests | `server/shop/shop.test.ts`, `src/lib/shopArt.test.ts` (catalog, art and animation times), `src/lib/facePaint.test.ts`, `src/lib/wearFx.test.ts`, the shop test in `worker/worker.test.ts`, moving old items in `server/server.test.ts` |
 
 ### Birthdays and anniversaries
