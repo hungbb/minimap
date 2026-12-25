@@ -26,7 +26,8 @@ test('items have unique ids, and a price that fits how rare they are', () => {
   assert.equal(new Set(ITEMS.map((i) => i.id)).size, ITEMS.length);
   const cheapest = [0, 1, 2, 3, 4].map((r) => Math.min(...ITEMS.filter((i) => i.rarity === r).map((i) => i.price)));
   assert.deepEqual(cheapest, [...cheapest].sort((a, b) => a - b));
-  assert.ok(Math.min(...ITEMS.filter((i) => i.slot === 'anim').map((i) => i.price)) > Math.max(...ITEMS.filter((i) => i.slot !== 'anim').map((i) => i.price)));
+  // Only the legendary premium wings cost as much as an animation.
+  assert.ok(Math.min(...ITEMS.filter((i) => i.slot === 'anim').map((i) => i.price)) > Math.max(...ITEMS.filter((i) => i.slot !== 'anim' && i.rarity < 4).map((i) => i.price)));
 });
 
 test('nothing worn, or something no longer sold, draws nothing', () => {

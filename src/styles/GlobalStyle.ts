@@ -59,6 +59,10 @@ export const GlobalStyle = createGlobalStyle`
   [data-wear='float'] { animation: wear-float 1.6s ease-in-out infinite alternate; }
   [data-wear='flap-left'] { transform-origin: 100% 50%; animation: wear-flap .5s ease-in-out infinite alternate; }
   [data-wear='flap-right'] { transform-origin: 0% 50%; animation: wear-flap .5s ease-in-out infinite alternate; }
+  [data-wear='beat'] { transform-origin: 0% 50%; animation: wear-beat 1.4s ease-in-out infinite alternate; }
+  [data-wear='flutter'] { transform-origin: 0% 50%; animation: wear-flutter .45s ease-in-out infinite alternate; }
+  [data-wear='shed'] { transform-origin: 50% 50%; animation: wear-shed 2.8s linear infinite; }
+  [data-wear='pollen'] { animation: wear-pollen 4s ease-in-out infinite; }
   [data-wear='flicker'] { transform-origin: 50% 100%; animation: wear-flicker .35s ease-in-out infinite alternate; }
   [data-wear='rise'] { animation: wear-rise 2.2s linear infinite; }
   [data-wear='spin'] { transform-origin: 50% 50%; animation: wear-spin .7s linear infinite; }
@@ -78,6 +82,10 @@ export const GlobalStyle = createGlobalStyle`
   @keyframes wear-twinkle { from { opacity: .2; transform: scale(.6); } to { opacity: 1; transform: scale(1.15); } }
   @keyframes wear-float { to { transform: translateY(-2px); } }
   @keyframes wear-flap { to { transform: scaleX(.55); } }
+  @keyframes wear-flutter { to { transform: scaleX(.74); } }
+  @keyframes wear-beat { to { transform: scaleX(.84) rotate(-4deg); } }
+  @keyframes wear-shed { from { transform: translateY(-3px) scale(.4); opacity: 0; } 25% { transform: translateY(0) scale(1.1); opacity: 1; } 50% { transform: translateY(5px) scale(.6); } 70% { transform: translateY(10px) scale(1); opacity: .9; } to { transform: translateY(18px) scale(.4); opacity: 0; } }
+  @keyframes wear-pollen { from { transform: translate(-3px, 2px); opacity: 0; } 20% { opacity: 1; } 45% { transform: translate(2px, -4px); } 75% { opacity: 1; } to { transform: translate(5px, 7px); opacity: 0; } }
   @keyframes wear-flicker { to { transform: scale(1.06, 1.14); } }
   @keyframes wear-rise { from { transform: translateY(8px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(-34px); opacity: 0; } }
   @keyframes wear-spin { to { transform: rotate(360deg); } }

@@ -117,6 +117,75 @@ export const HEAD_BEHIND: Record<string, ReactNode> = {
 
 const WING = '#ff7fd0';
 
+// The premium wings are drawn once, for the right, from a hinge at (0, 0), and mirrored.
+function BothSides({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <g transform="translate(47 37)">{children}</g>
+      <g transform="translate(17 37) scale(-1 1)">{children}</g>
+    </>
+  );
+}
+
+// Each feather's angle and length, the longest row at the back.
+const FEATHERS = [
+  { fill: '#fff', edge: '#f5b93a', width: 3.2, row: [[82, 15], [62, 17], [42, 19], [22, 21], [2, 22], [-18, 23], [-36, 24]] },
+  { fill: '#fff6dc', edge: '#e3c07a', width: 2.8, row: [[72, 10], [48, 12], [24, 14], [0, 15], [-24, 16]] },
+  { fill: '#fff', edge: '#c9c4ec', width: 2.5, row: [[60, 6], [30, 8], [0, 9], [-26, 10]] },
+] as const;
+
+const ANGEL_WING = (
+  <g data-wear="beat">
+    {FEATHERS.map(({ fill, edge, width, row }) =>
+      row.map(([angle, length]) => (
+        <path
+          key={`${edge}${angle}`}
+          transform={`rotate(${angle})`}
+          d={`M0 0Q${length * 0.7} ${-width * 1.5} ${length} ${-width * 0.4}Q${length + 1.5} ${width} ${length * 0.75} ${width}Q${length * 0.4} ${width} 0 0Z`}
+          fill={fill}
+          stroke={edge}
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      )),
+    )}
+  </g>
+);
+
+// Star dust beside the feather tips: x, y, size, and whether it is the blue kind.
+const STAR_DUST = [[24, -10, 3.4, 0], [19, 3, 2.2, 1], [25, 5, 2.6, 0], [15, 12, 3, 0], [22, 13, 2, 1], [27, -3, 1.8, 1]] as const;
+
+const FOREWING = 'M0 0C3-9 11-17 19-17C24-17 22-12 20-9C19-5 18-3 15-1C11 1 5 1 0 0Z';
+const HINDWING = 'M0 0C5-1 13-2 16 1C18 4 16 8 13 10C13 11 14 13 13 14C11 15 10 12 9 11C5 10 1 5 0 0Z';
+// Bands of color from the edge to the root, as each smaller copy covers the middle of the last.
+const BANDS = [[0.9, '#43c3ff'], [0.76, '#a267ff'], [0.56, '#ff6fc0'], [0.3, '#ffcf6b']] as const;
+
+const BUTTERFLY_WING = (
+  <g data-wear="flutter">
+    {[HINDWING, FOREWING].map((shape) => (
+      <g key={shape}>
+        <path d={shape} fill={INK} stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+        {BANDS.map(([size, color]) => (
+          <path key={color} d={shape} transform={`scale(${size})`} fill={color} />
+        ))}
+      </g>
+    ))}
+    <path d="M0 0Q7-10 17-14M0 0Q9-7 18-9M0 0Q8-3 16-4M0 0Q8 1 14 4M0 0Q6 4 10 9" fill="none" stroke={INK} strokeWidth=".7" />
+    {[[13, -9.5, 2.3], [10, 5, 2]].map(([x, y, r]) => (
+      <g key={x}>
+        <circle cx={x} cy={y} r={r} fill={GOLD} stroke={INK} strokeWidth=".8" />
+        <circle cx={x} cy={y} r={r! * 0.45} fill="#43c3ff" />
+      </g>
+    ))}
+    {[[20.3, -14.6], [20.2, -11.6], [18.6, -7.6], [17, -4], [16, 4], [14, 7.6]].map(([x, y]) => (
+      <circle key={x} cx={x} cy={y} r=".7" fill="#fff3b0" />
+    ))}
+  </g>
+);
+
+// Grains of pollen beside the wings: x, y, size.
+const POLLEN = [[24, -8, 1.6], [21, 1, 1.1], [26, 2, 1.3], [19, 9, 1.7], [24, 11, 1], [16, 16, 1.2], [27, -14, 1]] as const;
+
 /** Things on the back, drawn behind the body. */
 export const BACK_ART: Record<string, ReactNode> = {
   shinai: (
@@ -177,6 +246,30 @@ export const BACK_ART: Record<string, ReactNode> = {
       <path d="M53 36c17-16 18 4 11 11-4 4-9 2-11-1Z" fill="#fff" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
       <path d="M2 38q4 2 8 1M62 38q-4 2-8 1" fill="none" stroke={INK} strokeWidth="1" />
     </>
+  ),
+  angelpremium: (
+    <BothSides>
+      {ANGEL_WING}
+      {STAR_DUST.map(([x, y, size, blue], i) => (
+        <path
+          key={i}
+          data-wear="shed"
+          style={{ animationDelay: `${i * -0.75}s` }}
+          d={`M${x} ${y - size}Q${x} ${y} ${x + size} ${y}Q${x} ${y} ${x} ${y + size}Q${x} ${y} ${x - size} ${y}Q${x} ${y} ${x} ${y - size}Z`}
+          fill={blue ? '#8fa8ff' : '#ffb300'}
+          stroke={blue ? '#8fa8ff' : '#ffb300'}
+          strokeWidth=".5"
+        />
+      ))}
+    </BothSides>
+  ),
+  butterflypremium: (
+    <BothSides>
+      <g transform="scale(1.22)">{BUTTERFLY_WING}</g>
+      {POLLEN.map(([x, y, r], i) => (
+        <circle key={i} data-wear="pollen" style={{ animationDelay: `${i * -1.1}s` }} cx={x} cy={y} r={r} fill={i % 2 ? '#ff9320' : '#ffc21a'} />
+      ))}
+    </BothSides>
   ),
   butterfly: (
     <>

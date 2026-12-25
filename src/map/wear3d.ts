@@ -3,41 +3,19 @@
 // What is part of the skin (eyes, mouth, cheeks, a tattoo) is painted instead: see
 // lib/facePaint.ts.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODY_CENTER_Y, BODY_RADIUS, BODY_SCALE_Y, BODY_SCALE_Z, pointPairs, surfacePoint } from '../lib/drawing.ts';
 import { CLOTHES_SCALE, CLOTHES_TOP_ANGLE } from '../lib/facePaint.ts';
+import { isPremiumWings } from '../lib/premiumWings.ts';
 import { JERSEYS } from '../lib/shopArt.ts';
 import type { CharacterTools } from './character3d.ts';
-import { shopParts } from './shopParts3d.ts';
+import { createPremiumWings } from './premiumWings3d.ts';
+import { joined, shopParts } from './shopParts3d.ts';
 import type { Effect3D } from './wearFx3d.ts';
 
 const INK = 0x2a2657;
 const WHITE = 0xffffff;
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const UP = new THREE.Vector3(0, 1, 0);
-
-/**
- * Joins the meshes in `group` that share a material into one each, so a whole outfit is a few
- * draw calls. The group's own meshes are freed.
- */
-function joined(group: THREE.Group, mesh: CharacterTools['mesh']): THREE.Mesh[] {
-  group.updateMatrixWorld(true);
-  const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  group.traverse((node) => {
-    if (!(node instanceof THREE.Mesh)) return;
-    const material = node.material as THREE.Material;
-    const parts = byMaterial.get(material) ?? [];
-    byMaterial.set(material, parts);
-    parts.push((node.geometry as THREE.BufferGeometry).applyMatrix4(node.matrixWorld));
-  });
-  const out: THREE.Mesh[] = [];
-  for (const [material, parts] of byMaterial) {
-    const merged = mergeGeometries(parts);
-    for (const part of parts) part.dispose();
-    if (merged) out.push(mesh(merged, material, { shadow: false }));
-  }
-  return out;
-}
 
 /** Stands `node` on the body at a point of the drawing, facing straight out from it. */
 function onBody<T extends THREE.Object3D>(node: T, x: number, y: number, out = 0): T {
@@ -428,6 +406,7 @@ function createWings(kind: 'wings' | 'butterfly', { mat, mesh }: CharacterTools)
 
 /** Moving back pieces need their own geometry and animation. */
 export function createBack(back: string | null, tools: CharacterTools): Effect3D | null {
+  if (isPremiumWings(back)) return createPremiumWings(back, tools);
   if (back === 'cape') return createCape(tools);
   if (back === 'wings' || back === 'butterfly') return createWings(back, tools);
   return null;

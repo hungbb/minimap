@@ -30,13 +30,29 @@ const VERTEX = /* glsl */ `
 `;
 
 // Each shape gives the particle's color and how solid it is at `p`, from (-1, -1) to (1, 1), y up.
-const SHAPES: Record<'star' | 'bubble' | 'flame', string> = {
+const SHAPES: Record<'star' | 'bubble' | 'flame' | 'dust' | 'pollen', string> = {
   star: /* glsl */ `
     vec2 q = abs(p);
     float glow = 0.35 * pow(max(0.0, 1.0 - length(p)), 1.5);
     float rays = 1.0 - smoothstep(0.24, 0.34, sqrt(q.x) * sqrt(q.y) + 0.24 * length(p));
     float solid = max(glow, rays * (1.0 - smoothstep(0.85, 1.0, length(p))));
     vec3 color = mix(colorA, colorB, vTone);
+  `,
+  // A four-pointed star with a bright heart.
+  dust: /* glsl */ `
+    vec2 q = abs(p);
+    float glow = 0.4 * pow(max(0.0, 1.0 - length(p)), 1.6);
+    float rays = 1.0 - smoothstep(0.24, 0.34, sqrt(q.x) * sqrt(q.y) + 0.24 * length(p));
+    float solid = max(glow, rays * (1.0 - smoothstep(0.85, 1.0, length(p))));
+    vec3 color = vTone < 0.6 ? mix(colorA, colorB, vTone / 0.6) : colorC;
+    color = mix(color, vec3(1.0), 0.8 * (1.0 - smoothstep(0.0, 0.3, length(p))));
+  `,
+  // A round grain in a soft haze.
+  pollen: /* glsl */ `
+    float r = length(p);
+    float grain = 1.0 - smoothstep(0.42, 0.52, r);
+    float solid = max(grain, 0.4 * pow(max(0.0, 1.0 - r), 1.2));
+    vec3 color = mix(mix(colorA, colorB, vTone), colorC, 1.0 - smoothstep(0.05, 0.3, length(p - vec2(-0.12, 0.14))));
   `,
   bubble: /* glsl */ `
     float r = length(p);
@@ -54,7 +70,7 @@ const SHAPES: Record<'star' | 'bubble' | 'flame', string> = {
   `,
 };
 
-function particleMaterial(shape: keyof typeof SHAPES, colors: [number, number, number]): THREE.ShaderMaterial {
+export function particleMaterial(shape: keyof typeof SHAPES, colors: [number, number, number]): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       halfHeight: { value: 400 },
@@ -86,7 +102,7 @@ function particleMaterial(shape: keyof typeof SHAPES, colors: [number, number, n
 const screen = new THREE.Vector2();
 const particle: Particle = { x: 0, y: 0, z: 0, size: 0, alpha: 0, tone: 0 };
 
-function createParticles(count: number, material: THREE.ShaderMaterial, place: (i: number, time: number, out: Particle) => void): Effect3D {
+export function createParticles(count: number, material: THREE.ShaderMaterial, place: (i: number, time: number, out: Particle) => void): Effect3D {
   const geometry = new THREE.BufferGeometry();
   const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
   const size = new THREE.BufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
