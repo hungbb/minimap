@@ -1,6 +1,7 @@
 // Reward points: the rules the server and the browser share. People earn points for the time
 // they spend in an earning office (by default the first office on the map) during office hours
-// on workdays, up to a daily cap, like pay by the hour. The day's points go into the balance by
+// on workdays, up to a daily cap, like pay by the hour. Time at Work from home earns a share of
+// that, set by the admin. The day's points go into the balance by
 // themselves when office hours end, so nobody has to do anything to get them.
 // On a workday, someone who never checks in loses points. A balance never goes below zero. A day
 // when nobody checks in at all costs nobody anything, so holidays and closures need no setup.
@@ -8,6 +9,8 @@
 export interface PointsSettings {
   /** Points for each hour in an earning office. */
   perHour: number;
+  /** What an hour at Work from home earns, as a percentage of an hour in the office. 0 means nothing. */
+  wfhPercent: number;
   /** Hours a day that can earn, at most. */
   dailyCapHours: number;
   /** Points lost on a workday without a check-in. */
@@ -58,13 +61,18 @@ export interface PointsView {
 export interface PointsMe {
   /** In an earning office now. */
   inOffice: boolean;
-  /** Minutes counted today so far, before the cap. */
+  /** Minutes in the office counted today so far, before the cap. */
   minutesToday: number;
+  /** At Work from home now, while that earns. */
+  atHome: boolean;
+  /** Minutes at Work from home counted today so far, before the cap and the lower rate. */
+  homeMinutesToday: number;
   checkedIn: boolean;
 }
 
 export const DEFAULT_SETTINGS: PointsSettings = {
   perHour: 10,
+  wfhPercent: 50,
   dailyCapHours: 8,
   missPenalty: 20,
   start: '07:00',
@@ -94,6 +102,7 @@ export function cleanSettings(value: unknown, places: readonly string[]): Points
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'Send the settings as an object.';
   const v = value as Record<string, unknown>;
   if (!isWhole(v.perHour, MAX_PER_HOUR)) return `Points an hour must be a whole number from 0 to ${MAX_PER_HOUR}.`;
+  if (!isWhole(v.wfhPercent, 100)) return 'The Work from home rate must be a whole number from 0 to 100.';
   if (!isWhole(v.dailyCapHours, 24) || v.dailyCapHours === 0) return 'The daily cap must be 1 to 24 hours.';
   if (!isWhole(v.missPenalty, MAX_PENALTY)) return `The penalty must be a whole number from 0 to ${MAX_PENALTY}.`;
   if (typeof v.start !== 'string' || !TIME.test(v.start) || typeof v.end !== 'string' || !TIME.test(v.end)) {
@@ -106,6 +115,7 @@ export function cleanSettings(value: unknown, places: readonly string[]): Points
   }
   return {
     perHour: v.perHour,
+    wfhPercent: v.wfhPercent,
     dailyCapHours: v.dailyCapHours,
     missPenalty: v.missPenalty,
     start: v.start,
@@ -122,9 +132,23 @@ export function earningOffices(settings: Pick<PointsSettings, 'offices'>, places
   return places.length ? [places[0]!] : [];
 }
 
-/** Points for minutes in the office on one day, after the cap. */
-export function pointsFor(minutes: number, settings: Pick<PointsSettings, 'perHour' | 'dailyCapHours'>): number {
-  return Math.floor((Math.min(minutes, settings.dailyCapHours * 60) * settings.perHour) / 60);
+type Rates = Pick<PointsSettings, 'perHour' | 'wfhPercent' | 'dailyCapHours'>;
+
+/** Minutes counted on one day, by where they were spent. */
+export interface WorkedMinutes {
+  office: number;
+  home: number;
+}
+
+/**
+ * Points for one day. The cap is on hours, not points, so a full day at home earns exactly its
+ * share of a full day in the office. Office time fills the cap first, as it is worth the most.
+ */
+export function pointsFor({ office, home }: WorkedMinutes, settings: Rates): number {
+  const cap = settings.dailyCapHours * 60;
+  const inOffice = Math.min(office, cap);
+  const atHome = Math.min(home, cap - inOffice);
+  return Math.floor(((inOffice * 100 + atHome * settings.wfhPercent) * settings.perHour) / 6000);
 }
 
 /** A balance after a change, never below zero. */
@@ -216,8 +240,8 @@ export function isWorkday(day: string, settings: Pick<PointsSettings, 'workdays'
 }
 
 /** Points earned on a day and not in the balance yet. Never below zero, even after the cap is lowered. */
-export function uncredited(minutes: number, credited: number, settings: Pick<PointsSettings, 'perHour' | 'dailyCapHours'>): number {
-  return Math.max(0, pointsFor(minutes, settings) - credited);
+export function uncredited(worked: WorkedMinutes, credited: number, settings: Rates): number {
+  return Math.max(0, pointsFor(worked, settings) - credited);
 }
 
 /**

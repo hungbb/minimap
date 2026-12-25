@@ -333,17 +333,19 @@ The API: `GET /api/pet` (anyone: name, today's feeds, everyone's affection, good
 
 People earn points for time spent in an earning office, like pay by the hour. By default the first office on the map (Main Office) earns **10 points an hour** from **07:00 to 19:00, Monday to Friday**, up to **8 hours a day**. Time counts from when someone checks in to that office until they move somewhere else or the morning reset clears their place.
 
+**Work from home** earns **50%** of the office's points by default, during the same hours. Time in the office and at home shares the 8-hour cap, with office time counted first, so a full day at home earns 40 points and a full day in the office 80.
+
 **Getting them.** The day's points are added to everyone's balance by themselves when office hours end (19:00 by default); there is nothing to press. Leaving early keeps what was earned so far, and it is added at the same time. Until then, each person's card on the map and `/points` show what has been earned today next to the balance. Points can be spent once they are in the balance.
 
 On a workday, someone who never checks in loses **20 points**. Work from home, Out of Office and Off all count as checking in. Nobody loses points on a day when nobody checks in at all (a holiday, say), or on the day they joined or the day points were turned on. Points never go below zero.
 
-The admin changes all of this under **Reward points** on the Admin page: the rate, the daily cap, the penalty, office hours, workdays and which offices earn (one or more). Office hours must start at or after the morning reset. Setting both the rate and the penalty to 0 turns points off. The admin can also add or take away points by hand, with a reason everyone sees on `/points`.
+The admin changes all of this under **Reward points** on the Admin page: the rate, the Work from home rate (0 to 100%, where 0 means it earns nothing), the daily cap, the penalty, office hours, workdays and which offices earn (one or more). Office hours must start at or after the morning reset. Setting both the rate and the penalty to 0 turns points off. A new rate applies to all of today's points that aren't in the balance yet. The admin can also add or take away points by hand, with a reason everyone sees on `/points`.
 
 Points trust where people say they are: there is no office network check. On Cloudflare the server only sees each person's public address, and when everyone, in the office or at home, goes out through the company VPN, that address is the same for all of them.
 
 Points are for spending in the [Marketplace](#marketplace), so nobody is ranked by them. They are kept in `data/points.json` on Node.js and under the `points` key on Cloudflare, and go into the admin's backup under `points`. A deleted person's points go with them.
 
-The API: `GET /api/points` (anyone: everyone's balances and points still to be added today, the rules, the last 7 days and the latest hand changes), `GET /api/points/me` (with a login: whether you're in an earning office, today's minutes, and whether you've checked in), `GET/PATCH /api/points/admin` and `POST /api/points/admin/adjust` (`username`, `amount`, `reason`), both with `x-admin-password`. Live updates come on `/api/events` as `event: points`.
+The API: `GET /api/points` (anyone: everyone's balances and points still to be added today, the rules, the last 7 days and the latest hand changes), `GET /api/points/me` (with a login: whether you're in an earning office or earning from home, today's minutes in each, and whether you've checked in), `GET/PATCH /api/points/admin` and `POST /api/points/admin/adjust` (`username`, `amount`, `reason`), both with `x-admin-password`. Live updates come on `/api/events` as `event: points`.
 
 ## Marketplace
 

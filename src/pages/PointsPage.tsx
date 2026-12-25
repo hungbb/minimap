@@ -44,6 +44,8 @@ const List = styled.ul`
   li { margin: 2px 0; }
 `;
 
+const minutesText = (n: number) => `${n} ${n === 1 ? 'minute' : 'minutes'}`;
+
 const dayText = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
@@ -117,13 +119,18 @@ export function PointsPage() {
                   +{pointsText(mine.pending)} earned today so far, added to your balance at {view.settings.end}.
                 </PanelHint>
               )}
-              {me && !me.inOffice && (
+              {me && !me.inOffice && !me.atHome && (
                 <PanelHint style={{ margin: '8px 0 0' }}>
                   {me.checkedIn ? `You’re checked in. Move to ${officeText} to earn points.` : `Check in on My status. ${officeText} earns points.`}
                 </PanelHint>
               )}
               {me?.inOffice && (
-                <PanelHint style={{ margin: '8px 0 0' }}>You’re in {officeText} ({me.minutesToday} {me.minutesToday === 1 ? 'minute' : 'minutes'} counted today).</PanelHint>
+                <PanelHint style={{ margin: '8px 0 0' }}>You’re in {officeText} ({minutesText(me.minutesToday)} counted today).</PanelHint>
+              )}
+              {me?.atHome && (
+                <PanelHint style={{ margin: '8px 0 0' }}>
+                  You’re working from home, which earns {view.settings.wfhPercent}% of the office’s points ({minutesText(me.homeMinutesToday)} counted today).
+                </PanelHint>
               )}
             </>
           )}
@@ -138,6 +145,7 @@ export function PointsPage() {
               {pointsText(view.settings.perHour)} for each hour in {officeText}, {view.settings.start} to {view.settings.end},{' '}
               {workdaysText(view.settings.workdays)}, up to {view.settings.dailyCapHours} hours a day.
             </li>
+            {view.settings.wfhPercent > 0 && <li>Work from home earns {view.settings.wfhPercent}% of that, and its hours count towards the same daily limit.</li>}
             {view.settings.missPenalty > 0 && (
               <li>
                 Not checking in at all on a workday costs {pointsText(view.settings.missPenalty)}. Work from home, Out of Office and Off all

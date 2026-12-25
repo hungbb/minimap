@@ -1,4 +1,4 @@
-// The admin's "Reward points" panel: the rate, cap, penalty, office hours and workdays, which offices
+// The admin's "Reward points" panel: the rate, the Work from home rate, cap, penalty, office hours and workdays, which offices
 // earn, and changing someone's points by hand with a reason.
 import { useEffect, useState, type FormEvent } from 'react';
 import styled from 'styled-components';
@@ -50,10 +50,10 @@ export function PointsAdminPanel({ users, places, call, run }: { users: TeamUser
 
   if (!settings) return null;
   const set = (change: Partial<PointsSettings>) => setSettings({ ...settings, ...change });
-  const number = (key: 'perHour' | 'dailyCapHours' | 'missPenalty') => ({
+  const number = (key: 'perHour' | 'wfhPercent' | 'dailyCapHours' | 'missPenalty') => ({
     type: 'number' as const,
     min: key === 'dailyCapHours' ? 1 : 0,
-    max: key === 'dailyCapHours' ? 24 : undefined,
+    max: key === 'dailyCapHours' ? 24 : key === 'wfhPercent' ? 100 : undefined,
     required: true,
     value: String(settings[key]),
     onChange: (event: { target: { value: string } }) => set({ [key]: Number(event.target.value) }),
@@ -79,7 +79,8 @@ export function PointsAdminPanel({ users, places, call, run }: { users: TeamUser
       <StackPanel as="form" onSubmit={save}>
         <h2>Reward points</h2>
         <PanelHint style={{ margin: 0 }}>
-          People earn points for time in an earning office during office hours on workdays. The day’s points go into
+          People earn points for time in an earning office during office hours on workdays. Work from home earns the
+          percentage you set of the office’s points, and 0 means nothing. The day’s points go into
           their balance by themselves when office hours end. Someone who doesn’t check in at all on a workday
           loses points, unless nobody checked in that day. Points never go below zero. People see their own on{' '}
           <a href="/points">Reward points</a>, and everyone's balance is on their card on the map.
@@ -88,6 +89,10 @@ export function PointsAdminPanel({ users, places, call, run }: { users: TeamUser
           <Field>
             <FieldLabel>Points an hour</FieldLabel>
             <Input {...number('perHour')} />
+          </Field>
+          <Field>
+            <FieldLabel>Work from home rate (%)</FieldLabel>
+            <Input {...number('wfhPercent')} />
           </Field>
           <Field>
             <FieldLabel>Hours a day, at most</FieldLabel>
