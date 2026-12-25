@@ -4,7 +4,7 @@
 //
 // The core never tells a feature who moved, so the hosts call observe() whenever the team's
 // state changes and tick() with their other timed changes. Each compares where people are with
-// the stays it keeps. A stay in an earning office starts when someone arrives and is counted
+// the stays it keeps. A stay in an earning office, or at Work from home while that earns, starts when someone arrives and is counted
 // when they leave, or when the day closes. Time still running is added when the board is shown,
 // so nothing has to be saved every minute, and a sleeping Durable Object catches up when it wakes.
 //
@@ -38,6 +38,7 @@ import {
   type PointsMe,
   type PointsSettings,
   type PointsView,
+  type WorkedMinutes,
 } from '../../shared/points.ts';
 import {
   ApiError,
@@ -50,9 +51,14 @@ import {
   type TeamFeature,
 } from '../core.ts';
 
+/** The id of the Work from home room. */
+const HOME = 'wfh';
+
 interface Stay {
   /** From when it is still to be counted, as an ISO instant. */
   since: string;
+  /** At Work from home, which earns at its own rate. Left out for an office. */
+  home?: true;
 }
 
 /** How it is stored: lists of pairs, as a username such as `__proto__` breaks a plain object. */
@@ -64,8 +70,10 @@ export interface PointsData {
   /** Who was on the team when the day opened. Only they can lose points for it. */
   roster: string[];
   checkedIn: string[];
-  /** Minutes of finished stays in the open day. */
+  /** Minutes of finished office stays in the open day. */
   minutes: [string, number][];
+  /** The same for Work from home. */
+  homeMinutes: [string, number][];
   /** Points from the open day that are already in the balances. */
   credited: [string, number][];
   stays: [string, Stay][];
@@ -82,6 +90,7 @@ interface State {
   roster: string[];
   checkedIn: Set<string>;
   minutes: Map<string, number>;
+  homeMinutes: Map<string, number>;
   credited: Map<string, number>;
   stays: Map<string, Stay>;
   history: DayRecord[];
@@ -111,6 +120,7 @@ function fresh(): State {
     roster: [],
     checkedIn: new Set(),
     minutes: new Map(),
+    homeMinutes: new Map(),
     credited: new Map(),
     stays: new Map(),
     history: [],
@@ -125,6 +135,7 @@ function clone(s: State): State {
     roster: [...s.roster],
     checkedIn: new Set(s.checkedIn),
     minutes: new Map(s.minutes),
+    homeMinutes: new Map(s.homeMinutes),
     credited: new Map(s.credited),
     stays: new Map([...s.stays].map(([name, stay]) => [name, { ...stay }])),
     history: [...s.history],
@@ -140,6 +151,7 @@ function toStored(s: State): PointsData {
     roster: s.roster,
     checkedIn: [...s.checkedIn],
     minutes: [...s.minutes],
+    homeMinutes: [...s.homeMinutes],
     credited: [...s.credited],
     stays: [...s.stays],
     history: s.history,
@@ -163,7 +175,8 @@ function pairs<T>(value: unknown, ok: (v: unknown) => v is T, known: (name: stri
   return out;
 }
 
-const isStay = (v: unknown): v is Stay => typeof v === 'object' && v !== null && isInstant((v as Stay).since);
+const isStay = (v: unknown): v is Stay =>
+  typeof v === 'object' && v !== null && isInstant((v as Stay).since) && ((v as Stay).home === undefined || (v as Stay).home === true);
 
 function isLine(v: unknown, known: (name: string) => boolean): v is DayLine {
   const l = v as DayLine;
@@ -183,10 +196,12 @@ function parse(value: unknown, places: readonly string[], known: (name: string) 
   if (typeof settings === 'string') return `has broken settings: ${settings}`;
   const balances = pairs(v.balances, isCount, known);
   const minutes = pairs(v.minutes, isCount, known);
+  // Left out of data from before Work from home earned points.
+  const homeMinutes = pairs(v.homeMinutes ?? [], isCount, known);
   // It was called `claimed` when people had to claim their points.
   const credited = pairs(v.credited ?? v.claimed ?? [], isCount, known);
   const stays = pairs(v.stays, isStay, known);
-  if (!balances || !minutes || !credited || !stays) return 'has balances or stays for someone who is not on the team.';
+  if (!balances || !minutes || !homeMinutes || !credited || !stays) return 'has balances or stays for someone who is not on the team.';
   if (!isDay(v.day)) return 'has a broken day.';
   const names = (list: unknown) => Array.isArray(list) && list.every((n) => typeof n === 'string' && known(n));
   if (!names(v.roster) || !names(v.checkedIn)) return 'has a day for someone who is not on the team.';
@@ -205,6 +220,7 @@ function parse(value: unknown, places: readonly string[], known: (name: string) 
     roster: [...new Set(v.roster as string[])],
     checkedIn: new Set(v.checkedIn as string[]),
     minutes,
+    homeMinutes,
     credited,
     stays,
     history: (history as DayRecord[]).slice(0, HISTORY_DAYS),
@@ -223,27 +239,31 @@ function settle(s: State, at: Date, timeZone: string | undefined, only?: string)
     // Only the open day counts: the morning reset clears everyone's place, so a stay never
     // reaches the next day, even when nobody looked until later.
     const minutes = officeMinutes(from, at, s.settings, timeZone).get(s.day) ?? 0;
-    if (minutes) s.minutes.set(username, (s.minutes.get(username) ?? 0) + minutes);
+    const counted = stay.home ? s.homeMinutes : s.minutes;
+    if (minutes) counted.set(username, (counted.get(username) ?? 0) + minutes);
     stay.since = at.toISOString();
   }
 }
 
 /** Minutes counted in the open day so far for each person, with stays still running. */
-function minutesNow(s: State, at: Date, timeZone?: string): Map<string, number> {
+function minutesNow(s: State, at: Date, timeZone?: string): Map<string, WorkedMinutes> {
   const copy = clone(s);
   settle(copy, at, timeZone);
-  return copy.minutes;
+  const names = new Set([...copy.minutes.keys(), ...copy.homeMinutes.keys()]);
+  return new Map([...names].map((name) => [name, { office: copy.minutes.get(name) ?? 0, home: copy.homeMinutes.get(name) ?? 0 }]));
 }
+
+const NO_MINUTES: WorkedMinutes = { office: 0, home: 0 };
 
 /**
  * Adds the open day's points that aren't in the balances yet. Stays are left running, so doing
  * this again after office hours changes nothing and needs no save.
  */
 function credit(s: State, at: Date, timeZone?: string, only?: string): void {
-  for (const [username, minutes] of minutesNow(s, at, timeZone)) {
+  for (const [username, worked] of minutesNow(s, at, timeZone)) {
     if (only !== undefined && username !== only) continue;
     const before = s.credited.get(username) ?? 0;
-    const amount = uncredited(minutes, before, s.settings);
+    const amount = uncredited(worked, before, s.settings);
     if (!amount) continue;
     s.balances.set(username, (s.balances.get(username) ?? 0) + amount);
     s.credited.set(username, before + amount);
@@ -296,6 +316,7 @@ function step(
     s.day = today;
     s.checkedIn = new Set();
     s.minutes = new Map();
+    s.homeMinutes = new Map();
     s.credited = new Map();
     s.stays = new Map();
   }
@@ -307,12 +328,14 @@ function step(
   }
   for (const { username, place, updatedAt } of team.whereabouts) {
     const inOffice = place !== null && earning.includes(place);
+    const atHome = !inOffice && place === HOME && s.settings.wfhPercent > 0;
     const stay = s.stays.get(username);
-    if (inOffice && !stay) s.stays.set(username, { since: at.toISOString() });
-    if (!inOffice && stay) {
+    // Moving between the office and home ends one stay and starts another, as they earn differently.
+    if (stay && (stay.home ? !atHome : !inOffice)) {
       settle(s, at, timeZone, username);
       s.stays.delete(username);
     }
+    if ((inOffice || atHome) && !s.stays.has(username)) s.stays.set(username, { since: at.toISOString(), ...(atHome && { home: true }) });
     // Any place set today counts as a check-in: Work from home, Out of Office and Off too.
     if (place !== null && updatedAt && pointsDay(new Date(updatedAt), team.resetAt, timeZone) === s.day) s.checkedIn.add(username);
   }
@@ -355,7 +378,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       .map((username) => ({
         username,
         balance: current.balances.get(username) ?? 0,
-        pending: uncredited(minutes.get(username) ?? 0, current.credited.get(username) ?? 0, settings),
+        pending: uncredited(minutes.get(username) ?? NO_MINUTES, current.credited.get(username) ?? 0, settings),
       }));
     return {
       settings: { ...settings, offices: earningOffices(settings, team.places()) },
@@ -369,9 +392,13 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
   function me(username: string): PointsMe {
     const at = now();
     const current = step(state, at, teamNow(), timeZone);
+    const stay = current.stays.get(username);
+    const worked = minutesNow(current, at, timeZone).get(username) ?? NO_MINUTES;
     return {
-      inOffice: current.stays.has(username),
-      minutesToday: minutesNow(current, at, timeZone).get(username) ?? 0,
+      inOffice: stay !== undefined && !stay.home,
+      minutesToday: worked.office,
+      atHome: stay?.home === true,
+      homeMinutesToday: worked.home,
       checkedIn: current.checkedIn.has(username),
     };
   }
@@ -549,6 +576,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
         for (const name of gone) {
           s.balances.delete(name);
           s.minutes.delete(name);
+          s.homeMinutes.delete(name);
           s.credited.delete(name);
           s.stays.delete(name);
           s.checkedIn.delete(name);

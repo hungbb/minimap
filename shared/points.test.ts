@@ -31,12 +31,23 @@ test('only time in office hours on a workday counts, split by day', () => {
 });
 
 test('points follow the hourly rate, up to the daily cap, and a balance never goes below zero', () => {
-  assert.equal(pointsFor(90, DEFAULT_SETTINGS), 15);
-  assert.equal(pointsFor(12 * 60, DEFAULT_SETTINGS), 80); // capped at 8 hours
-  assert.equal(uncredited(180, 20, DEFAULT_SETTINGS), 10);
-  assert.equal(uncredited(60, 30, DEFAULT_SETTINGS), 0, 'a lowered cap never takes points back');
+  assert.equal(pointsFor({ office: 90, home: 0 }, DEFAULT_SETTINGS), 15);
+  assert.equal(pointsFor({ office: 12 * 60, home: 0 }, DEFAULT_SETTINGS), 80); // capped at 8 hours
+  assert.equal(uncredited({ office: 180, home: 0 }, 20, DEFAULT_SETTINGS), 10);
+  assert.equal(uncredited({ office: 60, home: 0 }, 30, DEFAULT_SETTINGS), 0, 'a lowered cap never takes points back');
   assert.equal(addPoints(15, -20), 0);
   assert.equal(addPoints(15, 5), 20);
+});
+
+test('work from home earns its share, and shares the daily cap with the office', () => {
+  const s = DEFAULT_SETTINGS; // 10 an hour, home at 50%, 8 hours at most
+  assert.equal(pointsFor({ office: 0, home: 120 }, s), 10);
+  assert.equal(pointsFor({ office: 0, home: 12 * 60 }, s), 40, 'a full day at home is half a full day in the office');
+  assert.equal(pointsFor({ office: 120, home: 120 }, s), 30);
+  assert.equal(pointsFor({ office: 6 * 60, home: 6 * 60 }, s), 70, 'office hours fill the cap first');
+  assert.equal(pointsFor({ office: 9 * 60, home: 60 }, s), 80);
+  assert.equal(pointsFor({ office: 60, home: 60 }, { ...s, wfhPercent: 0 }), 10);
+  assert.equal(pointsFor({ office: 60, home: 60 }, { ...s, wfhPercent: 100 }), 20);
 });
 
 test('a points day runs from one reset to the next, and its office hours end once', () => {
@@ -75,6 +86,9 @@ test('settings are checked, and the first problem is explained', () => {
   // Settings saved when people had to claim their points still load, without the claim windows.
   assert.deepEqual(cleanSettings({ ...good, claimWindows: [{ from: '12:00', to: '14:00' }] }, PLACES), { ...good, workdays: [1, 5] });
   assert.match(cleanSettings({ ...good, perHour: -1 }, PLACES) as string, /Points an hour/);
+  for (const wfhPercent of [-1, 101, 12.5, '50', undefined]) {
+    assert.match(cleanSettings({ ...good, wfhPercent }, PLACES) as string, /Work from home rate/);
+  }
   assert.match(cleanSettings({ ...good, start: '18:00', end: '08:00' }, PLACES) as string, /end after/);
   assert.match(cleanSettings({ ...good, offices: ['gone'] }, PLACES) as string, /offices that are on the map/);
   assert.match(cleanSettings({ ...good, dailyCapHours: 0 }, PLACES) as string, /daily cap/);

@@ -72,11 +72,11 @@ test('time in the main office earns 10 points an hour, counted live and saved in
   const { join, go, total, mine, later, restart, pointsFile, dataFile, view } = await setup(t);
   await join('lan');
   await go('lan', 'main');
-  assert.deepEqual(await mine('lan'), { inOffice: true, minutesToday: 0, checkedIn: true });
+  assert.deepEqual(await mine('lan'), { inOffice: true, minutesToday: 0, atHome: false, homeMinutesToday: 0, checkedIn: true });
   later(2 * HOUR);
   assert.deepEqual(await total('lan'), { balance: 0, pending: 20 });
 
-  await go('lan', 'wfh'); // Working from home earns nothing.
+  await go('lan', 'out'); // Out of Office earns nothing.
   later(HOUR);
   assert.deepEqual(await total('lan'), { balance: 0, pending: 20 });
   assert.equal((await mine('lan')).inOffice, false);
@@ -87,6 +87,58 @@ test('time in the main office earns 10 points an hour, counted live and saved in
   assert.ok(fs.existsSync(pointsFile));
   assert.equal('points' in JSON.parse(fs.readFileSync(dataFile, 'utf8')), false);
   assert.deepEqual((await view()).settings.offices, ['main']);
+});
+
+test('work from home earns half by default, at a rate the admin sets', async (t) => {
+  const { api, join, go, total, mine, later, restart, timers } = await setup(t);
+  await join('lan', 'mai');
+  await go('lan', 'wfh');
+  await go('mai', 'main');
+  later(2 * HOUR); // 11:00
+  assert.deepEqual(await total('lan'), { balance: 0, pending: 10 });
+  assert.deepEqual(await total('mai'), { balance: 0, pending: 20 });
+
+  await restart(); // A running stay at home is still one at home.
+  await go('lan', 'main');
+  await go('mai', 'wfh');
+  later(2 * HOUR); // 13:00
+  assert.deepEqual(await total('lan'), { balance: 0, pending: 30 });
+  assert.deepEqual(await total('mai'), { balance: 0, pending: 30 });
+  assert.deepEqual(await mine('mai'), { inOffice: false, minutesToday: 120, atHome: true, homeMinutesToday: 120, checkedIn: true });
+
+  const { settings } = (await api('GET', '/api/points/admin', undefined, ADMIN)).json;
+  assert.equal(settings.wfhPercent, 50);
+  assert.equal((await api('PATCH', '/api/points/admin', { ...settings, wfhPercent: 101 }, ADMIN)).status, 400);
+  assert.equal((await api('PATCH', '/api/points/admin', { ...settings, wfhPercent: 0 }, ADMIN)).status, 200);
+  assert.equal((await mine('mai')).atHome, false);
+  later(HOUR); // 14:00
+  assert.deepEqual(await total('mai'), { balance: 0, pending: 20 });
+
+  // Turned on again, the time in between stays uncounted.
+  await api('PATCH', '/api/points/admin', { ...settings, wfhPercent: 100 }, ADMIN);
+  later(HOUR); // 15:00
+  assert.deepEqual(await total('mai'), { balance: 0, pending: 50 });
+  later(4 * HOUR); // 19:00
+  timers();
+  assert.deepEqual(await total('mai'), { balance: 80, pending: 0 });
+});
+
+test('data saved before work from home earned points starts at the default rate', async (t) => {
+  const { api, join, go, total, later, restart, stop, pointsFile } = await setup(t);
+  await join('lan');
+  await go('lan', 'main');
+  later(HOUR);
+  await go('lan', 'wfh');
+  await stop();
+  const { homeMinutes: _, ...saved } = JSON.parse(fs.readFileSync(pointsFile, 'utf8'));
+  const { wfhPercent: __, ...settings } = saved.settings;
+  fs.writeFileSync(pointsFile, JSON.stringify({ ...saved, settings: { ...settings, perHour: 20 }, stays: [] }));
+  await restart();
+  assert.deepEqual(await total('lan'), { balance: 0, pending: 20 });
+  await api('GET', '/api/points');
+  later(HOUR);
+  const { settings: now } = (await api('GET', '/api/points/admin', undefined, ADMIN)).json;
+  assert.deepEqual([now.perHour, now.wfhPercent], [20, 50]);
 });
 
 test('the day’s points reach the balance by themselves when office hours end, once', async (t) => {
@@ -168,10 +220,10 @@ test('on a workday, someone who never checks in loses points, but never below ze
   await join('lan', 'mai');
   await go('lan', 'main');
   later(3 * HOUR);
-  await go('lan', 'wfh'); // 30 points on the first day, which costs nobody anything.
+  await go('lan', 'off'); // 30 points on the first day, which costs nobody anything.
   later(24 * HOUR); // Wednesday 12:00
 
-  await go('mai', 'wfh'); // Mai checks in from home; Lan never does.
+  await go('mai', 'out'); // Mai checks in from outside; Lan never does.
   later(24 * HOUR); // Thursday 12:00
   assert.deepEqual(await total('lan'), { balance: 10, pending: 0 });
   assert.deepEqual(await total('mai'), { balance: 0, pending: 0 });
