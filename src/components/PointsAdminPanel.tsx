@@ -1,10 +1,11 @@
-// The admin's "Reward points" panel: the rate, the Work from home rate, cap, penalty, office hours and workdays, which offices
-// earn, and changing someone's points by hand with a reason.
+// The admin's "Reward points" panel: what an hour in each room earns, cap, penalty, office hours and
+// workdays, and changing someone's points by hand with a reason.
 import { useEffect, useState, type FormEvent } from 'react';
 import styled from 'styled-components';
-import { MAX_REASON, type PointsSettings } from '../../shared/points.ts';
+import { MAX_PER_HOUR, MAX_REASON, type PointsSettings } from '../../shared/points.ts';
 import type { Place, TeamUser } from '../../shared/types.ts';
 import { useMessage } from '../lib/hooks.ts';
+import { placeName } from '../lib/layout.ts';
 import { theme } from '../styles/theme.ts';
 import { Button, Chip, Chips, Field, FieldLabel, Input, PanelHint, Row, StackPanel } from '../styles/ui.ts';
 import { StatusLine } from './SheetNav.tsx';
@@ -50,10 +51,10 @@ export function PointsAdminPanel({ users, places, call, run }: { users: TeamUser
 
   if (!settings) return null;
   const set = (change: Partial<PointsSettings>) => setSettings({ ...settings, ...change });
-  const number = (key: 'perHour' | 'wfhPercent' | 'dailyCapHours' | 'missPenalty') => ({
+  const number = (key: 'dailyCapHours' | 'missPenalty') => ({
     type: 'number' as const,
     min: key === 'dailyCapHours' ? 1 : 0,
-    max: key === 'dailyCapHours' ? 24 : key === 'wfhPercent' ? 100 : undefined,
+    max: key === 'dailyCapHours' ? 24 : undefined,
     required: true,
     value: String(settings[key]),
     onChange: (event: { target: { value: string } }) => set({ [key]: Number(event.target.value) }),
@@ -79,21 +80,31 @@ export function PointsAdminPanel({ users, places, call, run }: { users: TeamUser
       <StackPanel as="form" onSubmit={save}>
         <h2>Reward points</h2>
         <PanelHint style={{ margin: 0 }}>
-          People earn points for time in an earning office during office hours on workdays. Work from home earns the
-          percentage you set of the office’s points, and 0 means nothing. The day’s points go into
+          People earn points for time in a room during office hours on workdays, at that room’s rate. The day’s points go into
           their balance by themselves when office hours end. Someone who doesn’t check in at all on a workday
           loses points, unless nobody checked in that day. Points never go below zero. People see their own on{' '}
           <a href="/points">Reward points</a>, and everyone's balance is on their card on the map.
         </PanelHint>
+        <FieldLabel id="points-rates">Points an hour in each room (0 earns nothing)</FieldLabel>
+        <Fields role="group" aria-labelledby="points-rates">
+          {settings.rates.map(({ place, perHour }) => (
+            <Field key={place}>
+              <FieldLabel>{placeName(places, place)}</FieldLabel>
+              <Input
+                type="number"
+                min={0}
+                max={MAX_PER_HOUR}
+                required
+                value={String(perHour)}
+                onChange={(e) =>
+                  set({ rates: settings.rates.map((r) => (r.place === place ? { place, perHour: Number(e.target.value) } : r)) })
+                }
+              />
+            </Field>
+          ))}
+        </Fields>
+
         <Fields>
-          <Field>
-            <FieldLabel>Points an hour</FieldLabel>
-            <Input {...number('perHour')} />
-          </Field>
-          <Field>
-            <FieldLabel>Work from home rate (%)</FieldLabel>
-            <Input {...number('wfhPercent')} />
-          </Field>
           <Field>
             <FieldLabel>Hours a day, at most</FieldLabel>
             <Input {...number('dailyCapHours')} />
@@ -119,20 +130,6 @@ export function PointsAdminPanel({ users, places, call, run }: { users: TeamUser
               {day}
             </Chip>
           ))}
-        </Chips>
-
-        <FieldLabel id="points-offices">Offices that earn</FieldLabel>
-        <Chips role="group" aria-labelledby="points-offices">
-          {places.map((place, i) => {
-            // With none picked, the first office earns.
-            const on = settings.offices.length ? settings.offices.includes(place.id) : i === 0;
-            const offices = settings.offices.length ? settings.offices : places.slice(0, 1).map((p) => p.id);
-            return (
-              <Chip key={place.id} type="button" aria-pressed={on} onClick={() => set({ offices: toggle(offices, place.id) })}>
-                {place.name}
-              </Chip>
-            );
-          })}
         </Chips>
 
         <Row style={{ flexWrap: 'wrap' }}>

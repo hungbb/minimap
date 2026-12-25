@@ -1,3 +1,4 @@
+import type { RoomRate } from '../../shared/points.ts';
 import type { TeamState, TeamUser } from '../../shared/types.ts';
 import type { LatestResult, VoteView } from '../../shared/vote.ts';
 import type { SelectHandler } from '../components/Badge.tsx';
@@ -29,6 +30,8 @@ export interface ReactionPlay {
 
 export interface MapProps {
   state: TeamState;
+  /** What an hour in each room earns, for the room names. Empty before the points have loaded. */
+  rates: RoomRate[];
   isDimmed: (user: TeamUser) => boolean;
   selected: string | null;
   focus: FocusRequest | null;

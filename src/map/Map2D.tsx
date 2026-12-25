@@ -1,10 +1,12 @@
 // The 2D floor plan, built from plain HTML and SVG.
 import { Traffic2D } from './Traffic2D.tsx';
 import { officeAssembly } from '../lib/assembly.ts';
+import { RoomRate } from '../components/RoomRate.tsx';
 import { AssemblePlay, OfficeDecor } from '../components/AssemblyDecor.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import styled, { css, keyframes, type RuleSet } from 'styled-components';
 import type { Equipped } from '../../shared/shop.ts';
+import type { RoomRate as RoomRateData } from '../../shared/points.ts';
 import type { TeamUser } from '../../shared/types.ts';
 import { Badge, BadgeFigure, type SelectHandler } from '../components/Badge.tsx';
 import { Desk } from '../components/DeskArt.tsx';
@@ -497,7 +499,7 @@ function percent(part: number, whole: number): string {
 /** Each season's furniture. */
 const SEASON_DECOR: Record<Season, Record<ZoneKind, DecorItem[]>> = { none: DECOR, christmas: FESTIVE_DECOR, tet: TET_DECOR, 'tet-eve': TET_DECOR };
 
-function ZoneRoom({ zone, layout, scale, busy, crowded, snowy, festive, tet, main, decor, assembled, dropTarget, onAssemble }: { zone: Zone; layout: MapLayout; scale: number; busy: boolean; crowded: boolean; snowy: boolean; festive: boolean; tet: boolean; main: boolean; decor: DecorItem[]; assembled: boolean; dropTarget: boolean; onAssemble: (trigger: HTMLElement)=>void }) {
+function ZoneRoom({ zone, rates, layout, scale, busy, crowded, snowy, festive, tet, main, decor, assembled, dropTarget, onAssemble }: { zone: Zone; rates: RoomRateData[]; layout: MapLayout; scale: number; busy: boolean; crowded: boolean; snowy: boolean; festive: boolean; tet: boolean; main: boolean; decor: DecorItem[]; assembled: boolean; dropTarget: boolean; onAssemble: (trigger: HTMLElement)=>void }) {
   const style: CSSProperties = {
     left: percent(zone.x, layout.width),
     top: percent(zone.y, layout.height),
@@ -510,6 +512,7 @@ function ZoneRoom({ zone, layout, scale, busy, crowded, snowy, festive, tet, mai
       <RoomTitle data-room-title $smallRoom={zone.kind === 'lobby' || zone.kind === 'off'} $scrolls={tet && main}>
         <RoomName>{zone.name}</RoomName>
         <RoomCount>{zone.count}</RoomCount>
+        <RoomRate rates={rates} place={zone.id} />
         {assembled && <AssemblePlay data-assemble-play aria-label={`Assemble team from ${zone.name}`} aria-haspopup="dialog" onClick={event=>onAssemble(event.currentTarget)}>✦ Assemble</AssemblePlay>}
         {festive && <Holly />}
         {tet && (main ? <CauDoi2D /> : <MaiSprig />)}
@@ -761,7 +764,7 @@ function isPlain(look: Ambience): boolean {
   return look.daylight === 1 && look.warmth === 0 && look.weather.gloom === 0;
 }
 
-export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, onPet, pet, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, presents, onPresent, look, season, votes, voteMarks, reactions, mover, onMove }: MapProps) {
+export default function Map2D({ state, rates, isDimmed, selected, onSelect, onArcade, onPet, pet, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, presents, onPresent, look, season, votes, voteMarks, reactions, mover, onMove }: MapProps) {
   const attendance = officeAssembly(state);
   const fillRef = useRef<HTMLDivElement>(null);
   const planRef = useRef<HTMLDivElement>(null);
@@ -913,7 +916,7 @@ export default function Map2D({ state, isDimmed, selected, onSelect, onArcade, o
             </Park>
           )}
           {layout.zones.map((zone) => (
-            <ZoneRoom key={zone.id} zone={zone} layout={layout} scale={scale} busy={isBusy(zone)} crowded={isCrowded(zone)} snowy={snowy} festive={festive} tet={tet} main={zone.id === state.places[0]?.id} decor={SEASON_DECOR[season][zone.kind]} assembled={attendance.unlocked && zone.kind==='office' && zone.count>0} dropTarget={dropZone === zone.id} onAssemble={onAssemble} />
+            <ZoneRoom key={zone.id} zone={zone} rates={rates} layout={layout} scale={scale} busy={isBusy(zone)} crowded={isCrowded(zone)} snowy={snowy} festive={festive} tet={tet} main={zone.id === state.places[0]?.id} decor={SEASON_DECOR[season][zone.kind]} assembled={attendance.unlocked && zone.kind==='office' && zone.count>0} dropTarget={dropZone === zone.id} onAssemble={onAssemble} />
           ))}
           {street && fireworks > 0 && (() => {
             // The road, below the pavement (PAVEMENT and CURB, shares of the street's height).

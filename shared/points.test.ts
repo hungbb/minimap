@@ -6,17 +6,20 @@ import {
   cleanSettings,
   closeDay,
   DEFAULT_SETTINGS,
-  earningOffices,
   officeHoursOver,
   officeMinutes,
   pointsDay,
   pointsFor,
+  roomRates,
   uncredited,
   workdaysText,
 } from './points.ts';
 
 const at = (iso: string) => new Date(iso);
 const PLACES = ['main', 'other'];
+/** The defaults for this map: Main Office 10 an hour, Other Office and Work from home 5. */
+const SETTINGS = { ...DEFAULT_SETTINGS, rates: roomRates([], PLACES) };
+const worked = (rooms: Record<string, number>) => new Map(Object.entries(rooms));
 
 test('only time in office hours on a workday counts, split by day', () => {
   const s = DEFAULT_SETTINGS; // 07:00 to 19:00, Monday to Friday
@@ -31,23 +34,23 @@ test('only time in office hours on a workday counts, split by day', () => {
 });
 
 test('points follow the hourly rate, up to the daily cap, and a balance never goes below zero', () => {
-  assert.equal(pointsFor({ office: 90, home: 0 }, DEFAULT_SETTINGS), 15);
-  assert.equal(pointsFor({ office: 12 * 60, home: 0 }, DEFAULT_SETTINGS), 80); // capped at 8 hours
-  assert.equal(uncredited({ office: 180, home: 0 }, 20, DEFAULT_SETTINGS), 10);
-  assert.equal(uncredited({ office: 60, home: 0 }, 30, DEFAULT_SETTINGS), 0, 'a lowered cap never takes points back');
+  assert.equal(pointsFor(worked({ main: 90 }), SETTINGS), 15);
+  assert.equal(pointsFor(worked({ main: 12 * 60 }), SETTINGS), 80); // capped at 8 hours
+  assert.equal(uncredited(worked({ main: 180 }), 20, SETTINGS), 10);
+  assert.equal(uncredited(worked({ main: 60 }), 30, SETTINGS), 0, 'a lowered cap never takes points back');
   assert.equal(addPoints(15, -20), 0);
   assert.equal(addPoints(15, 5), 20);
 });
 
-test('work from home earns its share, and shares the daily cap with the office', () => {
-  const s = DEFAULT_SETTINGS; // 10 an hour, home at 50%, 8 hours at most
-  assert.equal(pointsFor({ office: 0, home: 120 }, s), 10);
-  assert.equal(pointsFor({ office: 0, home: 12 * 60 }, s), 40, 'a full day at home is half a full day in the office');
-  assert.equal(pointsFor({ office: 120, home: 120 }, s), 30);
-  assert.equal(pointsFor({ office: 6 * 60, home: 6 * 60 }, s), 70, 'office hours fill the cap first');
-  assert.equal(pointsFor({ office: 9 * 60, home: 60 }, s), 80);
-  assert.equal(pointsFor({ office: 60, home: 60 }, { ...s, wfhPercent: 0 }), 10);
-  assert.equal(pointsFor({ office: 60, home: 60 }, { ...s, wfhPercent: 100 }), 20);
+test('each room earns its own rate, and all rooms share the daily cap', () => {
+  assert.equal(pointsFor(worked({ wfh: 120 }), SETTINGS), 10);
+  assert.equal(pointsFor(worked({ other: 120 }), SETTINGS), 10, 'other offices start out like Work from home');
+  assert.equal(pointsFor(worked({ wfh: 12 * 60 }), SETTINGS), 40);
+  assert.equal(pointsFor(worked({ main: 120, wfh: 60, other: 60 }), SETTINGS), 30);
+  assert.equal(pointsFor(worked({ wfh: 6 * 60, main: 6 * 60 }), SETTINGS), 70, 'the best-paid hours fill the cap first');
+  assert.equal(pointsFor(worked({ out: 60, off: 60, gone: 60 }), SETTINGS), 0);
+  const swapped = { ...SETTINGS, rates: roomRates([{ place: 'main', perHour: 0 }, { place: 'out', perHour: 7 }], PLACES) };
+  assert.equal(pointsFor(worked({ main: 60, out: 60 }), swapped), 7);
 });
 
 test('a points day runs from one reset to the next, and its office hours end once', () => {
@@ -73,24 +76,30 @@ test('a closed day keeps what was earned, and fines someone on its list who neve
   assert.deepEqual(closeDay('2026-11-14', ['lan', 'mai'], new Set(['lan']), new Map(), DEFAULT_SETTINGS), []);
 });
 
-test('the main office earns unless the admin picked others still on the map', () => {
-  assert.deepEqual(earningOffices({ offices: [] }, PLACES), ['main']);
-  assert.deepEqual(earningOffices({ offices: ['other', 'gone'] }, PLACES), ['other']);
-  assert.deepEqual(earningOffices({ offices: ['gone'] }, PLACES), ['main']);
-  assert.deepEqual(earningOffices({ offices: [] }, []), []);
+test('every room on the map has a rate: the one that was set, or its default', () => {
+  assert.deepEqual(roomRates([{ place: 'other', perHour: 8 }, { place: 'gone', perHour: 9 }], PLACES), [
+    { place: 'main', perHour: 10 },
+    { place: 'other', perHour: 8 },
+    { place: 'wfh', perHour: 5 },
+    { place: 'out', perHour: 0 },
+    { place: 'off', perHour: 0 },
+  ]);
 });
 
 test('settings are checked, and the first problem is explained', () => {
-  const good = { ...DEFAULT_SETTINGS, offices: ['other'], workdays: [5, 1, 1] };
+  const good = { ...SETTINGS, workdays: [5, 1, 1] };
   assert.deepEqual(cleanSettings(good, PLACES), { ...good, workdays: [1, 5] });
   // Settings saved when people had to claim their points still load, without the claim windows.
   assert.deepEqual(cleanSettings({ ...good, claimWindows: [{ from: '12:00', to: '14:00' }] }, PLACES), { ...good, workdays: [1, 5] });
-  assert.match(cleanSettings({ ...good, perHour: -1 }, PLACES) as string, /Points an hour/);
-  for (const wfhPercent of [-1, 101, 12.5, '50', undefined]) {
-    assert.match(cleanSettings({ ...good, wfhPercent }, PLACES) as string, /Work from home rate/);
+  for (const perHour of [-1, 1001, 12.5, '50', undefined]) {
+    assert.match(cleanSettings({ ...good, rates: [{ place: 'main', perHour }] }, PLACES) as string, /Points an hour/);
   }
+  const main = { place: 'main', perHour: 1 };
+  for (const rates of [[{ place: 'gone', perHour: 1 }], [null], [main, main]]) {
+    assert.match(cleanSettings({ ...good, rates }, PLACES) as string, /one rate for each room/);
+  }
+  assert.match(cleanSettings({ ...good, rates: undefined }, PLACES) as string, /for each room/);
   assert.match(cleanSettings({ ...good, start: '18:00', end: '08:00' }, PLACES) as string, /end after/);
-  assert.match(cleanSettings({ ...good, offices: ['gone'] }, PLACES) as string, /offices that are on the map/);
   assert.match(cleanSettings({ ...good, dailyCapHours: 0 }, PLACES) as string, /daily cap/);
   assert.match(cleanSettings('x', PLACES) as string, /object/);
 });

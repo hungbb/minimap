@@ -335,19 +335,19 @@ test(
     const { api, join, me, evict, events } = await setup(t, { ADMIN_PASSWORD: 'secret', RESET_AT: '00:00' });
     const lan = await join('lan');
     const admin = (await api('GET', '/api/points/admin', undefined, ADMIN)).json;
-    const settings = { ...admin.settings, perHour: 12 };
+    const settings = { ...admin.settings, rates: admin.settings.rates.map((r: { place: string }) => (r.place === 'main' ? { ...r, perHour: 12 } : r)) };
     assert.equal((await api('PATCH', '/api/points/admin', settings, ADMIN)).status, 200);
     assert.equal((await api('POST', '/api/points/admin/adjust', { username: 'lan', amount: 25, reason: 'Welcome' }, ADMIN)).status, 200);
     assert.equal((await me(lan, { place: 'main' })).status, 200);
     await evict();
 
     const mine = (await api('GET', '/api/points/me', undefined, { Authorization: `Bearer ${lan}` })).json;
-    assert.equal(mine.inOffice, true);
+    assert.equal(mine.earningIn, 'main');
     const view = (await api('GET', '/api/points')).json;
     assert.equal(view.board[0].balance, 25);
-    assert.equal(view.settings.perHour, 12);
+    assert.equal(view.settings.rates[0].perHour, 12);
     const backup = (await api('GET', '/api/admin/data', undefined, ADMIN)).json;
-    assert.equal(backup.points.settings.perHour, 12);
+    assert.equal(backup.points.settings.rates[0].perHour, 12);
     const live = await events();
     assert.equal((await live.nextEvent('points')).board[0].username, 'lan');
   },
