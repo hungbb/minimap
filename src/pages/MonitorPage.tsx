@@ -1,13 +1,14 @@
 // Monitor page: filters, the people list, and switching between 2D and 3D.
 import type { AssemblyCast } from '../components/TeamAssemble.tsx';
 import { officeAssembly } from '../lib/assembly.ts';
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import styled, { css } from 'styled-components';
 import type { PetView } from '../../shared/pet.ts';
 import type { CelebrateView } from '../../shared/celebrate.ts';
 import type { TeamState, TeamUser } from '../../shared/types.ts';
 import { latestResult, waitingVoters, type VoteView } from '../../shared/vote.ts';
 import { DetailCard } from '../components/DetailCard.tsx';
+import { Guard } from '../components/Guard.tsx';
 import { PetCard } from '../components/PetCard.tsx';
 import { InfoPanel } from '../components/InfoPanel.tsx';
 import { Mochi } from '../components/Mochi.tsx';
@@ -357,25 +358,6 @@ function save(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
   } catch {}
-}
-
-// Falls back to the 2D map if the 3D map can't load or crashes.
-// Keeps the map running when a part fails or can't be downloaded: that part just isn't shown.
-class Guard extends Component<{ what: string; onFail?: () => void; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  componentDidCatch(error: unknown) {
-    console.error(`Could not show ${this.props.what}`, error);
-    this.props.onFail?.();
-  }
-
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
 }
 
 function PeopleList({ state, people, filter, selected, onPick }: {

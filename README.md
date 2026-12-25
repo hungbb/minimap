@@ -349,7 +349,7 @@ The API: `GET /api/points` (anyone: everyone's balances and points still to be a
 
 ## Marketplace
 
-`/shop` is where reward points are spent. Open it from the market stall in the park, on the 2D or 3D map. Things to wear go on as soon as they're bought, and show on the 2D and 3D maps, on cards and in the games. In 3D, eyes blink, clothes go all the way round, capes wave, and auras and special skins move; with reduced motion turned on they keep still. Click an item's picture to try it on in the fitting room before buying. Each item is bought once and kept; there are no refunds. One item fits each slot, and **Account** has the same wardrobe for changing.
+`/shop` is where reward points are spent. Open it from the market stall in the park, on the 2D or 3D map. Things to wear go on as soon as they're bought, and show on the 2D and 3D maps, on cards and in the games. In 3D, eyes blink, clothes go all the way round, capes wave, and auras and special skins move; with reduced motion turned on they keep still. Click an item's picture to try it on in the fitting room before buying. Switch the fitting room to **3D** to see it as on the 3D map: drag your character, or press **Turn around**, to see the back. Each item is bought once and kept; there are no refunds. One item fits each slot, and **Account** has the same wardrobe for changing.
 
 | Category | What's in it | Points |
 |---|---|---|
