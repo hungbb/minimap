@@ -24,7 +24,7 @@ import {
   worldX,
   type Vec,
 } from '../lib/picker3d.ts';
-import { createCharacterBuilder } from '../map/character3d.ts';
+import { animateWear, createCharacterBuilder } from '../map/character3d.ts';
 import { theme } from '../styles/theme.ts';
 
 const INK = 0x2a2657;
@@ -324,6 +324,7 @@ export default function ClawMachine3D(props: ClawMachine3DProps) {
         character.group.scale.setScalar(scale * popScale((now - character.bornAt) / 450));
         character.inner.position.y = moving && !held ? Math.max(0, Math.sin(now / 380 + i * 1.7)) * 0.08 : 0;
         character.inner.rotation.z = moving && held ? Math.sin(now / 110) * 0.12 : 0;
+        if (moving) animateWear(character.inner, now / 1000);
       }
 
       renderer.render(scene, camera);

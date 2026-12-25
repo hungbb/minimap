@@ -39,7 +39,7 @@ import { createPickerCabinet } from './pickerCabinet3d.ts';
 import { createArcadeCabinet } from './arcade3d.ts';
 import { createBlimp } from './blimp3d.ts';
 import { createOfficeCat, type OfficeCat3D } from './cat3d.ts';
-import { animateWear, createCharacterBuilder } from './character3d.ts';
+import { animateWear, createCharacterBuilder, fadeWear } from './character3d.ts';
 import { createDesk } from './desk3d.ts';
 import { startEmote, type Emote3D } from './emote3d.ts';
 import { emoteTurn } from '../lib/emotes.ts';
@@ -1499,13 +1499,19 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     character.opacity = value;
     character.group.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
-      if (!node.userData.fadeMaterial) node.userData.fadeMaterial = (node.material as THREE.Material).clone();
+      if (!node.userData.fadeMaterial) {
+        node.userData.solidMaterial = node.material;
+        node.userData.fadeMaterial = (node.material as THREE.Material).clone();
+      }
+      // Some parts are see-through to begin with (a painted face, the glow under an aura).
+      const own = node.userData.solidMaterial as THREE.Material;
       const material = node.userData.fadeMaterial as THREE.Material;
       node.material = material;
-      material.transparent = value < 1;
-      material.opacity = value;
-      material.depthWrite = value >= 1;
+      material.transparent = own.transparent || value < 1;
+      material.opacity = own.opacity * value;
+      material.depthWrite = own.depthWrite && value >= 1;
     });
+    fadeWear(character.inner, value);
   }
 
   // ---- Camera -----------------------------------------------------------

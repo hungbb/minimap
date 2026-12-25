@@ -1,5 +1,5 @@
 // Helpers for the ready-made lines on characters (shop items and the fund's looks): their SVG
-// paths in 2D, and where they sit on the 3D body. Nothing here touches the browser, so it can
+// paths in 2D, and where a drawn point sits on the 3D body. Nothing here touches the browser, so it can
 // be tested on its own.
 import type { Stroke } from '../../shared/look.ts';
 

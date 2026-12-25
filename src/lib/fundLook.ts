@@ -1,7 +1,8 @@
 // How each fund tier dresses a character, for both 2D and 3D. Things on the body (patches, a
 // "nợ 50k" note, bow tie, medal, suit, gold chain) are ready-made lines, like the glasses in
-// shopArt.ts, so they wrap around the 3D body for free. Things off the body (rain cloud,
-// fly, top hat, crown, sparkles) are named here and drawn by each renderer.
+// shopArt.ts. 2D draws them all; 3D paints the flat ones (`painted`) and builds the suit, bow
+// tie and monocle as real parts. Things off the body (rain cloud, fly, top hat, crown,
+// sparkles) are named here and drawn by each renderer.
 import { shownTier, type FundPerson, type FundTier } from '../../shared/fund.ts';
 import type { Stroke } from '../../shared/look.ts';
 import type { TeamUser } from '../../shared/types.ts';
@@ -20,6 +21,11 @@ const RED = '#e24b4a';
 export interface FundArt {
   /** Drawn over what the person wears from the shop, so nobody can cover up a debt. */
   strokes: Stroke[];
+  /** The lines in `strokes` that 3D paints on the body. The rest are the parts named next. */
+  painted: Stroke[];
+  suit: boolean;
+  bowtie: boolean;
+  monocle: boolean;
   mouth: 'smile' | 'frown' | 'flat';
   /** Takes the place of the person's hat and automatic accessory. */
   headwear: 'tophat' | 'crown' | null;
@@ -116,23 +122,23 @@ const PENDANT: Stroke[] = [
 
 const MONOCLE: Stroke[] = [line(GOLD, 1.3, ring(41, 36, 5)), line(GOLD, 0.7, [45.5, 38.5, 49, 47])];
 
-const NONE: FundArt = { strokes: [], mouth: 'smile', headwear: null, cloud: false, fly: false, sparkles: false };
+const NONE: FundArt = { strokes: [], painted: [], suit: false, bowtie: false, monocle: false, mouth: 'smile', headwear: null, cloud: false, fly: false, sparkles: false };
 
 /** What a tier wears. `null` (normal, or hidden) wears nothing. */
 export function fundArt(tier: FundTier | null): FundArt {
   switch (tier) {
     case 'broke':
-      return { ...NONE, strokes: PATCHES, mouth: 'frown', cloud: true, fly: true };
+      return { ...NONE, strokes: PATCHES, painted: PATCHES, mouth: 'frown', cloud: true, fly: true };
     case 'debtor':
-      return { ...NONE, strokes: IOU, mouth: 'flat' };
+      return { ...NONE, strokes: IOU, painted: IOU, mouth: 'flat' };
     case 'rich':
-      return { ...NONE, strokes: [...BOW_TIE, ...MEDAL] };
+      return { ...NONE, strokes: [...BOW_TIE, ...MEDAL], painted: MEDAL, bowtie: true };
     case 'generous':
-      return { ...NONE, strokes: [...SUIT, ...BOW_TIE, ...MEDAL] };
+      return { ...NONE, strokes: [...SUIT, ...BOW_TIE, ...MEDAL], painted: MEDAL, suit: true, bowtie: true };
     case 'tycoon':
-      return { ...NONE, strokes: [...SUIT, ...BOW_TIE, ...chain(), ...PENDANT], headwear: 'tophat', sparkles: true };
+      return { ...NONE, strokes: [...SUIT, ...BOW_TIE, ...chain(), ...PENDANT], painted: [...chain(), ...PENDANT], suit: true, bowtie: true, headwear: 'tophat', sparkles: true };
     case 'billionaire':
-      return { ...NONE, strokes: [...SUIT, ...BOW_TIE, ...chain(), ...PENDANT, ...MONOCLE], headwear: 'crown', sparkles: true };
+      return { ...NONE, strokes: [...SUIT, ...BOW_TIE, ...chain(), ...PENDANT, ...MONOCLE], painted: [...chain(), ...PENDANT], suit: true, bowtie: true, monocle: true, headwear: 'crown', sparkles: true };
     default:
       return NONE;
   }
