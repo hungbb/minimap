@@ -764,7 +764,7 @@ function isPlain(look: Ambience): boolean {
   return look.daylight === 1 && look.warmth === 0 && look.weather.gloom === 0;
 }
 
-export default function Map2D({ state, rates, isDimmed, selected, onSelect, onArcade, onPet, pet, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, presents, onPresent, look, season, votes, voteMarks, reactions, mover, onMove }: MapProps) {
+export default function Map2D({ state, rates, isDimmed, selected, onSelect, onArcade, onPet, onCallCat, pet, catCall, onCatHere, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, presents, onPresent, look, season, votes, voteMarks, reactions, mover, onMove }: MapProps) {
   const attendance = officeAssembly(state);
   const fillRef = useRef<HTMLDivElement>(null);
   const planRef = useRef<HTMLDivElement>(null);
@@ -808,12 +808,14 @@ export default function Map2D({ state, rates, isDimmed, selected, onSelect, onAr
   const board = noticeBoardSpot(layout);
   const catSpot = petSpot(layout, state.places);
   const inCatRoom = state.users.filter((u) => layout.seats.get(u.username)?.zone.id === catSpot?.zoneId).map((u) => u.username);
-  const catVisit = useCatVisit(pet, inCatRoom, reduced);
-  const visited = catVisit && layout.seats.get(catVisit.username);
+  const catVisit = useCatVisit(pet, inCatRoom, reduced, catCall, onCatHere);
+  const visited = catVisit?.username != null && layout.seats.get(catVisit.username);
   // Beside the person it visits, inside the room, or else at its own spot.
   const catAt = catSpot && visited
     ? { x: Math.max(visited.zone.x + catSpot.size / 2, visited.x - visited.cell * 0.4), y: Math.min(visited.zone.y + visited.zone.h * 0.97, visited.y + visited.cell * 0.1) }
     : catSpot;
+  // Its best friends get heart eyes while it greets them.
+  const catLoves = catVisit && !catVisit.away && (catVisit.act === 'roll' || catVisit.act === 'cuddle') ? catVisit.username : null;
   const presentsAt = useMemo(() => presentSpots(layout, state.places, presents), [layout, state.places, presents]);
   const activities = parkActivities(layout);
   const playing = usePlaying(reactions);
@@ -971,7 +973,7 @@ export default function Map2D({ state, rates, isDimmed, selected, onSelect, onAr
             />
           )}
           {pet && catSpot && catAt && (
-            <OfficeCat2D pet={pet} act={catVisit?.act} visiting={Boolean(catVisit)} x={percent(catAt.x, layout.width)} y={percent(catAt.y, layout.height)} width={catSpot.size * scale} onOpen={onPet} />
+            <OfficeCat2D pet={pet} act={catVisit?.act} turn={catVisit?.turn} visiting={Boolean(visited)} x={percent(catAt.x, layout.width)} y={percent(catAt.y, layout.height)} width={catSpot.size * scale} onCall={onCallCat} onOpen={onPet} />
           )}
           <Presents2D spots={presentsAt} layout={layout} scale={scale} onOpen={onPresent} />
           {board && <NoticeBoard2D spot={board} width={layout.width} height={layout.height} votes={votes} />}
@@ -994,8 +996,8 @@ export default function Map2D({ state, rates, isDimmed, selected, onSelect, onAr
                 onSelect={onSelect}
                 umbrella={wet && (seat.zone.kind === 'street' || seat.zone.kind === 'off')}
                 waiting={voteMarks?.waiting.has(user.username) ?? false}
-                reaction={playing.get(user.username) ?? (catVisit?.act === 'roll' && catVisit.username === user.username ? 'cheer' : undefined)}
-                smitten={catVisit?.act === 'roll' && catVisit.username === user.username}
+                reaction={playing.get(user.username) ?? (catVisit?.act === 'roll' && catLoves === user.username ? 'cheer' : undefined)}
+                smitten={catLoves === user.username}
                 drag={user.username === mover ? drag : undefined}
                 desk={deskWear(user, state.places)}
               />

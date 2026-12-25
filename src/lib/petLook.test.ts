@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PetView } from '../../shared/pet.ts';
 import type { Place, TeamUser } from '../../shared/types.ts';
-import { greetingFor, inMainOffice, newFeed, petShown, pickVisit } from './petLook.ts';
+import { comesTo, greetingFor, inMainOffice, newFeed, petShown, pickVisit, voiceFor } from './petLook.ts';
 
 const places: Place[] = [{ id: 'main', name: 'Main', kind: 'office' }, { id: 'other', name: 'Other', kind: 'office' }];
 const user = (username: string, place: string | null) => ({ username, place }) as TeamUser;
@@ -41,5 +41,14 @@ test('the cat visits people it likes more often, and greets them by level', () =
     if (name) visits[name as keyof typeof visits] += 1;
   }
   assert.ok(visits.friend > visits.stranger * 5, JSON.stringify(visits));
-  assert.deepEqual([1, 2, 3, 4].map(greetingFor), ['sniff', 'purr', 'rub', 'roll']);
+  assert.deepEqual([1, 2, 3, 4, 5].map(greetingFor), ['sniff', 'purr', 'rub', 'roll', 'cuddle']);
+});
+
+test('the cat comes when a friend calls, unless it is asleep, and says more the closer they are', () => {
+  const affinity: [string, number][] = [['friend', 10], ['stranger', 9]];
+  const awake = petShown({ ...view([]), affinity }, { places, users: [user('friend', 'main')] }, 0)!;
+  assert.deepEqual(['friend', 'stranger', 'nobody'].map((name) => comesTo(awake, name)), [true, false, false]);
+  const asleep = petShown({ ...view([]), affinity }, { places, users: [] }, 0)!;
+  assert.equal(comesTo(asleep, 'friend'), false);
+  assert.deepEqual([1, 2, 3, 4, 5].map(voiceFor), [null, null, 'meow', 'mew', 'purr']);
 });

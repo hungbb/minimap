@@ -3,7 +3,7 @@ import type { TeamState, TeamUser } from '../../shared/types.ts';
 import type { LatestResult, VoteView } from '../../shared/vote.ts';
 import type { SelectHandler } from '../components/Badge.tsx';
 import type { Ambience } from '../lib/ambience.ts';
-import type { PetShown } from '../lib/petLook.ts';
+import type { CatCall, PetShown } from '../lib/petLook.ts';
 import type { Reaction } from '../lib/voteReactions.ts';
 import type { Season } from '../lib/season.ts';
 import type { MapWishes } from '../lib/tetWishes.ts';
@@ -41,8 +41,14 @@ export interface MapProps {
   onArcade: (trigger: HTMLElement) => void;
   /** The office cat, or null before it has loaded. */
   pet: PetShown | null;
-  /** A click on the office cat, to open its card. */
+  /** A click on the office cat itself, to call it over. */
+  onCallCat: (trigger: HTMLElement) => void;
+  /** A click on the office cat's name, to open its card. */
   onPet: (trigger: HTMLElement) => void;
+  /** The latest time the person using this browser called the cat over. Null before the first. */
+  catCall: CatCall | null;
+  /** The cat reached them and greets them now (or greets from where it is, when it can't come). */
+  onCatHere: () => void;
   /** At Tết, the wishes on the mai tree: their cards, the new ones and the bubble's, worked out once for both maps. Null outside Tết or before they load. */
   wishes: MapWishes | null;
   /**

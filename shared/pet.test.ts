@@ -46,10 +46,11 @@ test('a day is read on the team’s calendar', () => {
   assert.equal(dateIn(new Date('2026-11-09T18:30:00Z'), 'Asia/Ho_Chi_Minh'), '2026-11-10');
 });
 
-test('affection climbs through four levels and never passes the last', () => {
-  assert.deepEqual([0, 9, 10, 39, 40, 119, 120, 5000].map(affinityLevel), [1, 1, 2, 2, 3, 3, 4, 4]);
+test('affection climbs through five levels and never passes the last', () => {
+  assert.deepEqual([0, 9, 10, 39, 40, 119, 120, 299, 300, 5000].map(affinityLevel), [1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
   assert.equal(affinityText(34), 'Friend: 6 more to Close friend');
-  assert.equal(affinityText(120), 'Best friend: as close as can be');
+  assert.equal(affinityText(120), 'Best friend: 180 more to Soulmate');
+  assert.equal(affinityText(300), 'Soulmate: as close as can be');
   assert.equal(affinityProgress(25), 0.5);
   assert.equal(affinityProgress(500), 1);
 });

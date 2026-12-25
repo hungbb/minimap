@@ -101,6 +101,8 @@ export interface Scene3D {
   setMover(username: string | null): void;
   /** The office cat's name, size and mood (lib/petLook.ts). Null hides it. */
   setPet(pet: PetShown | null): void;
+  /** This person called the cat: it comes over and greets them, and `onCatHere` runs. */
+  callCat(username: string): void;
   /**
    * Christmas lights, trees, snow, Santa and his sleigh all December, and the Tết look
    * (lib/season.ts). The town is rebuilt in it on the next update, as Tết changes the seats.
@@ -117,8 +119,10 @@ export interface Scene3D {
 
 interface SceneOptions {
   onArcade: (trigger: HTMLElement) => void;
-  /** A click on the office cat. */
-  onPet: (trigger: HTMLElement) => void;
+  /** A click on the office cat, with its name tag. */
+  onCallCat: (trigger: HTMLElement) => void;
+  /** The cat greets the person who called it now. */
+  onCatHere: () => void;
   /** A click on the mai tree, at Tết. */
   onMai: (trigger: HTMLElement) => void;
   /** Where the wish bubble fits now, and how big, or null when it doesn't (wishBubbleSpot). */
@@ -199,6 +203,8 @@ interface Character {
   emoteTurn: number;
   /** Heart eyes from the cat's best friend greeting last until then, or -1. */
   smittenUntil: number;
+  /** Whether they hop with joy too. */
+  smittenHops: boolean;
   /** Where they may wander, or null when the room is too crowded to. */
   area: Box | null;
   /** travel: hurrying to a new room. walk: wandering. idle: standing still. */
@@ -324,6 +330,7 @@ const WALK_SPEED = 16;
 const WANDER_SPEED = 4.2;
 // The office cat trots a little slower than people stroll, and is a bit smaller than them when grown.
 const CAT_SPEED = 3.4;
+const CALLED_CAT_SPEED = 9; // It hurries to someone who called it.
 const CAT_SIZE = 2.6;
 const CAT_LABEL_CELL = 15; // The biggest seat a room gives, for sizing the cat's name in an empty office.
 const CROWDED_CELL = 6; // Below this, people stay put: there's no room to wander.
@@ -358,7 +365,7 @@ function checkerTexture(a: string, b: string) {
   return texture;
 }
 
-export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onPet, onMai, onWishBubble, onWishBubbleVisible, onPicker, onPresent, onLink, onMove }: SceneOptions): Scene3D {
+export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onCallCat, onCatHere, onMai, onWishBubble, onWishBubbleVisible, onPicker, onPresent, onLink, onMove }: SceneOptions): Scene3D {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let reducedMotion = motion.matches;
   const ramp = toonRamp();
@@ -467,6 +474,9 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   let catVisit: string | null = null;
   let catGreetUntil = -1;
   let catGreets: string | null = null;
+  // Who called it and hasn't been greeted yet, and whether the greeting it is giving answers a call.
+  let catCaller: string | null = null;
+  let catAnswers = false;
   let catClosest = Infinity;
   let catCloserAt = 0;
   let catLabelScale = 0;
@@ -1211,7 +1221,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   }
 
   /** Hearts that float up from a place, one after another. */
-  function heartsAt(position: THREE.Vector3, count: number, time: number) {
+  function heartsAt(position: THREE.Vector3, count: number, time: number, gap = 0.12) {
     for (let i = 0; i < count; i++) {
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartMap, transparent: true, depthWrite: false, opacity: 0 }));
       sprite.scale.setScalar(0.9 + Math.random() * 0.9);
@@ -1219,7 +1229,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const spread = count > 1 ? 2.4 : 0;
       hearts.push({
         sprite,
-        start: time + i * 0.12,
+        start: time + i * gap,
         x: position.x + (Math.random() - 0.5) * spread,
         y: position.y + 2.2,
         z: position.z + (Math.random() - 0.5) * spread + 0.6,
@@ -1260,10 +1270,12 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     c.emote = startEmote(anim, c.group, c.inner, c.username, emoteTextures, time);
   }
 
-  // Heart eyes and hops while the cat rolls over for them. Their own look comes back after.
-  function smitten(c: Character, until: number) {
+  // Heart eyes while the cat rolls over for them or cuddles up, with hops for the first. Their own
+  // look comes back after.
+  function smitten(c: Character, until: number, hops: boolean) {
     redecorate(c, { ...c.user, wear: { ...c.user.wear, eyes: 'eyes.heart' } }, c.designKey);
     c.smittenUntil = until;
+    c.smittenHops = hops;
   }
 
   function animateBursts(dt: number, time: number) {
@@ -1408,6 +1420,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       emote: null,
       emoteTurn: emoteTurn(user.username, Date.now()),
       smittenUntil: -1,
+      smittenHops: false,
       username: user.username,
       designKey: designKeyOf(user),
       bodyMaterial,
@@ -1652,7 +1665,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       return;
     }
     if (hit?.object.userData.pet && officeCat) {
-      onPet(officeCat.slot.querySelector<HTMLElement>('[data-office-cat]') ?? officeCat.slot);
+      onCallCat(officeCat.slot.querySelector<HTMLElement>('[data-office-cat]') ?? officeCat.slot);
       return;
     }
     if (hit?.object.userData.arcade && arcadeSlot) {
@@ -1940,7 +1953,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
         if (c.held && !reducedMotion) inner.rotation.z = Math.sin(time * 12) * 0.12;
       } else {
         const dodging = dodgeTraffic(c, dt, time);
-        if (!dodging && !c.emote && c.username !== catVisit && c.username !== catGreets && c.mode === 'idle' && time >= c.waitUntil && wandering && c.area && !reducedMotion) setOff(c, time);
+        if (!dodging && !c.emote && c.username !== catVisit && c.username !== catGreets && c.username !== catCaller && c.mode === 'idle' && time >= c.waitUntil && wandering && c.area && !reducedMotion) setOff(c, time);
 
         if (dodging) {
           inner.position.y = Math.abs(Math.sin(time * 11 + c.phase)) * 0.35;
@@ -1961,7 +1974,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
           if (time >= c.smittenUntil) {
             c.smittenUntil = -1;
             redecorate(c, c.user, designKeyOf(c.user));
-          } else if (c.mode === 'idle') inner.position.y += hopHeight(time % 0.6, 0.6, 0.9);
+          } else if (c.smittenHops && c.mode === 'idle') inner.position.y += hopHeight(time % 0.6, 0.6, 0.9);
         }
         if (dodging) endEmote(c);
         else if (!reducedMotion) animateEmote(c, time);
@@ -2122,8 +2135,9 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
   // ---- The office cat ------------------------------------------------------
   // It wanders the main office like people do, using the same rules to pick spots and walk
-  // round desks and people. Now and then it trots over to someone in the room, and it stays
-  // put while asleep, while wandering is off or when motion is turned down.
+  // round desks and people. Now and then it trots over to someone in the room, and it hurries
+  // over when the person using this browser calls it. It stays put while asleep, when motion is
+  // turned down, and while wandering is off unless it is called.
 
   function catObstacles(): Box[] {
     return [...scenery, ...presentObstacles, ...deskBoxes.values()];
@@ -2135,7 +2149,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     const blocked = catObstacles().map((b) => grow(b, cat.radius()));
     // It goes to the people it likes more often.
     // Someone walking would be gone by the time it gets there.
-    const chosen = pickVisit(people.filter((c) => c.mode === 'idle' && !c.held).map((c) => c.username), pet?.levels ?? new Map());
+    const chosen = catCaller ?? pickVisit(people.filter((c) => c.mode === 'idle' && !c.held).map((c) => c.username), pet?.levels ?? new Map());
     const visit = people.find((c) => c.username === chosen);
     catVisit = null;
     if (visit && catArea) {
@@ -2153,32 +2167,45 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
         return at;
       }
     }
+    if (catCaller) return null;
     return catArea && pickSpot(catArea, from, people.map((c) => c.group.position), blocked);
   }
 
-  // The cat reached someone: it greets them the way it feels about them, if they are still there.
-  function greet(cat: OfficeCat3D, time: number) {
+  // The cat reached someone: it greets them if they are still there.
+  function greetVisited(cat: OfficeCat3D, time: number) {
     const c = catVisit ? characters.get(catVisit) : undefined;
     catVisit = null;
     if (!c || c.zoneId !== catZoneId) return;
     const position = cat.group.position;
     if (Math.hypot(c.group.position.x - position.x, c.group.position.z - position.z) > bodyRadius(c) + cat.radius() + 2.5) return;
+    greet(cat, c, time);
+  }
+
+  // Greets someone the way it feels about them, from where it sits.
+  function greet(cat: OfficeCat3D, c: Character, time: number) {
+    const position = cat.group.position;
     const kind = greetingFor(pet?.levels.get(c.username) ?? 1);
-    const { seconds, hearts: count } = GREETINGS[kind];
+    const { seconds, hearts: count, gap } = GREETINGS[kind];
     catGreets = c.username;
     catGreetUntil = time + seconds;
     cat.setWalking(false);
     cat.greet(kind);
-    heartsAt(position, count, time);
-    if (kind !== 'roll') return;
-    heartsAt(c.group.position, 6, time);
+    heartsAt(position, count, time, gap);
+    if (c.username === catCaller) {
+      catCaller = null;
+      catAnswers = true;
+      onCatHere();
+    }
+    if ((kind !== 'roll' && kind !== 'cuddle') || c.zoneId !== catZoneId) return;
+    if (kind === 'roll') heartsAt(c.group.position, 6, time);
     // Someone walking off, or in the middle of their own animation, just gets the hearts.
-    if (c.mode === 'idle' && !c.emote && !c.held) smitten(c, catGreetUntil);
+    if (c.mode === 'idle' && !c.emote && !c.held) smitten(c, catGreetUntil, kind === 'roll');
   }
 
   function stopGreeting(cat: OfficeCat3D) {
     catGreetUntil = -1;
     catGreets = null;
+    catAnswers = false;
     cat.greet(null);
   }
 
@@ -2200,7 +2227,13 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     }
     if (!reducedMotion) cat.animate(time);
 
-    if (reducedMotion || !wandering || pet?.mood === 'sleeping' || !catArea) {
+    if (catCaller && reducedMotion) {
+      // It stays where it is, but still says hello.
+      catCaller = null;
+      onCatHere();
+    }
+    if (reducedMotion || (!wandering && !catCaller && !catAnswers) || pet?.mood === 'sleeping' || !catArea) {
+      catCaller = null;
       catGoal = null;
       catVisit = null;
       cat.setWalking(false);
@@ -2223,6 +2256,13 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       turnCat(cat, 0, dt);
       if (time < catWaitUntil) return;
       catGoal = nextCatSpot(cat);
+      const caller = catCaller ? characters.get(catCaller) : undefined;
+      if (catCaller && !catGoal) {
+        // In another room, or with no way to get beside them: it greets them from where it is.
+        if (caller) greet(cat, caller, time);
+        else catCaller = null;
+        return;
+      }
       catClosest = Infinity;
       catCloserAt = time;
       if (!catGoal) catWaitUntil = time + 2;
@@ -2233,7 +2273,9 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     if (distance < 0.3) {
       catGoal = null;
       catWaitUntil = time + 3 + Math.random() * 6;
-      greet(cat, time);
+      greetVisited(cat, time);
+      // Whoever called it moved on meanwhile, so it goes after them.
+      if (catCaller) catWaitUntil = time;
       return;
     }
     cat.setWalking(true);
@@ -2252,7 +2294,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     }
     const length = Math.hypot(direction.x, direction.z) || 1;
     direction = { x: direction.x / length, z: direction.z / length };
-    const step = Math.min(distance, CAT_SPEED * dt);
+    const step = Math.min(distance, (catCaller ? CALLED_CAT_SPEED : CAT_SPEED) * dt);
     const inside = clampTo(catArea, { x: position.x + direction.x * step, z: position.z + direction.z * step });
     position.x = inside.x;
     position.z = inside.z;
@@ -2266,7 +2308,9 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       catGoal = null;
       catWaitUntil = time + 2;
       // Close enough to the person it was visiting still counts.
-      greet(cat, time);
+      greetVisited(cat, time);
+      const caller = catCaller ? characters.get(catCaller) : undefined;
+      if (caller) greet(cat, caller, time);
     }
   }
 
@@ -2484,6 +2528,16 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       if (!officeCat) return;
       officeCat.group.visible = Boolean(next);
       if (next) officeCat.set(next);
+    },
+
+    callCat(username) {
+      // Calls while it is on its way, or greeting its caller, are already being answered.
+      if (!officeCat?.group.visible || pet?.mood === 'sleeping' || catCaller || catAnswers) return;
+      if (catGreets) stopGreeting(officeCat);
+      catCaller = username;
+      catVisit = null;
+      catGoal = null;
+      catWaitUntil = 0;
     },
 
     setWishes(cards, fresh) {

@@ -17,7 +17,8 @@ import { storeSession, useSession } from '../lib/session.ts';
 import { api, ApiFailure, errorText } from '../lib/api.ts';
 import { wishReactions } from '../lib/celebrateLook.ts';
 import { moverFor, withMove, type PendingMove } from '../lib/dragMove.ts';
-import { newFeed, petShown } from '../lib/petLook.ts';
+import { playCat, readyCatSound, stopCat } from '../lib/catSound.ts';
+import { comesTo, newFeed, petShown, voiceFor, type CatCall } from '../lib/petLook.ts';
 import { useAmbience, useMapWishes, useNow, useReducedMotion, useSeason, useSettled, useTeamState } from '../lib/hooks.ts';
 import { isFestive, isTet } from '../lib/season.ts';
 import { PANEL_SETTLE_MS, wishPlace, type ShownWish } from '../lib/tetWishes.ts';
@@ -49,6 +50,7 @@ const MODE_KEY = 'minimap.mode';
 const NO_VOTES: VoteView[] = [];
 const WEATHER_KEY = 'minimap.weather';
 const VOTE_MARKS_KEY = 'minimap.voteMarks';
+const CAT_SOUND_KEY = 'minimap.catSound';
 const RECENT_CLOSED_KEY = 'minimap.recentClosed';
 // After the server saves a drag, the map waits this long for the live update before it trusts the server again.
 const MOVE_SETTLE_MS = 5000;
@@ -672,10 +674,32 @@ export function MonitorPage() {
   }
   const [petAnchor, setPetAnchor] = useState<HTMLElement | null>(null);
   const closePet = useCallback(() => setPetAnchor(null), []);
+  // A click on the cat's name opens its card; a click on the cat calls it over. It speaks once it
+  // is there (onCatHere), on this screen only.
+  const [catSoundOn, setCatSoundOn] = useState(() => readSaved(CAT_SOUND_KEY) !== 'off');
+  const [catCall, setCatCall] = useState<CatCall | null>(null);
+  const catVoice = mover && pet && catSoundOn ? voiceFor(pet.levels.get(mover) ?? 1) : null;
   const openPet = useCallback((trigger: HTMLElement) => {
     setSelection(null);
     setPetAnchor(trigger);
   }, []);
+  const callCat = useCallback((trigger: HTMLElement) => {
+    // It doesn't come to strangers or while asleep. Its card says why, and how to be friends.
+    if (!mover || !pet || !comesTo(pet, mover)) {
+      openPet(trigger);
+      return;
+    }
+    if (catVoice) readyCatSound(catVoice);
+    setCatCall((last) => ({ id: (last?.id ?? 0) + 1, username: mover }));
+  }, [mover, pet, catVoice, openPet]);
+  const onCatHere = useCallback(() => {
+    if (catVoice) void playCat(catVoice);
+  }, [catVoice]);
+  function toggleCatSound() {
+    if (catSoundOn) stopCat();
+    save(CAT_SOUND_KEY, catSoundOn ? 'off' : 'on');
+    setCatSoundOn(!catSoundOn);
+  }
 
   const closeCard = useCallback(() => setSelection(null), []);
   const closePicker = useCallback(() => setPickerOpen(false), []);
@@ -730,7 +754,7 @@ export function MonitorPage() {
     if (state && selection && !selectedUser) closeCard();
   }, [state, selection, selectedUser, closeCard]);
 
-  const mapProps = state && { state, rates: points?.settings.rates ?? [], isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, presents, onPresent: openPresent, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
+  const mapProps = state && { state, rates: points?.settings.rates ?? [], isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onCallCat: callCat, catCall, onCatHere, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, presents, onPresent: openPresent, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
 
   return (
     <Page>
@@ -890,7 +914,7 @@ export function MonitorPage() {
       )}
 
       {state && petAnchor && petView && pet && (
-        <PetCard pet={petView} shown={pet} users={state.users} login={login ?? null} anchor={petAnchor} onClose={closePet} />
+        <PetCard pet={petView} shown={pet} users={state.users} login={login ?? null} anchor={petAnchor} soundOn={catSoundOn} onSound={toggleCatSound} onClose={closePet} />
       )}
 
       {state && selection && selectedUser && (

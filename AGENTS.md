@@ -229,9 +229,11 @@ Paths are from the project root. Function names are given instead of line number
 | Live updates | `onChange` → `event: pet` on `/api/events`, also sent when a stream opens; `useTeamState` gives it as `pet` |
 | Where it sits, what the maps show, when it hops | `petSpot` in `src/lib/layout.ts`; `src/lib/petLook.ts` (`petShown`, `inMainOffice`, `newFeed`, `STAGE_SCALE`, `CAT`); planned in `MonitorPage.tsx` (`cheer`), passed as `pet` / `onPet` in `MapProps` |
 | Visits and greetings by affection level | `src/lib/petLook.ts` (`pickVisit`, `greetingFor`, `GREETINGS`); 2D: `src/map/useCatVisit.ts`, `Map2D.tsx` (`catAt`, `smitten`), `OfficeCat2D.tsx` (`data-act`, `Hearts`); 3D: `scene3d.ts` (`nextCatSpot`, `greet`, `smitten`, `heartsAt`), `cat3d.ts` (`greet`) |
+| Calling it over with a click on its body, while its name opens the card (Friend and up, only for the person logged in on this browser) | `src/lib/petLook.ts` (`comesTo`, `voiceFor`, `CatCall`); `MonitorPage.tsx` (`callCat`, `onCatHere`, switch key `minimap.catSound`), passed as `onCallCat` / `catCall` / `onCatHere` in `MapProps`; 2D: `useCatVisit.ts` (`comeTo`); 3D: `scene3d.ts` (`callCat`, `catCaller`) |
+| Its voice | `src/lib/catVoice.ts` (`meow`, `doubleMew`, `sleepyMeow`: made from numbers, no files), the purr `src/assets/cat-purr.mp3`; played by `src/lib/catSound.ts` (`PARTS`: a Soulmate's purr starts with the meow and ends with the sleepy one; `readyCatSound` in the click, `playCat` when it arrives) |
 | Drawing it | 2D: `src/map/OfficeCat2D.tsx` (`SittingCat`, `SleepingCat`, `CatArt`); 3D: `src/map/cat3d.ts` (`createOfficeCat`: sit, walk and sleep poses), placed, clicked and walked round the main office in `scene3d.ts` (section "The office cat": `nextCatSpot`, `animateCat`, using `wander.ts`; `setPet`), name-tag button in `Map3D.tsx` (`[data-office-cat]`) |
 | Card and admin panel | `src/components/PetCard.tsx` (affection bar, a Feed button for each food; reuses `Card` and `place` from `DetailCard.tsx`), with the turning 3D cat in lazy `src/components/PetCat3D.tsx` (2D `CatArt` while loading or without WebGL), `src/components/PetAdminPanel.tsx` (on `AdminPage.tsx`) |
-| Tests | `shared/pet.test.ts`, `server/pet/pet.test.ts`, `src/lib/petLook.test.ts`, the cat test in `src/lib/layout.test.ts`, the cat test in `worker/worker.test.ts` |
+| Tests | `shared/pet.test.ts`, `server/pet/pet.test.ts`, `src/lib/petLook.test.ts`, `src/lib/catVoice.test.ts`, the cat test in `src/lib/layout.test.ts`, the cat test in `worker/worker.test.ts` |
 
 ### Reward points
 | Feature | Code |
