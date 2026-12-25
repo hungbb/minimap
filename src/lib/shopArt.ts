@@ -181,7 +181,45 @@ const HOODIE = '#7d6bff';
 const NAVY = '#3b3f6b';
 const AODAI = '#ff9cc2';
 
+// Three overlapping bands follow the curve from the collar down to the hem.
+function shirt(color: string): Stroke[] {
+  return [band(color, 6, 47, 3), band(color, 6, 52, 2), band(color, 6, 57, 1, 12, 52)];
+}
+
 const OUTFITS: Record<string, Stroke[]> = {
+  kendo: [
+    ...shirt('#384776'),
+    band('#212a45', 5, 48, 3, 15, 49),
+    band('#ffcc7a', 1.6, 47, 3, 16, 48),
+    line(INK, 1.8, [27, 54, 26, 58]),
+    line(INK, 1.8, [37, 54, 38, 58]),
+  ],
+  courier: [
+    ...shirt('#20b59c'),
+    line('#eaff87', 3, [13, 50, 19, 52, 25, 54]),
+    line('#eaff87', 3, [39, 54, 45, 52, 51, 50]),
+    line(INK, 1.6, [32, 48, 32, 53, 32, 58]),
+  ],
+  pajamas: [
+    ...shirt('#95dbf2'),
+    ...[19, 26, 38, 45].map((x) => line(WHITE, 2, [x, 48, x, 52, x, 56])),
+    line(WHITE, 2.7, [19, 47, 26, 52, 32, 48, 38, 52, 45, 47]),
+    dot(GOLD, 3.5, 32, 54),
+  ],
+  apron: [
+    ...shirt('#fc5656'),
+    line(WHITE, 6.5, [29, 53, 32, 52, 35, 53]),
+    dot('#ffb326', 4.5, 32, 52.5),
+  ],
+  island: [
+    ...shirt('#1fb7b2'),
+    line('#12666f', 1.6, [26, 48, 32, 54, 38, 48]),
+    ...[21, 43].flatMap((x) => [
+      line(WHITE, 2.8, [x - 3, 51, x + 3, 51]),
+      line(WHITE, 2.8, [x, 48, x, 54]),
+      dot(GOLD, 3, x, 51),
+    ]),
+  ],
   bowtie: [
     line('#ff5d9e', 3, [27.5, 47.3, 27.5, 50.7]),
     line('#ff5d9e', 2.6, [28.6, 47.7, 30.6, 48.7]),
@@ -206,9 +244,7 @@ const OUTFITS: Record<string, Stroke[]> = {
     line(INK, 1.1, [26, 57, 38, 57]),
   ],
   suit: [
-    band(NAVY, 6, 47, 3),
-    band(NAVY, 6, 52, 2),
-    band(NAVY, 6, 57, 1, 12, 52),
+    ...shirt(NAVY),
     line(WHITE, 3.2, [28.5, 47.6, 32, 53, 35.5, 47.6]),
     line('#e5383b', 2.4, [32, 49.4, 32, 56]),
   ],
@@ -273,7 +309,9 @@ export const MUSTACHE_SMILE_DROP = 7;
 /** How high above the ground a name tag must sit to clear what someone wears on their head, in the 3D map's units. */
 export function headroom(wear: Equipped | null | undefined): number {
   const head = wearArt(wear).head;
-  return head === 'wizard' ? 4.4 : head === 'halo' || head === 'horns' || head === 'catears' ? 3.7 : 3.3;
+  if (head === 'wizard') return 4.4;
+  if (head === 'chef') return 4;
+  return head === 'halo' || head === 'horns' || head === 'catears' ? 3.7 : 3.3;
 }
 
 /** The team's users with what they wear added, from the shop's own `shop` event. */
