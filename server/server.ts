@@ -10,7 +10,6 @@ import { createCelebrate } from './celebrate/core.ts';
 import { createFund } from './fund/core.ts';
 import { createPet } from './pet/core.ts';
 import { createPoints } from './points/core.ts';
-import { createPresent } from './present/core.ts';
 import { createShop, takeOldWearing } from './shop/core.ts';
 import { createTet } from './tet/core.ts';
 import { FUND_EVERY_MS } from '../shared/fund.ts';
@@ -70,7 +69,6 @@ export function createApp({ dataFile, publicDir = path.join(ROOT, 'dist'), ...op
   const celebrateFile = path.join(path.dirname(dataFile), 'celebrate.json');
   const pointsFile = path.join(path.dirname(dataFile), 'points.json');
   const shopFile = path.join(path.dirname(dataFile), 'shop.json');
-  const presentFile = path.join(path.dirname(dataFile), 'present.json');
   const tetFile = path.join(path.dirname(dataFile), 'tet.json');
 
   // Points start and end stays when people move. They are created after the core, so this
@@ -191,22 +189,6 @@ data: ${JSON.stringify(view)}
     return `event: tet\ndata: ${JSON.stringify(view)}\n\n`;
   }
 
-  // Christmas presents hold reward points, so they come after them.
-  const present = createPresent({
-    saved: readFile(presentFile),
-    save: (data) => writeFile(presentFile, data),
-    team: core.team,
-    wallet: points,
-    onChange: (view) => sendAll(presentEvent(view)),
-    now: options.now,
-    timeZone: options.timeZone,
-  });
-  core.attach(present.feature);
-
-  function presentEvent(view: unknown): string {
-    return `event: present\ndata: ${JSON.stringify(view)}\n\n`;
-  }
-
   function pointsEvent(view: unknown): string {
     return `event: points\ndata: ${JSON.stringify(view)}\n\n`;
   }
@@ -236,7 +218,7 @@ data: ${JSON.stringify(people)}
 
   async function answer(req: ApiRequest) {
     return (await basketball.handle(req)) ?? (await votes.handle(req)) ?? (await fund.handle(req)) ?? (await celebrate.handle(req))
-      ?? (await pet.handle(req)) ?? (await points.handle(req)) ?? (await shop.handle(req)) ?? (await tet.handle(req)) ?? (await present.handle(req)) ?? (await core.handle(req));
+      ?? (await pet.handle(req)) ?? (await points.handle(req)) ?? (await shop.handle(req)) ?? (await tet.handle(req)) ?? (await core.handle(req));
   }
 
   function readJson(req: Req, maxBytes = MAX_BODY): Promise<JsonBody> {
@@ -280,7 +262,6 @@ data: ${JSON.stringify(people)}
     res.write(pointsEvent(points.view()));
     res.write(shopEvent(shop.view()));
     res.write(tetEvent(tet.view()));
-    res.write(presentEvent(present.view()));
     sseClients.add(res);
     req.on('close', () => sseClients.delete(res));
   }
@@ -367,7 +348,6 @@ data: ${JSON.stringify(people)}
     void pet.tick();
     void points.tick();
     void tet.tick();
-    void present.tick();
   }
 
   function start(port: number): Promise<number> {

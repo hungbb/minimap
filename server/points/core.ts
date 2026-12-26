@@ -279,31 +279,14 @@ const NO_MINUTES: WorkedMinutes = new Map();
  * Adds the open day's points that aren't in the balances yet. Stays are left running, so doing
  * this again after office hours changes nothing and needs no save.
  */
-function credit(s: State, at: Date, timeZone?: string, only?: string): void {
+function credit(s: State, at: Date, timeZone?: string): void {
   for (const [username, worked] of minutesNow(s, at, timeZone)) {
-    if (only !== undefined && username !== only) continue;
     const before = s.credited.get(username) ?? 0;
     const amount = uncredited(worked, before, s.settings);
     if (!amount) continue;
     s.balances.set(username, (s.balances.get(username) ?? 0) + amount);
     s.credited.set(username, before + amount);
   }
-}
-
-/** Adds what someone never claimed on past days to their balance, and marks it as added. Gives how much. */
-function creditMissed(s: State, username: string): number {
-  let missed = 0;
-  // New lines, not changed ones: the old ones come back if the save fails.
-  s.history = s.history.map((d) => ({
-    day: d.day,
-    lines: d.lines.map((l) => {
-      if (l.username !== username || !l.lost) return l;
-      missed += l.lost;
-      return { username, earned: l.earned + l.lost, penalty: l.penalty };
-    }),
-  }));
-  if (missed) s.balances.set(username, (s.balances.get(username) ?? 0) + missed);
-  return missed;
 }
 
 /** Files a closed day. Its points are already in the balances, so only penalties move them. */
@@ -480,34 +463,6 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
     });
   }
 
-  /**
-   * A Christmas present: puts every point someone has earned but never received into their
-   * balance, and adds a bonus. That is what they earned today, without waiting for office hours
-   * to end, and what they never claimed on past days, from when people had to claim. Both then
-   * count as received, so nothing is paid twice. Resolves with how many there were, once stored.
-   */
-  function creditWithBonus(username: string, bonus: number): Promise<number> {
-    return change((s) => {
-      const before = s.credited.get(username) ?? 0;
-      credit(s, now(), timeZone, username);
-      const missed = creditMissed(s, username);
-      s.balances.set(username, (s.balances.get(username) ?? 0) + bonus);
-      return (s.credited.get(username) ?? 0) - before + missed;
-    });
-  }
-
-  /**
-   * Adds the points these people never claimed on past days, for those who opened a present
-   * before presents paid them. With nothing owed it does nothing, so it can run often.
-   */
-  async function payMissed(usernames: readonly string[]): Promise<void> {
-    const names = new Set(usernames);
-    if (!state.history.some((d) => d.lines.some((l) => l.lost && names.has(l.username)))) return;
-    await change((s) => {
-      for (const username of names) creditMissed(s, username);
-    });
-  }
-
   async function route(req: ApiRequest): Promise<ApiResponse> {
     const action = `${req.method} ${req.url.pathname}`;
 
@@ -603,7 +558,7 @@ export function createPoints({ saved, save: store, team, onChange = () => {}, no
       }),
   };
 
-  return { handle, save, view, observe, tick: observe, spend, refund, creditWithBonus, payMissed, feature };
+  return { handle, save, view, observe, tick: observe, spend, refund, feature };
 }
 
 export type Points = ReturnType<typeof createPoints>;

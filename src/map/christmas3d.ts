@@ -58,7 +58,7 @@ function ringOfLights(group: THREE.Group, tools: FestiveTools, y: number, radius
 }
 
 /** A wrapped box standing on y = 0 at (x, z), with a bow on top. */
-export function createPresentBox(tools: FestiveTools, size: number, colour: number, ribbon: number, x: number, z: number, turn: number) {
+function present(tools: FestiveTools, size: number, colour: number, ribbon: number, x: number, z: number, turn: number) {
   const box = new THREE.Group();
   box.position.set(x, size / 2, z);
   box.rotation.y = turn;
@@ -97,9 +97,9 @@ export function createChristmasTree(tools: FestiveTools, { presents = true } = {
   group.add(star);
 
   if (presents) {
-    group.add(createPresentBox(tools, 1.3, RED, GOLD, -2.6, 1.9, 0.3));
-    group.add(createPresentBox(tools, 1.0, GREEN, RED, 2.4, 2.2, -0.4));
-    group.add(createPresentBox(tools, 0.8, GOLD, RED, 0.4, 3.1, 0.8));
+    group.add(present(tools, 1.3, RED, GOLD, -2.6, 1.9, 0.3));
+    group.add(present(tools, 1.0, GREEN, RED, 2.4, 2.2, -0.4));
+    group.add(present(tools, 0.8, GOLD, RED, 0.4, 3.1, 0.8));
   }
   return { group, star };
 }
