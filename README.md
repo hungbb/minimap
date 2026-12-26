@@ -31,7 +31,7 @@ You need [Node.js](https://nodejs.org) 24 or newer.
 
 4. Open http://localhost:8080/admin, add some usernames, then claim one at http://localhost:8080/me.
 
-Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, reward points in `data/points.json`, marketplace purchases in `data/shop.json`, Tết wishes in `data/tet.json`, and Christmas presents in `data/present.json`. Delete those files while the server is stopped to start over.
+Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, reward points in `data/points.json`, marketplace purchases in `data/shop.json`, and Tết wishes in `data/tet.json`. Delete those files while the server is stopped to start over.
 
 ## Develop
 
@@ -107,7 +107,7 @@ The container restarts by itself after a crash or reboot. Data is kept in the Do
 
 **Back up the data**
 
-This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json`, the cat's `pet.json`, the points' `points.json`, the marketplace's `shop.json` the Tết wishes' `tet.json` and the Christmas presents' `present.json`. **Download backup** on the Admin page also saves all ten, in one file.
+This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json`, the cat's `pet.json`, the points' `points.json`, the marketplace's `shop.json` and the Tết wishes' `tet.json`. **Download backup** on the Admin page also saves all nine, in one file.
 
 ```bash
 docker compose cp minimap:/app/data ./backup
@@ -153,7 +153,7 @@ npm run dev:cf
 **Good to know on Cloudflare**
 
 - **Data:** it lives in the Durable Object, not in `data.json`, and starts empty. To bring over an existing `data.json`, or to keep backups, see [Back up and move data](#back-up-and-move-data). Cloudflare can also [restore it to any point in the last 30 days](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api).
-- **Live updates:** maps connect with a WebSocket, so the object can sleep while they are open. It wakes for every change, and every 5 minutes for what comes with time, so today's points, the weather and Christmas presents can show up to 5 minutes late. Moves, statuses and votes still show at once.
+- **Live updates:** maps connect with a WebSocket, so the object can sleep while they are open. It wakes for every change, and every 5 minutes for what comes with time, so today's points and the weather can show up to 5 minutes late. Moves, statuses and votes still show at once.
 - **Free plan limit:** Cloudflare counts how long the object is awake, for all Durable Objects on the account together. If it emails you about the limit, open **Durable Objects** in its dashboard to see which one is using it.
 - **After updating from a version without WebSockets:** reload every page that was left open, such as an office TV. Until then it shows that it is offline.
 - **Morning reset:** runs on time while a map is open (give `RESET_AT` a time on a 5-minute mark, such as 05:00 or 05:05), and otherwise when someone next opens the app, so nobody ever sees yesterday's places.
@@ -206,10 +206,6 @@ To preview another time of day on one screen, add `?time=dawn`, `day`, `dusk`, `
 All of December, from the 1st to the 31st, both maps wear a Christmas look. There's a big decorated tree with a star and presents in the park, a decorated tree with presents in each office, snowy pines, a snowman on the beach, a wreath on the house and on each street lamp, and holly on every room's name. Pine garlands with red bows hang along the rooms, with red, green and gold fairy lights that twinkle and glow brighter after dark, snow lies on the roofs whatever the weather, and a few flakes drift down. Santa stands by the big tree waving, and his sleigh and reindeer, lit with fairy lights and a lantern, fly over the town every so often, leaving a trail of golden sparkles. When an office fills up, its Christmas tree shrinks into its corner so nobody sits behind it. The dates follow the screen showing the map, not a setting, so nothing needs turning on. With reduced motion turned on, the lights stay steady and the sleigh waits in the sky.
 
 To preview it on one screen, add `?season=christmas` to the map's address, for example `/?mode=3d&season=christmas&time=night`. `?season=none` shows the ordinary look in December.
-
-**Presents.** All of December (by the team's `TZ`) present boxes drop onto both maps, each in a random spot clear of people. While people still need one, at least 3 are always waiting (fewer when fewer than 3 people are left): a new box drops as soon as one is opened. Extra ones drop every 5 to 20 minutes, up to 5 at once. Log in and click one to open it: you get every point you've earned but not received yet, plus **100 points**, straight away. That covers today's points, which aren't added again when office hours end, and any shown as "not claimed" on your past days (up to 60 days back), which then show as added. Each person can open **one box a Christmas**, and boxes keep dropping until everyone has had theirs. Whoever clicks a box first gets it, and confetti falls over them on every open map. Who has opened one is kept in `data/present.json` on Node.js and under the `present` key on Cloudflare, and goes into the admin's backup under `present`.
-
-The API: `GET /api/present` (anyone: whether presents are dropping, the boxes on the map and who has opened one) and `POST /api/present/open` (`box`, with a login; replies with `points`, `waiting` and `view`). Open maps get the same view as the `present` event on `/api/events`.
 
 ### Tết on the map
 

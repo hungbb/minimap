@@ -4,7 +4,6 @@ import type { CelebrateView } from '../../shared/celebrate.ts';
 import type { FundPerson } from '../../shared/fund.ts';
 import type { PetView } from '../../shared/pet.ts';
 import type { PointsView } from '../../shared/points.ts';
-import type { PresentView } from '../../shared/present.ts';
 import type { ShopView } from '../../shared/shop.ts';
 import type { TetView, TetWish } from '../../shared/tet.ts';
 import type { VoteView } from '../../shared/vote.ts';
@@ -22,7 +21,7 @@ const TRANSPORT: Transport = import.meta.env.MODE === 'cloudflare' ? 'socket' : 
 
 /**
  * The team's live state, the team's votes (public views, without anyone's picks), birthdays
- * and anniversaries, the office cat, reward points, the Tết wishes and the Christmas presents. Each user carries their fund standing (`fund`) and what they
+ * and anniversaries, the office cat, reward points and the Tết wishes. Each user carries their fund standing (`fund`) and what they
  * celebrate today (`celebration`) and what they wear from the shop (`wear`), so every page draws the same looks.
  */
 export function useTeamState(): {
@@ -34,9 +33,6 @@ export function useTeamState(): {
   pet: PetView | null;
   points: PointsView | null;
   tet: TetView | null;
-  presents: PresentView | null;
-  /** Shows a present the server says is opened at once, before its live update comes. */
-  onPresentsSaved: (view: PresentView) => void;
   /** Shows a wishes change the server confirmed at once, before its live update comes. */
   onTetSaved: (view: TetView) => void;
 } & MemberUpdates {
@@ -48,7 +44,6 @@ export function useTeamState(): {
   const [points, setPoints] = useState<PointsView | null>(null);
   const [shop, setShop] = useState<ShopView | null>(null);
   const [tet, setTet] = useState<TetView | null>(null);
-  const [presents, setPresents] = useState<PresentView | null>(null);
   const [online, setOnline] = useState(true);
   useEffect(() => subscribe({
     onState: setState,
@@ -60,7 +55,6 @@ export function useTeamState(): {
     onPoints: setPoints,
     onShop: setShop,
     onTet: setTet,
-    onPresents: setPresents,
   }, TRANSPORT), []);
   const state = useMemo(() => {
     if (!raw || (!fund?.length && !celebrate && !shop?.equipped.length)) return raw;
@@ -71,7 +65,7 @@ export function useTeamState(): {
   }, []);
   const onFundSaved = useCallback<MemberUpdates['onFundSaved']>((people) => setFund(people), []);
   const onTetSaved = useCallback((view: TetView) => setTet(view), []);
-  return { state, online, votes, fund, celebrate, pet, points, tet, presents, onPresentsSaved: setPresents, onTetSaved, onUserSaved, onFundSaved };
+  return { state, online, votes, fund, celebrate, pet, points, tet, onTetSaved, onUserSaved, onFundSaved };
 }
 
 export function useElementSize(ref: RefObject<HTMLElement | null>): { width: number; height: number } {

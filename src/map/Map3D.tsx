@@ -68,21 +68,6 @@ const MaiTag3D = styled(MaiTag)`
   ${media.phone} { font-size: 11px; }
 `;
 
-// A present's tag: small, so it never hides a name, with a bigger area to tap round it.
-const PresentTag = styled(ArcadePlay)`
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-  padding: 1px 6px;
-  background: ${theme.butter};
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset: -24px -6px -6px;
-  }
-`;
-
 // The cat's name above its head, drawn like a team member's name, and its button.
 const PetName = styled.button`
   padding: 0;
@@ -251,8 +236,6 @@ export default function Map3D({
   onTet,
   onWishBubbleShown,
   onPicker,
-  presents,
-  onPresent,
   onAssemble,
   look,
   season,
@@ -287,9 +270,6 @@ export default function Map3D({
   const [maiSlot, setMaiSlot] = useState<HTMLElement | null>(null);
   const [bubbleSlot, setBubbleSlot] = useState<HTMLElement | null>(null);
   const [bubble3d, setBubble3d] = useState<WishBubble3D | null>(null);
-  const [presentSlots, setPresentSlots] = useState<ReadonlyMap<string, HTMLElement>>(new Map());
-  const onPresentRef = useRef(onPresent);
-  onPresentRef.current = onPresent;
   const onTetRef = useRef(onTet);
   onTetRef.current = onTet;
   const onWishBubbleShownRef = useRef(onWishBubbleShown);
@@ -316,7 +296,6 @@ export default function Map3D({
     const scene = createScene3D(stage, {
       onCamera: setCamera,
       onPicker: trigger => onPickerRef.current(trigger),
-      onPresent: (id, trigger) => onPresentRef.current(id, trigger),
       onArcade: (trigger) => onArcadeRef.current(trigger),
       onCallCat: (trigger) => onCallCatRef.current(trigger),
       onCatHere: () => onCatHereRef.current(),
@@ -343,7 +322,6 @@ export default function Map3D({
       setPetSlot(null);
       setMaiSlot(null);
       setBubbleSlot(null);
-      setPresentSlots(new Map());
     };
   }, []);
 
@@ -376,11 +354,6 @@ export default function Map3D({
     answeredCall.current = catCall.id;
     sceneRef.current?.callCat(catCall.username);
   }, [catCall]);
-
-  // After the update above, which lays out the town the boxes lie in.
-  useEffect(() => {
-    if (sceneRef.current) setPresentSlots(sceneRef.current.setPresents(presents));
-  }, [presents]);
 
   useEffect(() => {
     sceneRef.current?.setVotes(votes);
@@ -516,17 +489,6 @@ export default function Map3D({
           bubbleSlot,
         );
       })()}
-
-      {/* Each present's tag, which is also its button for keyboards and screen readers. */}
-      {[...presentSlots].map(([id, slot]) =>
-        createPortal(
-          <PresentTag type="button" data-present={id} aria-label="Open a Christmas present" onClick={(event) => onPresent(id, event.currentTarget)}>
-            Open
-          </PresentTag>,
-          slot,
-          id,
-        ),
-      )}
 
       {pickerSlot && createPortal(
         <ArcadePlay data-picker-play disabled={!state.users.length} aria-label={!state.users.length ? 'Random picker unavailable: no team members' : 'Open random picker'} aria-haspopup="dialog" onClick={event => onPicker(event.currentTarget)} style={{background: theme.bubblegum, maxWidth: 64}}>{PICKER_LABELS.start}</ArcadePlay>, pickerSlot)}

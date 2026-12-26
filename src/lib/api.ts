@@ -3,7 +3,6 @@ import type { CelebrateView } from '../../shared/celebrate.ts';
 import type { FundPerson } from '../../shared/fund.ts';
 import type { PetView } from '../../shared/pet.ts';
 import type { PointsView } from '../../shared/points.ts';
-import type { PresentView } from '../../shared/present.ts';
 import type { ShopView } from '../../shared/shop.ts';
 import type { TetView } from '../../shared/tet.ts';
 import type { TeamState } from '../../shared/types.ts';
@@ -62,7 +61,6 @@ export interface Listeners {
   onPoints?: (points: PointsView) => void;
   onShop?: (shop: ShopView) => void;
   onTet?: (tet: TetView) => void;
-  onPresents?: (presents: PresentView) => void;
 }
 
 /** Opens a connection. `onLost` is called once, when it has ended for good and a new one is needed. */
@@ -124,7 +122,7 @@ const connectSocket: Connect = (onEvent, onConnection, onLost) => {
 // Calls onState with each new state. Votes, the fund and the other features come as their own
 // events, sent when the connection opens and after each change, so a reconnect always catches up.
 export function subscribe(listeners: Listeners, transport: Transport = 'stream'): () => void {
-  const { onState, onConnection, onVotes, onFund, onCelebrate, onPet, onPoints, onShop, onTet, onPresents } = listeners;
+  const { onState, onConnection, onVotes, onFund, onCelebrate, onPet, onPoints, onShop, onTet } = listeners;
   const handlers = new Map<string, ((data: never) => void) | undefined>([
     ['vote', onVotes],
     ['fund', onFund],
@@ -133,7 +131,6 @@ export function subscribe(listeners: Listeners, transport: Transport = 'stream')
     ['points', onPoints],
     ['shop', onShop],
     ['tet', onTet],
-    ['present', onPresents],
   ]);
   const open = transport === 'socket' ? connectSocket : connectStream([...handlers.keys()]);
   let close: () => void;
