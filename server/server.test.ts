@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { createApp, latestResetDate, type AppOptions } from './server.ts';
-import { sunTimes } from './core.ts';
+import { createCore, sunTimes, type CoreMemory } from './core.ts';
 import type { OfficeLocation, TeamState, TeamUser } from '../shared/types.ts';
 
 const ADMIN = { 'x-admin-password': 'secret' };
@@ -955,4 +955,43 @@ test('self-edit replies carry canonical public member data for immediate client 
     (await api('GET', '/api/state')).json.users.find((u: TeamUser) => u.username === 'alex'),
   );
   for (const key of ['pinHash', 'pinVersion', 'token', 'secret']) assert.equal(key in saved, false);
+});
+
+test('a host that sleeps gets the weather back, and it is read again only when due', async () => {
+  const service = fakeWeatherService();
+  const clock = { now: new Date('2026-11-06T12:00:00Z') };
+  let data: unknown = { users: [], settings: { office: HANOI } };
+  let memory: CoreMemory | null = null;
+  // What the Worker does each time the object wakes.
+  const wake = () =>
+    createCore({
+      saved: structuredClone(data) as never,
+      save: (next) => void (data = structuredClone(next)),
+      memory: structuredClone(memory),
+      onMemory: (next) => void (memory = structuredClone(next)),
+      onChange() {},
+      adminPassword: 'secret',
+      now: () => clock.now,
+      fetchImpl: service.fetchImpl,
+    });
+  const later = (minutes: number) => (clock.now = new Date(clock.now.getTime() + minutes * 60_000));
+
+  await wake().refreshWeatherIfDue();
+  assert.equal(service.calls.length, 1);
+  later(5);
+  const core = wake();
+  assert.equal(core.publicState().weather?.temperature, 25.4);
+  await core.refreshWeatherIfDue();
+  assert.equal(service.calls.length, 1, 'too soon to read it again');
+
+  // A failed read counts as a try too.
+  service.fail = true;
+  later(10);
+  await wake().refreshWeatherIfDue();
+  later(5);
+  await wake().refreshWeatherIfDue();
+  assert.equal(service.calls.length, 2);
+
+  later(4 * 60);
+  assert.equal(wake().publicState().weather, null, 'an old reading is worse than none');
 });

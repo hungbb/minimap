@@ -60,8 +60,9 @@ How to connect it (see how `basketball` is wired):
 - If a reply tells someone their data is stored (a score, a payment, a booking), `await` the save before replying, and undo the change in memory if the save fails. Put changes in a queue, so saves happen one at a time (`queue` / `saveOrUndo` in `server/basketball/core.ts`).
 - A Cloudflare value can be at most 2 MB. Keep feature data small, cap list lengths, and drop old entries.
 - Keep per-person data in a `Map`, not a plain object: a username such as `__proto__` breaks a plain object.
-- Live updates: send the feature's own `onChange` events over the existing `/api/events` stream with an event name (`event: <feature>`), or poll. Don't put feature state into `TeamState`.
-- Things that must happen at a set time: Node runs `runTimedChanges` every 30 s, but a Durable Object sleeps and has **only one alarm**. Add the feature's next time to the time `syncAlarm` sets (the earliest time wins), and run the feature's catch-up from `runTimedChanges` in both hosts. The daily reset always goes first.
+- Live updates: send the feature's own `onChange` events over the existing `/api/events` stream with an event name (`event: <feature>`), or poll. Don't put feature state into `TeamState`. On Node `/api/events` is an SSE stream; on Cloudflare it is a WebSocket carrying `{ event, data }`.
+- On Cloudflare the object is billed for all the time it is awake, so it must be able to sleep while maps are open: no `setInterval` or long `setTimeout` in anything the Worker runs. It forgets its memory at every sleep, so whatever must outlast one (when something was last fetched, lockouts, what maps were last told) has to be stored. While a map is open an alarm wakes it every 5 minutes. A feature that tells maps about a new day from memory must also be sent from `tellNewDay` in `worker/index.ts`.
+- Things that must happen at a set time: Node runs `runTimedChanges` every 30 s, but a Durable Object sleeps (with a map open it runs them every 5 minutes) and has **only one alarm**. Add the feature's next time to the time `syncAlarm` sets (the earliest time wins), and run the feature's catch-up from `runTimedChanges` in both hosts. The daily reset always goes first.
 - Docker copies the whole `server/` folder, so a new feature folder needs no Dockerfile change.
 
 ### Before you finish
@@ -96,13 +97,13 @@ Paths are from the project root. Function names are given instead of line number
 | Team API routes, data shape (`Data`), validation, `ApiError` | `server/core.ts`: `createCore` → `route()`; the routes are `if (route === 'METHOD /api/...')` blocks; `handle()` and `errorResponse` turn errors into JSON |
 | What features may use from the team | `core.ts`: `Team` (`core.team`: `player`, `members`, `sign`, `requireAdmin`, `places`, `whereabouts`, `resetAt`), `TeamFeature` (`core.attach`), `backupError`, `safeEqual` |
 | Node server: static files, data files, SSE, timers | `server/server.ts`: `createApp` (`readFile` / `writeFile`, `answer`, `openEvents`, `sendAll`, `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `shopEvent`, `tetEvent`, `presentEvent`, `teamChanged`, `serveStatic`, `runTimedChanges`, `start`) |
-| Cloudflare Worker + Durable Object | `worker/index.ts`: default `fetch` (routing, `PAGES`), class `Minimap` (storage keys `data`, `basketball`, `vote`, `fund`, `celebrate`, `pet`, `points`, `shop`, `tet` and `present`, `alarm`, `syncAlarm`, `runTimedChanges`, `refreshFundIfDue`, SSE, ping), `voteEvent`, `fundEvent`, `celebrateEvent`, `petEvent`, `pointsEvent`, `shopEvent`, `tetEvent`, `presentEvent` |
-| Cloudflare settings (vars, bindings, build) | `wrangler.jsonc` |
+| Cloudflare Worker + Durable Object | `worker/index.ts`: default `fetch` (routing, `PAGES`), class `Minimap` (storage keys `data`, `memory` (the core's `CoreMemory`: weather and lockouts), `shownDay`, `basketball`, `vote`, `fund`, `celebrate`, `pet`, `points`, `shop`, `tet` and `present`, `alarm`, `catchUp`, `runTimedChanges`, `tellNewDay`, `syncAlarm` (`WAKE_EVERY_MS`), hibernating WebSockets in `openEvents` / `sendAll`), `message`, `refuseEvents` (pages from before WebSockets, other websites) |
+| Cloudflare settings (vars, bindings, build) | `wrangler.jsonc`; it builds the pages with `npm run build:cf`, whose mode makes `hooks.ts` pick the WebSocket (`TRANSPORT`) |
 | Docker | `Dockerfile`, `docker-compose.yml` (data volume `minimap-data` → `/app/data`, holding `data.json`, `basketball.json`, `vote.json`, `fund.json`, `celebrate.json`, `pet.json`, `points.json`, `shop.json`, `tet.json` and `present.json`), `.dockerignore` |
 | Types sent to the browser | `shared/types.ts` (`TeamState`, `TeamUser` (its `fund`, `celebration` and `wear` are added by the browser, never sent), `ScheduledChange`, `Weather`, ...) |
 | Character design (body color), line and accessory types | `shared/look.ts` |
 | Frontend entry and page switch | `src/main.tsx` |
-| Fetch, live updates, errors in the browser | `src/lib/api.ts` (`api`, `subscribe`, which also takes features' named events such as `vote`, `fund`, `celebrate`, `pet`, `points`, `shop`, `tet` and `present`, `errorText`), `src/lib/hooks.ts` (`useTeamState` gives the state, with each user's fund standing, today's celebration and what they wear added, the votes, the fund, the celebrations, the office cat, everyone's points, the Tết wishes and the Christmas presents, `useNow`, `useAmbience`, ...) |
+| Fetch, live updates, errors in the browser | `src/lib/api.ts` (`api`, `subscribe`, over `connectStream` on Node or `connectSocket` on Cloudflare, with `PING` / `PONG` from `shared/live.ts`; it also takes features' named events such as `vote`, `fund`, `celebrate`, `pet`, `points`, `shop`, `tet` and `present`, `errorText`), `src/lib/hooks.ts` (`useTeamState` gives the state, with each user's fund standing, today's celebration and what they wear added, the votes, the fund, the celebrations, the office cat, everyone's points, the Tết wishes and the Christmas presents, `useNow`, `useAmbience`, ...) |
 | Keeping a page up when a lazy part fails | `src/components/Guard.tsx` (used by `MonitorPage.tsx` and `FittingRoom.tsx`) |
 | Styles and shared controls | `src/styles/theme.ts`, `src/styles/ui.ts`, `src/styles/GlobalStyle.ts` |
 | 3D support and lost-context fallback | `src/lib/webgl.ts` (`supportsWebGL`), `src/lib/contextLoss.ts` (`watchContextLoss`, 10 s wait) |
@@ -211,7 +212,7 @@ Paths are from the project root. Function names are given instead of line number
 |---|---|
 | Rules shared by browser and server (tiers by months ahead, who may hide, reading the sheet's CSV, sheet links, name suggestions) | `shared/fund.ts` (`tierFor`, `canHide`, `shownTier`, `sheetId`, `csvUrl`, `parseSheet`, `suggestLinks`, `FUND_EVERY_MS`) |
 | API: read the sheet, admin settings and links, hide my look | `server/fund/core.ts`: `createFund` → `route()` with `GET /api/fund`, `GET/PATCH /api/fund/admin`, `POST /api/fund/admin/refresh`, `PATCH /api/fund/me`; `refresh` (never throws, keeps the last rows on failure), `refreshIfDue`, `change` (queue, save, undo) |
-| Stored data | `FundData` (`sheet`, `links`, `hidden`, last `rows`, `fetchedAt`): `data/fund.json` on Node, key `fund` on Cloudflare. Read hourly by a timer on Node; on Cloudflare when someone looks (`refreshFundIfDue`), so no alarm |
+| Stored data | `FundData` (`sheet`, `links`, `hidden`, last `rows`, `fetchedAt`): `data/fund.json` on Node, key `fund` on Cloudflare. Read hourly by a timer on Node; on Cloudflare when someone looks (`refreshIfDue` from `catchUp`), so no alarm of its own. `failed` keeps the last failed try, so a wake doesn't repeat it |
 | Backup part, deleted people | `server/fund/core.ts`: `feature` (`checkBackup`, `forget`) |
 | Live updates | `onChange` → `event: fund` on `/api/events`, also sent when a stream opens; `useTeamState` adds it to users with `withFund` |
 | What each tier wears (lines on the body, mouth, headwear, cloud, fly, sparkles) | `src/lib/fundLook.ts` (`fundArt`, `userFundTier`, `withFund`); `Look.fund` in `src/lib/look.ts` |
@@ -344,7 +345,7 @@ Paths are from the project root. Function names are given instead of line number
 | Feature | Code |
 |---|---|
 | Clear places, statuses and scheduled changes each morning | `core.ts`: `runResetIfDue`, `latestResetDate`; `RESET_AT` and `TZ` env/vars |
-| Who calls it | `runTimedChanges` in `server.ts` and `worker/index.ts` (reset first, then schedules); the Worker also calls it on each request and on the SSE ping |
+| Who calls it | `runTimedChanges` in `server.ts` and `worker/index.ts` (reset first, then schedules); the Worker also calls it on each request and at every wake |
 
 ### Tests and tools
 | What | Where |

@@ -78,10 +78,24 @@ export interface TeamFeature {
   forget(usernames: string[]): Promise<void>;
 }
 
+/**
+ * What the core knows besides its data: the last weather reading, and wrong PINs and passwords.
+ * Node.js just keeps it in memory. A Durable Object forgets its memory whenever it sleeps, so the
+ * Worker stores it: otherwise every nap would lift the lockouts and read the weather again.
+ */
+export interface CoreMemory {
+  weather: Weather | null;
+  /** When the weather was last asked for, in milliseconds since 1970, whether or not that worked. */
+  weatherTriedAt: number;
+  failures: [string, { count: number; lockedUntil: number }][];
+}
+
 export interface CoreOptions {
   saved: Partial<Data> | null; // What was stored last time, or null on a first run.
   save: (data: Data) => void;
   onChange: (state: TeamState) => void; // Tell connected maps about the new state.
+  memory?: CoreMemory | null; // From the last onMemory(), for a host that sleeps.
+  onMemory?: (memory: CoreMemory) => void;
   adminPassword: string;
   resetAt?: string;
   timeZone?: string; // For resetAt. Left out, the computer's own time zone is used.
@@ -365,6 +379,8 @@ export function createCore({
   saved,
   save: store,
   onChange,
+  memory,
+  onMemory = () => {},
   adminPassword,
   resetAt = '05:00',
   timeZone,
@@ -383,12 +399,23 @@ export function createCore({
     // A new install has nothing to reset, so start the clock from today.
     lastResetDate: saved?.lastResetDate || (saved ? '' : latestResetDate(now(), resetAt, timeZone)),
   };
-  const failures = new Map<string, { count: number; lockedUntil: number }>();
-  let weather: Weather | null = null; // Kept in memory only; refetched when the server starts.
+  const failures = new Map<string, { count: number; lockedUntil: number }>(memory?.failures);
+  // Not part of the data: refetched when the server starts, unless the host remembered it.
+  let weather: Weather | null = memory?.weather && !isStale(memory.weather) ? memory.weather : null;
+  let weatherTriedAt = memory?.weatherTriedAt ?? 0;
   let weatherRun = 0;
 
   function save(): void {
     store(data);
+  }
+
+  function remember(): void {
+    onMemory({ weather, weatherTriedAt, failures: [...failures] });
+  }
+
+  // A short outage keeps the last reading; old readings are worse than none.
+  function isStale(reading: Weather): boolean {
+    return now().getTime() - new Date(reading.updatedAt).getTime() > WEATHER_STALE_MS;
   }
 
   function publicUser(u: StoredUser): TeamUser {
@@ -434,8 +461,10 @@ export function createCore({
   async function refreshWeather(): Promise<void> {
     const { office } = data.settings;
     const run = ++weatherRun;
+    weatherTriedAt = now().getTime();
     if (!office) {
       weather = null;
+      remember();
       return;
     }
     const params = new URLSearchParams({
@@ -477,12 +506,17 @@ export function createCore({
     } catch (err) {
       if (run !== weatherRun) return;
       console.error(`Could not update the weather: ${errorText(err)}`);
-      // A short outage keeps the last reading; old readings are worse than none.
-      const isStale = weather && now().getTime() - new Date(weather.updatedAt).getTime() > WEATHER_STALE_MS;
-      if (!isStale) return;
+      if (!weather || !isStale(weather)) return remember();
       weather = null;
     }
+    remember();
     broadcast();
+  }
+
+  /** Reads the weather when the last try is old enough. For hosts that only run while someone looks. */
+  function refreshWeatherIfDue(): Promise<void> {
+    if (now().getTime() - weatherTriedAt < WEATHER_EVERY_MS) return Promise.resolve();
+    return refreshWeather();
   }
 
   async function searchPlaces(query: string): Promise<OfficeLocation[]> {
@@ -611,6 +645,11 @@ export function createCore({
       entry.lockedUntil = now().getTime() + LOCK_MS;
     }
     failures.set(key, entry);
+    remember();
+  }
+
+  function clearFailures(key: string): void {
+    if (failures.delete(key)) remember();
   }
 
   function requireAdmin(req: ApiRequest): void {
@@ -619,7 +658,7 @@ export function createCore({
       recordFailure('admin');
       throw new ApiError(401, 'Wrong admin password.');
     }
-    failures.delete('admin');
+    clearFailures('admin');
   }
 
   // ---- Helpers ----------------------------------------------------------
@@ -760,7 +799,7 @@ export function createCore({
         const user = mustFindUser(username);
         user.pinHash = null;
         user.pinVersion += 1; // Invalidates tokens already handed out.
-        failures.delete(`user:${user.username}`);
+        clearFailures(`user:${user.username}`);
         commit();
         return jsonResponse(200, { ok: true });
       }
@@ -786,7 +825,7 @@ export function createCore({
         recordFailure(key);
         throw new ApiError(401, 'Wrong PIN.');
       }
-      failures.delete(key);
+      clearFailures(key);
       return jsonResponse(200, { token: tokenFor(user), username: user.username } satisfies AuthResult);
     }
 
@@ -848,6 +887,7 @@ export function createCore({
     runScheduledIfDue,
     nextScheduledAt,
     refreshWeather,
+    refreshWeatherIfDue,
     hasOffice: () => Boolean(data.settings.office),
   };
 }

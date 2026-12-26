@@ -76,37 +76,51 @@ async function setup(t: TestContext, vars: Record<string, string> = { ADMIN_PASS
   // Throws away the running object, as Cloudflare does when nobody has used it for a while.
   const evict = () => server.getWorker().evictDurableObject('MINIMAP', { name: 'team' });
 
+  // The same, but open maps stay connected, as when Cloudflare lets a quiet object sleep.
+  const hibernate = () => server.getWorker().evictDurableObject('MINIMAP', { name: 'team', webSockets: 'hibernate' });
+
   const events = () => openEvents(stopListening.signal, url);
 
-  return { server, url, dir, api, join, me, person, evict, events };
+  return { server, url, dir, api, join, me, person, evict, hibernate, events };
 }
 
-// Reads the live updates. It gives up after 20 seconds, so an update that never comes
-// fails the test, and that is sooner than the 25 seconds the map's own timer waits.
-async function openEvents(signal: AbortSignal, url: URL) {
-  const res = await fetch(new URL('/api/events', url), { signal: AbortSignal.any([signal, AbortSignal.timeout(20 * 1000)]) });
-  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = '';
+const socketUrl = (url: URL) => new URL('/api/events', url.href.replace(/^http/, 'ws')).href;
 
-  // The next message with this event name; the team's state has none.
-  async function nextEvent(name = ''): Promise<any> {
+// Listens as an open map does. It gives up after 20 seconds, so an update that never comes fails the test.
+async function openEvents(signal: AbortSignal, url: URL) {
+  const socket = new WebSocket(socketUrl(url));
+  const received: string[] = [];
+  let wake = () => {};
+  socket.addEventListener('message', ({ data }) => {
+    received.push(String(data));
+    wake();
+  });
+  signal.addEventListener('abort', () => socket.close());
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve);
+    socket.addEventListener('error', () => reject(new Error('The live updates could not be opened.')));
+  });
+
+  async function nextText(): Promise<string> {
+    const deadline = AbortSignal.timeout(20 * 1000);
+    while (!received.length) {
+      await new Promise<void>((resolve, reject) => {
+        wake = resolve;
+        deadline.addEventListener('abort', () => reject(new Error('No live update came.')));
+      });
+    }
+    return received.shift()!;
+  }
+  async function nextEvent(name: string): Promise<any> {
     for (;;) {
-      const end = buffer.indexOf('\n\n');
-      if (end >= 0) {
-        const message = buffer.slice(0, end);
-        buffer = buffer.slice(end + 2);
-        const event = message.match(/^event: (.*)\n/)?.[1] ?? '';
-        const data = message.match(/^data: (.*)$/m)?.[1];
-        if (data !== undefined && event === name) return JSON.parse(data);
-        continue;
-      }
-      const { value, done } = await reader.read();
-      if (done) throw new Error('The live updates stopped.');
-      buffer += value;
+      const text = await nextText();
+      if (text === 'pong') continue;
+      const { event, data } = JSON.parse(text);
+      if (event === name) return data;
     }
   }
-  const nextState = (): Promise<TeamState> => nextEvent();
-  return { res, nextState, nextEvent };
+  const nextState = (): Promise<TeamState> => nextEvent('state');
+  return { socket, nextText, nextState, nextEvent };
 }
 
 test('every page serves the React app, built files come from the assets, and the rest is 404', async (t) => {
@@ -189,8 +203,6 @@ test('live updates start with the current state and then follow every change', a
   const token = await join('a');
 
   const live = await events();
-  assert.equal(live.res.headers.get('content-type'), 'text/event-stream');
-  assert.equal(live.res.headers.get('cache-control'), 'no-store');
   assert.equal((await live.nextState()).users[0]!.status, '');
 
   const update = live.nextState();
@@ -198,12 +210,66 @@ test('live updates start with the current state and then follow every change', a
   assert.equal((await update).users[0]!.status, 'Live');
 });
 
+test('open maps stay connected while the object sleeps, and hear about the next change', async (t) => {
+  const { events, join, me, hibernate } = await setup(t);
+  const token = await join('a');
+  const live = await events();
+  await live.nextEvent('present'); // The last of the first updates.
+
+  await hibernate();
+  live.socket.send('ping');
+  assert.equal(await live.nextText(), 'pong');
+
+  assert.equal((await me(token, { status: 'Awake' })).status, 200);
+  assert.equal((await live.nextState()).users[0]!.status, 'Awake');
+  assert.equal(live.socket.readyState, WebSocket.OPEN);
+});
+
+test('an alarm set before the object slept still reaches the maps that are open', async (t) => {
+  const { events, join, me, hibernate } = await setup(t);
+  const token = await join('a');
+  const live = await events();
+  await me(token, { place: 'main', scheduled: { at: new Date(Date.now() + 2000).toISOString(), status: 'Dentist' } });
+  await hibernate();
+  let user: TeamUser;
+  do user = (await live.nextState()).users[0]!;
+  while (user.place !== 'out');
+  assert.equal(user.status, 'Dentist');
+});
+
+test('wrong passwords still lock the admin page after the object slept', async (t) => {
+  const { api, evict } = await setup(t);
+  const guess = () => api('GET', '/api/admin/check', undefined, { 'x-admin-password': 'nope' });
+  for (let i = 0; i < 3; i++) assert.equal((await guess()).status, 401);
+  await evict();
+  for (let i = 0; i < 2; i++) assert.equal((await guess()).status, 401);
+  await evict();
+  assert.equal((await api('GET', '/api/admin/check', undefined, ADMIN)).status, 429);
+});
+
+test('live updates open only for our own pages, and pages from before WebSockets are told to wait', async (t) => {
+  const { url } = await setup(t);
+  const opens = (origin: string) =>
+    new Promise<boolean>((resolve) => {
+      // Node.js can set headers here, which browsers can't.
+      const socket = new WebSocket(socketUrl(url), { headers: { origin } } as unknown as string[]);
+      socket.addEventListener('open', () => (socket.close(), resolve(true)));
+      socket.addEventListener('error', () => resolve(false));
+    });
+  assert.equal(await opens(url.origin), true);
+  assert.equal(await opens('https://elsewhere.example'), false);
+
+  const old = await fetch(new URL('/api/events', url));
+  assert.equal(old.headers.get('content-type'), 'text/event-stream');
+  assert.equal(await old.text(), 'retry: 3600000\n\n');
+});
+
 test('an alarm moves someone at the scheduled time, with no request to wake the object', async (t) => {
   const { events, join, me } = await setup(t);
   const token = await join('a');
   await me(token, { place: 'main' });
 
-  // Only the alarm can send this update: the map's own timer waits 25 seconds.
+  // Only the alarm can send this update: the regular wakes for open maps are minutes apart.
   const live = await events();
   await live.nextState();
   const at = new Date(Date.now() + 1000).toISOString();
@@ -417,7 +483,7 @@ test('Tết wishes are kept under their own key, reach open maps, and a past sea
   await evict();
   assert.equal((await api('GET', '/api/admin/data', undefined, ADMIN)).json.tet, undefined);
   assert.deepEqual((await view()).wishes, []);
-  // Open maps get the wishes as their own event, last because an open stream keeps the object alive.
+  // Open maps get the wishes as their own event, last because evicting the object would close them.
   const live = await events();
   assert.deepEqual(await live.nextEvent('tet'), await view());
 });

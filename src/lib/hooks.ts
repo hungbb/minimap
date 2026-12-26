@@ -9,13 +9,16 @@ import type { ShopView } from '../../shared/shop.ts';
 import type { TetView, TetWish } from '../../shared/tet.ts';
 import type { VoteView } from '../../shared/vote.ts';
 import { ambience, DAY, defaultSun, PREVIEW_WEATHER, previewTime, type Ambience, type WeatherInput } from './ambience.ts';
-import { subscribe } from './api.ts';
+import { subscribe, type Transport } from './api.ts';
 import { withCelebration } from './celebrateLook.ts';
 import { replaceSavedMember, type MemberUpdates } from './memberUpdates.ts';
 import { previewSeason, seasonOn, type Season } from './season.ts';
 import { withFund } from './fundLook.ts';
 import { withWear } from './shopArt.ts';
 import { bubbleAt, bubbleWish, BUBBLE_MS, changedWishes, FRESH_WISH_MS, wishCards, type Bubble, type MapWishes, type ShownWish, type WishCard } from './tetWishes.ts';
+
+// Decided when the pages are built: `npm run build:cf`, which wrangler.jsonc runs, makes pages for the Worker.
+const TRANSPORT: Transport = import.meta.env.MODE === 'cloudflare' ? 'socket' : 'stream';
 
 /**
  * The team's live state, the team's votes (public views, without anyone's picks), birthdays
@@ -58,7 +61,7 @@ export function useTeamState(): {
     onShop: setShop,
     onTet: setTet,
     onPresents: setPresents,
-  }), []);
+  }, TRANSPORT), []);
   const state = useMemo(() => {
     if (!raw || (!fund?.length && !celebrate && !shop?.equipped.length)) return raw;
     return { ...raw, users: withWear(withCelebration(withFund(raw.users, fund), celebrate), shop?.equipped) };
