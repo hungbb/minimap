@@ -5,6 +5,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { createApp } from '../server.ts';
+import { createFund, type FundData } from './core.ts';
+import type { Team } from '../core.ts';
 import type { FundAdminView, FundPerson } from '../../shared/fund.ts';
 
 const ADMIN = { 'x-admin-password': 'secret' };
@@ -154,4 +156,44 @@ test('the fund goes into backups and comes back on restore', async (t) => {
 
   const broken = { ...backup, fund: { ...backup.fund, hidden: ['nobody'] } };
   assert.equal((await api('PUT', '/api/admin/data', broken, ADMIN)).status, 400);
+});
+
+test('a host that sleeps does not read the sheet again until an hour after the last try, failed or not', async () => {
+  const clock = { now: new Date('2026-11-09T12:00:00Z') };
+  let stored: FundData | null = { sheet: LINK, links: [], hidden: [], rows: [], fetchedAt: null };
+  let reads = 0;
+  let body = TAB_2026;
+  // What the Worker does each time the object wakes.
+  const wake = () =>
+    createFund({
+      saved: structuredClone(stored),
+      save: (data) => void (stored = structuredClone(data)),
+      team: { members: () => [] } as unknown as Team,
+      now: () => clock.now,
+      fetchImpl: (async () => {
+        reads++;
+        return new Response(body, { headers: { 'Content-Type': 'text/csv' } });
+      }) as typeof fetch,
+    }).refreshIfDue();
+  const later = (minutes: number) => (clock.now = new Date(clock.now.getTime() + minutes * 60_000));
+
+  await wake();
+  later(30);
+  await wake();
+  assert.equal(reads, 1);
+
+  body = '"no such tab"';
+  later(30);
+  await wake();
+  assert.equal(reads, 2);
+  assert.match(stored?.failed?.error ?? '', /tab named 2026/);
+  later(30);
+  await wake();
+  assert.equal(reads, 2);
+
+  body = TAB_2026;
+  later(30);
+  await wake();
+  assert.equal(reads, 3);
+  assert.equal(stored?.failed, undefined);
 });

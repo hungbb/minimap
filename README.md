@@ -115,7 +115,7 @@ docker compose cp minimap:/app/data ./backup
 
 ## Deploy to Cloudflare
 
-The app also runs on [Cloudflare Workers](https://developers.cloudflare.com/workers/), with no server to look after and HTTPS included. Cloudflare serves the pages, and one [Durable Object](https://developers.cloudflare.com/durable-objects/) runs the same API as the Node.js server: it keeps the data in its own storage and sends live updates to every open map. The Workers Free plan is enough for a team.
+The app also runs on [Cloudflare Workers](https://developers.cloudflare.com/workers/), with no server to look after and HTTPS included. Cloudflare serves the pages, and one [Durable Object](https://developers.cloudflare.com/durable-objects/) runs the same API as the Node.js server: it keeps the data in its own storage and sends live updates to every open map. The Workers Free plan is enough for a team: the object sleeps while nothing changes, even with maps open all day.
 
 **Deploy from GitHub (Workers Builds)**
 
@@ -153,9 +153,12 @@ npm run dev:cf
 **Good to know on Cloudflare**
 
 - **Data:** it lives in the Durable Object, not in `data.json`, and starts empty. To bring over an existing `data.json`, or to keep backups, see [Back up and move data](#back-up-and-move-data). Cloudflare can also [restore it to any point in the last 30 days](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api).
-- **Morning reset:** runs on time while a map is open, and otherwise when someone next opens the app, so nobody ever sees yesterday's places.
+- **Live updates:** maps connect with a WebSocket, so the object can sleep while they are open. It wakes for every change, and every 5 minutes for what comes with time, so today's points, the weather and Christmas presents can show up to 5 minutes late. Moves, statuses and votes still show at once.
+- **Free plan limit:** Cloudflare counts how long the object is awake, for all Durable Objects on the account together. If it emails you about the limit, open **Durable Objects** in its dashboard to see which one is using it.
+- **After updating from a version without WebSockets:** reload every page that was left open, such as an office TV. Until then it shows that it is offline.
+- **Morning reset:** runs on time while a map is open (give `RESET_AT` a time on a 5-minute mark, such as 05:00 or 05:05), and otherwise when someone next opens the app, so nobody ever sees yesterday's places.
 - **Scheduled changes:** a Durable Object alarm applies them on time, even with no map open.
-- **Weather:** refreshed every 15 minutes while someone is looking.
+- **Weather:** refreshed about every 15 minutes while someone is looking.
 - **Logs:** run `npx wrangler tail`, or open the Worker's **Logs** in the Cloudflare dashboard.
 - **Custom domain:** add one under the Worker's **Settings → Domains & Routes**, then update **Team address**.
 - **Anyone with the address can see the map**, as on an office network. Put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/configure-apps/self-hosted-public-app/) in front if the map should stay private.
@@ -231,7 +234,7 @@ To preview it, add `?season=tet` to the map's address, for example `/?mode=3d&se
 | `DELETE /api/tet/wish` | logged in | Takes my wish down: `{ "removed": true }`, or `false` when there was none |
 | `DELETE /api/tet/wish/:username` | admin (`x-admin-password`) | Takes anyone's wish down, the same way |
 
-Open maps get the same view as `GET /api/tet` as the `tet` event on `/api/events`.
+Open maps get the same view as `GET /api/tet` as the `tet` event on `/api/events` (a stream on Node.js, a WebSocket on Cloudflare).
 
 ## Settings
 

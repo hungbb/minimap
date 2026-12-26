@@ -35,6 +35,8 @@ export interface FundData {
   hidden: string[];
   rows: FundRow[];
   fetchedAt: string | null;
+  /** The last read, when it failed. Kept so a Durable Object that slept doesn't try again at every wake. */
+  failed?: { at: string; error: string };
 }
 
 export interface FundOptions {
@@ -102,13 +104,13 @@ export function createFund({ saved, save: store, team, onChange = () => {}, now 
   let hidden = new Set<string>(Array.isArray(saved?.hidden) ? saved.hidden : []);
   let rows: FundRow[] = Array.isArray(saved?.rows) ? saved.rows : [];
   let fetchedAt: string | null = saved?.fetchedAt ?? null;
-  let error: string | null = null; // Kept in memory only; the next refresh tells again.
-  let triedAt = 0;
+  let error: string | null = saved?.failed?.error ?? null;
+  let triedAt = Date.parse(saved?.failed?.at ?? fetchedAt ?? '') || 0;
   let refreshRun = 0;
   let writing: Promise<unknown> = Promise.resolve();
 
   function toJson(): FundData {
-    return { sheet, links: [...links], hidden: [...hidden], rows, fetchedAt };
+    return { sheet, links: [...links], hidden: [...hidden], rows, fetchedAt, ...(error && { failed: { at: new Date(triedAt).toISOString(), error } }) };
   }
 
   function save(): void | Promise<void> {
@@ -177,8 +179,9 @@ export function createFund({ saved, save: store, team, onChange = () => {}, now 
     triedAt = now().getTime();
     const id = sheetId(sheet);
     if (!id) {
+      const stored = error || rows.length || fetchedAt;
       error = null;
-      if (rows.length || fetchedAt) await change(() => ((rows = []), (fetchedAt = null))).catch(() => {});
+      if (stored) await change(() => ((rows = []), (fetchedAt = null))).catch(() => {});
       return;
     }
     try {
@@ -194,6 +197,7 @@ export function createFund({ saved, save: store, team, onChange = () => {}, now 
       if (run !== refreshRun) return;
       error = err instanceof FundSheetError ? err.message : 'Could not save what the sheet says. It will try again within the hour.';
       if (!(err instanceof FundSheetError)) console.error(err);
+      await change(() => {}).catch((e) => console.error(e));
     }
   }
 

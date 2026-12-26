@@ -8,6 +8,7 @@ import type { ShopView } from '../../shared/shop.ts';
 import type { TetView } from '../../shared/tet.ts';
 import type { TeamState } from '../../shared/types.ts';
 import type { VoteView } from '../../shared/vote.ts';
+import { PING, PONG } from '../../shared/live.ts';
 
 export class ApiFailure extends Error {
   status: number;
@@ -42,10 +43,14 @@ export async function api<T = unknown>(
 const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 30_000;
 
-// Calls onState with each new state. EventSource retries a dropped connection by
-// itself, but gives up for good on an HTTP error, such as a proxy's 502 during a
-// restart. Only then do we open a new one. Votes and the fund come as their own `vote` and
-// `fund` events, sent when the stream opens and after each change, so a reconnect always catches up.
+// How long a map waits between pings. One that wasn't answered by the next means the connection is
+// dead, which a browser may not notice for many minutes by itself.
+const PING_EVERY_MS = 30_000;
+
+// The Node.js server sends live updates as a stream (EventSource). On Cloudflare a stream would keep
+// the Durable Object awake, and billed, all day, so there they come over a WebSocket.
+export type Transport = 'stream' | 'socket';
+
 // The handlers come as one object, so a new feature adds a name instead of another position.
 export interface Listeners {
   onState: (state: TeamState) => void;
@@ -60,43 +65,104 @@ export interface Listeners {
   onPresents?: (presents: PresentView) => void;
 }
 
-export function subscribe({ onState, onConnection, onVotes, onFund, onCelebrate, onPet, onPoints, onShop, onTet, onPresents }: Listeners): () => void {
-  let source: EventSource;
+/** Opens a connection. `onLost` is called once, when it has ended for good and a new one is needed. */
+type Connect = (onEvent: (event: string, data: unknown) => void, onConnection: (online: boolean) => void, onLost: () => void) => () => void;
+
+// EventSource retries a dropped connection by itself, but gives up for good on an HTTP error, such
+// as a proxy's 502 during a restart. Only then is it lost.
+function connectStream(events: string[]): Connect {
+  return (onEvent, onConnection, onLost) => {
+    const source = new EventSource('/api/events');
+    source.onopen = () => onConnection(true);
+    source.onerror = () => {
+      onConnection(false);
+      if (source.readyState === EventSource.CLOSED) onLost();
+    };
+    // The team's state has no event name of its own.
+    source.onmessage = (event) => onEvent('state', JSON.parse(event.data as string));
+    for (const name of events) source.addEventListener(name, (event) => onEvent(name, JSON.parse((event as unknown as { data: string }).data)));
+    return () => source.close();
+  };
+}
+
+// Read through globalThis because the tests are checked without the browser's types.
+const pageOrigin = () => (globalThis as unknown as { location: { origin: string } }).location.origin;
+
+const connectSocket: Connect = (onEvent, onConnection, onLost) => {
+  const socket = new WebSocket(`${pageOrigin().replace(/^http/, 'ws')}/api/events`);
+  let pinger: ReturnType<typeof setInterval> | undefined;
+  let waiting = false;
+
+  function stop() {
+    clearInterval(pinger);
+    socket.onopen = socket.onmessage = socket.onclose = null;
+    socket.close();
+  }
+  function lost() {
+    stop();
+    onConnection(false);
+    onLost();
+  }
+  socket.onopen = () => {
+    onConnection(true);
+    pinger = setInterval(() => {
+      if (waiting) return lost();
+      waiting = true;
+      socket.send(PING);
+    }, PING_EVERY_MS);
+  };
+  socket.onmessage = ({ data }) => {
+    waiting = false;
+    if (data === PONG) return;
+    const update = JSON.parse(data as string) as { event: string; data: unknown };
+    onEvent(update.event, update.data);
+  };
+  socket.onclose = lost;
+  return stop;
+};
+
+// Calls onState with each new state. Votes, the fund and the other features come as their own
+// events, sent when the connection opens and after each change, so a reconnect always catches up.
+export function subscribe(listeners: Listeners, transport: Transport = 'stream'): () => void {
+  const { onState, onConnection, onVotes, onFund, onCelebrate, onPet, onPoints, onShop, onTet, onPresents } = listeners;
+  const handlers = new Map<string, ((data: never) => void) | undefined>([
+    ['vote', onVotes],
+    ['fund', onFund],
+    ['celebrate', onCelebrate],
+    ['pet', onPet],
+    ['points', onPoints],
+    ['shop', onShop],
+    ['tet', onTet],
+    ['present', onPresents],
+  ]);
+  const open = transport === 'socket' ? connectSocket : connectStream([...handlers.keys()]);
+  let close: () => void;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryMs = RETRY_MIN_MS;
 
   function connect() {
-    source = new EventSource('/api/events');
-    source.onopen = () => {
-      retryMs = RETRY_MIN_MS;
-      onConnection(true);
-    };
-    source.onerror = () => {
-      onConnection(false);
-      if (source.readyState !== EventSource.CLOSED) return;
-      retryTimer = setTimeout(connect, retryMs);
-      retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
-    };
-    source.onmessage = (event) => {
-      onConnection(true);
-      onState(JSON.parse(event.data) as TeamState);
-    };
-    if (onVotes) source.addEventListener('vote', (event) => onVotes(JSON.parse((event as unknown as { data: string }).data) as VoteView[]));
-    if (onFund) source.addEventListener('fund', (event) => onFund(JSON.parse((event as unknown as { data: string }).data) as FundPerson[]));
-    if (onPoints) source.addEventListener('points', (event) => onPoints(JSON.parse((event as unknown as { data: string }).data) as PointsView));
-    if (onShop) source.addEventListener('shop', (event) => onShop(JSON.parse((event as unknown as { data: string }).data) as ShopView));
-    if (onTet) source.addEventListener('tet', (event) => onTet(JSON.parse((event as unknown as { data: string }).data) as TetView));
-    if (onPresents) source.addEventListener('present', (event) => onPresents(JSON.parse((event as unknown as { data: string }).data) as PresentView));
-    if (onPet) source.addEventListener('pet', (event) => onPet(JSON.parse((event as unknown as { data: string }).data) as PetView));
-    if (onCelebrate) {
-      source.addEventListener('celebrate', (event) => onCelebrate(JSON.parse((event as unknown as { data: string }).data) as CelebrateView));
-    }
+    close = open(
+      (event, data) => {
+        if (event === 'state') {
+          onConnection(true);
+          onState(data as never);
+        } else handlers.get(event)?.(data as never);
+      },
+      (online) => {
+        if (online) retryMs = RETRY_MIN_MS;
+        onConnection(online);
+      },
+      () => {
+        retryTimer = setTimeout(connect, retryMs);
+        retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
+      },
+    );
   }
 
   connect();
   return () => {
     clearTimeout(retryTimer);
-    source.close();
+    close();
   };
 }
 

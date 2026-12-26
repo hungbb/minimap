@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, mock, test } from 'node:test';
+import { afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
 import type { TeamState } from '../../shared/types.ts';
 import { subscribe } from './api.ts';
 
@@ -143,4 +143,91 @@ test('stopping cancels a planned reconnect', () => {
   stop();
   mock.timers.tick(60_000);
   assert.equal(opened().length, 1);
+});
+
+// ---- Over a WebSocket, as on Cloudflare ----
+
+class FakeWebSocket {
+  static opened: FakeWebSocket[] = [];
+  url: string;
+  closed = false;
+  sent: string[] = [];
+  onopen: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+
+  constructor(url: string) {
+    this.url = url;
+    FakeWebSocket.opened.push(this);
+  }
+  send(text: string) {
+    this.sent.push(text);
+  }
+  close() {
+    this.closed = true;
+  }
+}
+
+function startSocket(t: TestContext) {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  FakeWebSocket.opened = [];
+  const before = { WebSocket: globalThis.WebSocket, location: (globalThis as { location?: unknown }).location };
+  Object.assign(globalThis, { WebSocket: FakeWebSocket, location: { origin: 'https://map.example' } });
+  t.after(() => Object.assign(globalThis, before));
+  const onState = mock.fn<(state: TeamState) => void>();
+  const onConnection = mock.fn<(online: boolean) => void>();
+  const onVotes = mock.fn<(votes: unknown[]) => void>();
+  const stop = subscribe({ onState, onConnection, onVotes }, 'socket');
+  return { onState, onVotes, stop, lastOnline: () => onConnection.mock.calls.at(-1)?.arguments[0], socket: () => FakeWebSocket.opened.at(-1)! };
+}
+
+test('socket: passes on the state and named events, and ignores ones it does not know', (t) => {
+  const { socket, onState, onVotes, lastOnline } = startSocket(t);
+  assert.equal(socket().url, 'wss://map.example/api/events');
+  socket().onopen?.();
+  assert.equal(lastOnline(), true);
+  socket().onmessage?.({ data: '{"event":"state","data":{"users":[]}}' });
+  socket().onmessage?.({ data: '{"event":"vote","data":[{"id":"v1"}]}' });
+  socket().onmessage?.({ data: '{"event":"later","data":1}' });
+  assert.deepEqual(onState.mock.calls.map((c) => c.arguments[0]), [{ users: [] }]);
+  assert.deepEqual(onVotes.mock.calls.map((c) => c.arguments[0]), [[{ id: 'v1' }]]);
+});
+
+test('socket: connects again after a drop, waiting longer each time', (t) => {
+  const { socket, lastOnline } = startSocket(t);
+  for (const wait of [1000, 2000, 4000]) {
+    const before = FakeWebSocket.opened.length;
+    socket().onclose?.();
+    assert.equal(lastOnline(), false);
+    mock.timers.tick(wait - 1);
+    assert.equal(FakeWebSocket.opened.length, before);
+    mock.timers.tick(1);
+    assert.equal(FakeWebSocket.opened.length, before + 1);
+  }
+});
+
+test('socket: stays connected while pings are answered, and reconnects once one is not', (t) => {
+  const { socket, lastOnline } = startSocket(t);
+  const first = socket();
+  first.onopen?.();
+  for (let i = 1; i <= 3; i++) {
+    mock.timers.tick(30_000);
+    assert.equal(first.sent.length, i);
+    first.onmessage?.({ data: 'pong' });
+  }
+  mock.timers.tick(60_000);
+  assert.equal(first.closed, true);
+  assert.equal(lastOnline(), false);
+  mock.timers.tick(1000);
+  assert.equal(FakeWebSocket.opened.length, 2);
+});
+
+test('socket: stopping closes it for good', (t) => {
+  const { socket, stop } = startSocket(t);
+  socket().onopen?.();
+  stop();
+  assert.equal(socket().closed, true);
+  mock.timers.tick(120_000);
+  assert.equal(FakeWebSocket.opened.length, 1);
 });

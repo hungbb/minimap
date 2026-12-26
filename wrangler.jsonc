@@ -5,8 +5,9 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
-  // Wrangler builds the pages before every deploy, upload and `wrangler dev`.
-  "build": { "command": "npm run build", "watch_dir": ["src", "shared", "public"] },
+  // Wrangler builds the pages before every deploy, upload and `wrangler dev`. These get live updates
+  // over a WebSocket, so the Durable Object can sleep while maps are open (see src/lib/api.ts).
+  "build": { "command": "npm run build:cf", "watch_dir": ["src", "shared", "public"] },
   "assets": { "directory": "./dist", "binding": "ASSETS" },
   // One Durable Object holds the team's data and the live connections.
   "durable_objects": { "bindings": [{ "name": "MINIMAP", "class_name": "Minimap" }] },
