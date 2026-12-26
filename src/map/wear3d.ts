@@ -4,7 +4,7 @@
 // lib/facePaint.ts.
 import * as THREE from 'three';
 import { BODY_CENTER_Y, BODY_RADIUS, BODY_SCALE_Y, BODY_SCALE_Z, pointPairs, surfacePoint } from '../lib/drawing.ts';
-import { CLOTHES_SCALE, CLOTHES_TOP_ANGLE } from '../lib/facePaint.ts';
+import { CLOTHES_SCALE, CLOTHES_TOP_ANGLE, type PatchLayer } from '../lib/facePaint.ts';
 import { isPremiumWings } from '../lib/premiumWings.ts';
 import { JERSEYS } from '../lib/shopArt.ts';
 import type { CharacterTools } from './character3d.ts';
@@ -38,9 +38,10 @@ export interface Worn {
   fundMonocle: boolean;
 }
 
-/** Whether these clothes cover the lower body, so what the fund paints there must sit on top of them. */
-export function coversBody(worn: Worn): boolean {
-  return worn.fundSuit || (worn.outfit !== null && worn.outfit !== 'bowtie' && worn.outfit !== 'scarf');
+/** What the fund's painted marks must lie on to show. A bow tie from the shop doesn't reach them. */
+export function marksLayer(worn: Worn): PatchLayer {
+  if (worn.fundSuit) return 'suit';
+  return worn.outfit !== null && worn.outfit !== 'bowtie' ? 'outfit' : 'skin';
 }
 
 /** Adds everything in `worn` to the character. Returns the parts that move. */

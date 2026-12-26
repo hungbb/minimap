@@ -72,6 +72,20 @@ const SECTORS = 32;
 const REACH = 1.4;
 const SKIN_GAP = 1.005;
 const CLOTHES_GAP = CLOTHES_SCALE + 0.006;
+/** Clear of everything that sticks out of an outfit from the shop: collars, a scarf, buttons, a number. */
+const MARKS_GAP = 1.13;
+/** How far down the body (0 is its middle, -1 its foot) the marks lift off the skin, and where they are all the way out. */
+const MARKS_LIFT = [0.1, -0.12] as const;
+
+/** What the patch lies on: the skin, the fund's own suit, or over an outfit from the shop. */
+export type PatchLayer = 'skin' | 'suit' | 'outfit';
+
+function gapAt(layer: PatchLayer, ny: number): number {
+  if (layer === 'suit' && ny < Math.cos(CLOTHES_TOP_ANGLE)) return CLOTHES_GAP;
+  if (layer !== 'outfit') return SKIN_GAP;
+  const [from, to] = MARKS_LIFT;
+  return SKIN_GAP + (MARKS_GAP - SKIN_GAP) * Math.min(1, Math.max(0, (from - ny) / (from - to)));
+}
 
 export interface FacePatch {
   positions: number[];
@@ -83,15 +97,14 @@ export interface FacePatch {
 
 /**
  * The front of the body as triangles, a hair above the skin, with the drawing laid flat over it
- * as seen from the front. With `overClothes`, the part below the collar sits on the outfit instead,
- * so the fund's patches still show on a hoodie.
+ * as seen from the front. On another layer than the skin, the lower part stands further out, so
+ * the fund's marks show on top of what someone wears.
  */
-export function facePatch(overClothes = false): FacePatch {
+export function facePatch(layer: PatchLayer = 'skin'): FacePatch {
   const patch: FacePatch = { positions: [], normals: [], uvs: [], indices: [] };
-  const collar = Math.cos(CLOTHES_TOP_ANGLE);
   const add = (nx: number, ny: number) => {
     const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-    const gap = overClothes && ny < collar ? CLOTHES_GAP : SKIN_GAP;
+    const gap = gapAt(layer, ny);
     const y = BODY_CENTER_Y + ny * BODY_RADIUS * BODY_SCALE_Y;
     patch.positions.push(nx * BODY_RADIUS * gap, BODY_CENTER_Y + ny * BODY_RADIUS * BODY_SCALE_Y * gap, nz * BODY_RADIUS * BODY_SCALE_Z * gap);
     const normal = [nx, ny / BODY_SCALE_Y, nz / BODY_SCALE_Z];

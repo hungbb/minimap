@@ -8,13 +8,13 @@ import type { CelebrationKind } from '../../shared/celebrate.ts';
 import type { Accessory } from '../../shared/look.ts';
 import type { TeamUser } from '../../shared/types.ts';
 import { BODY_CENTER_Y, BODY_RADIUS, BODY_SCALE_Y, BODY_SCALE_Z, pointPairs } from '../lib/drawing.ts';
-import { DRAWING_SIZE, facePatch, faceStrokes, isBlinking, type PaintStroke } from '../lib/facePaint.ts';
+import { DRAWING_SIZE, facePatch, faceStrokes, isBlinking, type PaintStroke, type PatchLayer } from '../lib/facePaint.ts';
 import { BALLOON, PARTY_DOTS, PARTY_HAT } from '../lib/celebrateLook.ts';
 import { CLOUD, fundArt, GOLD, GOLD_DARK, RAIN, type FundArt } from '../lib/fundLook.ts';
 import { userLook } from '../lib/look.ts';
 import { SKINS, wearArt } from '../lib/shopArt.ts';
 import { isAura, isGlint, SKIN_DRIFT } from '../lib/wearFx.ts';
-import { addWorn, coversBody, createBack, type Worn } from './wear3d.ts';
+import { addWorn, createBack, marksLayer, type Worn } from './wear3d.ts';
 import { createAura, createGlints, createSkinTexture, type Effect3D } from './wearFx3d.ts';
 import { shopParts } from './shopParts3d.ts';
 
@@ -159,9 +159,9 @@ export function createCharacterBuilder({ ramp, mat, mesh }: CharacterTools): (in
 
   // The face and anything else on the skin, on a patch that follows the front of the body. It
   // blinks by swapping to the same face with its eyes shut.
-  function createFace(open: PaintStroke[], closed: PaintStroke[], phase: number, overClothes: boolean): Effect3D {
+  function createFace(open: PaintStroke[], closed: PaintStroke[], phase: number, layer: PatchLayer): Effect3D {
     const faces = [faceStore.take(open), faceStore.take(closed)] as const;
-    const patch = facePatch(overClothes);
+    const patch = facePatch(layer);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(patch.positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(patch.normals, 3));
@@ -414,7 +414,17 @@ export function createCharacterBuilder({ ramp, mat, mesh }: CharacterTools): (in
       fundBowtie: fund.bowtie,
       fundMonocle: fund.monocle,
     };
-    effects.push(createFace(faceStrokes(wear, fund), faceStrokes(wear, fund, true), look.phase, coversBody(worn)));
+    // Over an outfit the fund's marks get a patch of their own, so the face stays on the skin.
+    const layer = marksLayer(worn);
+    const apart = layer === 'outfit' && fund.painted.length > 0;
+    const painted = apart ? { ...fund, painted: [] } : fund;
+    effects.push(createFace(faceStrokes(wear, painted), faceStrokes(wear, painted, true), look.phase, apart ? 'skin' : layer));
+    if (apart) {
+      const marks = createFace(fund.painted, fund.painted, look.phase, layer);
+      marks.object.name = 'fund-marks';
+      marks.object.renderOrder = 2;
+      effects.push(marks);
+    }
 
     // A party hat wins on the day. Otherwise the fund's headwear wins over what the person
     // wears, and any of them takes the place of the automatic accessory.

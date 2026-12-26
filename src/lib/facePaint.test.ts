@@ -43,18 +43,18 @@ test('blinks are short, and people do not blink together', () => {
 });
 
 test('the patch sits just above the body, faces out, and lines up with the drawing', () => {
-  for (const overClothes of [false, true]) {
-    const { positions, normals, uvs, indices } = facePatch(overClothes);
+  for (const layer of ['skin', 'suit', 'outfit'] as const) {
+    const { positions, normals, uvs, indices } = facePatch(layer);
     const count = positions.length / 3;
     assert.ok(indices.every((i) => i >= 0 && i < count));
     for (let i = 0; i < count; i++) {
       const [x = 0, y = 0, z = 0] = positions.slice(i * 3, i * 3 + 3);
       const reach = Math.hypot(x / BODY_RADIUS, (y - BODY_CENTER_Y) / (BODY_RADIUS * BODY_SCALE_Y), z / (BODY_RADIUS * BODY_SCALE_Z));
-      assert.ok(reach > 1 && reach < 1.05, `${reach}`);
+      assert.ok(reach > 1 && reach < (layer === 'outfit' ? 1.14 : 1.05), `${reach}`);
       assert.ok(Math.abs(Math.hypot(...normals.slice(i * 3, i * 3 + 3)) - 1) < 1e-9);
       const [u = 0, v = 0] = uvs.slice(i * 2, i * 2 + 2);
       const [sx, sy] = surfacePoint(u * DRAWING_SIZE, (1 - v) * DRAWING_SIZE);
-      assert.ok(Math.hypot(sx - x, sy - y) < 0.06, `corner ${i}`);
+      assert.ok(Math.hypot(sx - x, sy - y) < (layer === 'outfit' ? 0.18 : 0.06), `corner ${i}`);
     }
     // Every triangle is seen from outside.
     for (let i = 0; i < indices.length; i += 3) {
