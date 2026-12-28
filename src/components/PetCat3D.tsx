@@ -4,10 +4,18 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { watchContextLoss } from '../lib/contextLoss.ts';
+import type { PetStage } from '../../shared/pet.ts';
 import type { PetShown } from '../lib/petLook.ts';
 import { createOfficeCat, type OfficeCat3D } from '../map/cat3d.ts';
 
 const SIZE = 2.4;
+// Where the camera stands and looks: close to a kitten, so its face shows, and far enough back that
+// a big cat's ears and tail fit. The cat still looks bigger as it grows.
+const VIEW: Record<PetStage, { height: number; back: number; aim: number }> = {
+  kitten: { height: 1.6, back: 5.2, aim: 0.95 },
+  cat: { height: 2.2, back: 6.8, aim: 1.25 },
+  bigcat: { height: 2.9, back: 8.2, aim: 1.6 },
+};
 const SPIN = 0.5; // Radians a second.
 
 export interface PetCat3DProps {
@@ -47,15 +55,12 @@ export default function PetCat3D({ pet, reduced, onFail }: PetCat3DProps) {
     scene.add(floor);
 
     const office = createOfficeCat(SIZE);
+    office.setDetail(16);
     office.set(latest.current.pet);
     scene.add(office.group);
     cat.current = office;
 
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-    // Close enough that a kitten fills the frame, and far enough back that a big cat's ears
-    // still fit, so the cat looks bigger as it grows.
-    camera.position.set(0, 2.9, 8.6);
-    camera.lookAt(0, 1.7, 0);
 
     function fit() {
       const { clientWidth: w, clientHeight: h } = root;
@@ -77,8 +82,13 @@ export default function PetCat3D({ pet, reduced, onFail }: PetCat3DProps) {
       if (!latest.current.reduced) {
         angle += dt * SPIN;
         office.animate(now / 1000);
+      } else {
+        office.still();
       }
       office.group.rotation.y = angle;
+      const view = VIEW[latest.current.pet.stage];
+      camera.position.set(0, view.height, view.back);
+      camera.lookAt(0, view.aim, 0);
       renderer.render(scene, camera);
     });
 

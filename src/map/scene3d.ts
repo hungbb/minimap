@@ -41,7 +41,8 @@ import { animateWear, createCharacterBuilder, fadeWear } from './character3d.ts'
 import { createDesk } from './desk3d.ts';
 import { signTexture, startEmote, type Emote3D } from './emote3d.ts';
 import { emoteTurn } from '../lib/emotes.ts';
-import { GREETINGS, greetingFor, pickVisit } from '../lib/petLook.ts';
+import { GREETINGS, greetingFor, pickVisit, STAGE_SCALE } from '../lib/petLook.ts';
+import { furLayersFor } from '../lib/catCoat.ts';
 import { animOf, deskOf, deskWear, headroom } from '../lib/shopArt.ts';
 import { createNoticeBoard, type NoticeBoard3D } from './noticeBoard3d.ts';
 import type { VoteMarks } from './types.ts';
@@ -474,6 +475,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   let catClosest = Infinity;
   let catCloserAt = 0;
   let catLabelScale = 0;
+  let catFur = 0; // Layers of fur drawn now.
   let places: Place[] = [];
   let votes: VoteView[] = [];
   let boardDrawnAt = 0;
@@ -1016,6 +1018,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     traffic = createTraffic();
     road = null;
     for (const c of characters.values()) c.trafficDodge = null;
+    // The cat is the same whatever the town looks like, and its fur is slow to make, so it stays.
+    officeCat?.group.removeFromParent();
     disposeGroup(world);
     nightLights = [];
     snowCaps = [];
@@ -1111,13 +1115,12 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
     // The office cat starts by the plant in the main office, or where it was before the town
     // was rebuilt, and wanders that room's floor (see "The office cat" below).
-    officeCat = null;
     catArea = null;
     catGoal = null;
     const catSpot = petSpot(layout, places);
     const catZone = catSpot && layout.zones.find((z) => z.id === catSpot.zoneId);
     if (catSpot && catZone) {
-      officeCat = createOfficeCat(CAT_SIZE);
+      officeCat ??= createOfficeCat(CAT_SIZE);
       catZoneId = catZone.id;
       catArea = wanderArea(catZone, 1);
       const start = toWorld(catSpot.x, catSpot.y - catSpot.size * 0.3);
@@ -1128,6 +1131,11 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       world.add(officeCat.group);
       catWaitUntil = 0;
       catLabelScale = 0;
+    } else if (officeCat) {
+      const gone = new THREE.Group();
+      gone.add(officeCat.group);
+      disposeGroup(gone);
+      officeCat = null;
     }
 
     // The notice board stands at the back of its spot, facing the camera, lit after dark.
@@ -2101,9 +2109,12 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
   // Shrink labels when neighbours would overlap at the current zoom. The cat's name uses this
   // too, so it is the same size as the names of the people around it.
+  function pixelsPerUnitAt(position: THREE.Vector3): number {
+    return root.clientHeight / (2 * position.distanceTo(camera.position) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  }
+
   function labelScaleAt(position: THREE.Vector3, cell: number): number {
-    const pixelsPerUnit = root.clientHeight / (2 * position.distanceTo(camera.position) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-    return Math.round(Math.max(root.clientWidth < 600 ? 0.42 : 0.55, Math.min((cell * pixelsPerUnit) / 104, 1)) * 20) / 20;
+    return Math.round(Math.max(root.clientWidth < 600 ? 0.42 : 0.55, Math.min((cell * pixelsPerUnitAt(position)) / 104, 1)) * 20) / 20;
   }
 
   // ---- The office cat ------------------------------------------------------
@@ -2198,7 +2209,10 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       catLabelScale = scale;
       cat.slot.style.transform = `scale(${scale})`;
     }
-    if (!reducedMotion) cat.animate(time);
+    catFur = furLayersFor(CAT_SIZE * STAGE_SCALE[pet?.stage ?? 'cat'] * pixelsPerUnitAt(position), catFur);
+    cat.setDetail(catFur);
+    if (reducedMotion) cat.still();
+    else cat.animate(time);
 
     if (catCaller && reducedMotion) {
       // It stays where it is, but still says hello.
