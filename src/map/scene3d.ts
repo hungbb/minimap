@@ -82,8 +82,6 @@ export interface SceneLabels {
   mai: HTMLElement | null;
   /** Where the ball tower's song button goes, at New Year. */
   tower: HTMLElement | null;
-  /** Where the New Year fireworks go: over the town, under every name. */
-  sky: HTMLElement;
   /** Where the wish bubble goes: under every name, moved by the scene to its spot each frame. */
   wishBubble: HTMLElement | null;
 }
@@ -434,10 +432,6 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
   const labels = new CSS2DRenderer();
   Object.assign(labels.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
-  // The New Year fireworks go over the town, and under the bubble and the names.
-  const skyLayer = document.createElement('div');
-  Object.assign(skyLayer.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
-  root.append(skyLayer);
   // The wish bubble has its own layer between the scene and the names, so no name is ever under it.
   const bubbleLayer = document.createElement('div');
   Object.assign(bubbleLayer.style, { position: 'absolute', inset: '0', overflow: 'hidden', pointerEvents: 'none' });
@@ -1960,7 +1954,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const element = zoneLabels.get(id);
       return element ? [{ id, name, count, element }] : [];
     });
-    return { people: labelElements, zones, arcade: arcadeSlot, picker: pickerSlot, shop: shopSlot, board: noticeBoard?.slot ?? null, pet: officeCat?.slot ?? null, mai: maiSlot, tower: tower?.slot ?? null, sky: skyLayer, wishBubble: bubbleSlot };
+    return { people: labelElements, zones, arcade: arcadeSlot, picker: pickerSlot, shop: shopSlot, board: noticeBoard?.slot ?? null, pet: officeCat?.slot ?? null, mai: maiSlot, tower: tower?.slot ?? null, wishBubble: bubbleSlot };
   }
 
   // ---- Animation --------------------------------------------------------
@@ -2737,7 +2731,6 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       renderer.domElement.remove();
       labels.domElement.remove();
       bubbleLayer.remove();
-      skyLayer.remove();
     },
   };
 }

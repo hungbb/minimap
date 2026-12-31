@@ -1,5 +1,5 @@
-// The New Year fireworks, drawn on a canvas over the town and under everyone's names. Both maps
-// put this one component in the same place, and partyFireworks.ts decides what flies. After dark
+// The New Year fireworks, drawn on a canvas over the whole map, names and buttons included, so
+// nothing cuts into a burst. Clicks go through it. Either map gets the same one, and partyFireworks.ts decides what flies. After dark
 // the town dims and sparks glow and leave trails; by day it is bright smoke and confetti.
 import { useEffect, useRef } from 'react';
 import styled from 'styled-components';
@@ -9,6 +9,9 @@ import { playPartySound } from '../lib/partySound.ts';
 const Sky = styled.div<{ $dim: number }>`
   position: absolute;
   inset: 0;
+  /* Over either map, under the falling presents (NewYearParty.tsx) and the page's own notes. */
+  z-index: 23;
+  border-radius: 22px;
   overflow: hidden;
   background: rgb(10 8 44 / ${({ $dim }) => $dim});
   transition: background-color 3s;
@@ -174,7 +177,7 @@ export function PartySky({ power, daytime, brightTown, year, volume }: PartySkyP
     };
   }, [year]);
 
-  const dim = daytime ? 0 : (power === 'full' ? 0.4 : 0.16) + (brightTown ? 0.25 : 0);
+  const dim = daytime ? 0 : (power === 'full' ? 0.4 : 0.16) + (brightTown ? 0.12 : 0);
   return (
     <Sky $dim={power ? dim : 0} data-party-sky={daytime ? 'day' : 'night'} aria-hidden="true">
       <canvas ref={canvasRef} />

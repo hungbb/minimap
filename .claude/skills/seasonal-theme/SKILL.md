@@ -99,9 +99,9 @@ are behind the town and every label is HTML above the canvas.
 The New Year look (`'new-year'`, `isNewYear`) fills January until Tết's look begins. It comes with
 a party on top: the countdown, much bigger fireworks and presents, whose times are in
 `shared/newYear.ts` and not in the season. Files are in the "New Year look and party" table in
-`AGENTS.md`. Its fireworks are one canvas both maps share, put over the town and under every name
-(`sky` in `MapProps`), and are the one exception to the rule about dark skies: by day they turn
-into smoke and confetti. With reduced motion there are none. The ball tower also shows in the last
+`AGENTS.md`. Its fireworks are one canvas both maps share, put over the whole map by
+`MonitorPage.tsx`, and are the one exception to the fireworks rules above: they fly over names and
+controls (clicks go through), and by day they turn into smoke and confetti. With reduced motion there are none. The ball tower also shows in the last
 hour of December, in place of the big Christmas tree, so check that hour with
 `?newyear=23:59:30` as well.
 

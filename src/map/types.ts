@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import type { RoomRate } from '../../shared/points.ts';
 import type { TeamState, TeamUser } from '../../shared/types.ts';
 import type { LatestResult, VoteView } from '../../shared/vote.ts';
@@ -63,8 +62,6 @@ export interface MapProps {
   tower: { playing: boolean } | null;
   /** A click on the ball tower, to play or stop its song. */
   onTower: () => void;
-  /** The New Year fireworks (PartySky.tsx), which the map puts over the town and under every name. */
-  sky: ReactNode;
   /** The time of day and weather to show (lib/ambience.ts). */
   look: Ambience;
   /** The town's seasonal look: Christmas, New Year, Tết or none (lib/season.ts). */

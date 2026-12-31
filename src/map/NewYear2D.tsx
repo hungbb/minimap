@@ -118,8 +118,7 @@ const POLE_LENGTH = 38;
 const Tower = styled(Cabinet)`
   width: max(44px, var(--cabinet-width));
   aspect-ratio: 60 / 96;
-  /* Over the fireworks' dark sky, so the lit tower stands out at midnight. */
-  z-index: 3;
+  z-index: 1;
 
   .ny-ball {
     /* The clock ticks once a second; this makes it a slide. */

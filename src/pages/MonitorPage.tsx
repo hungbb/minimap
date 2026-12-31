@@ -754,7 +754,7 @@ export function MonitorPage() {
     if (state && selection && !selectedUser) closeCard();
   }, [state, selection, selectedUser, closeCard]);
 
-  // Null outside the party, and with reduced motion, so the map draws no canvas at all.
+  // Null outside the party, and with reduced motion, so the page draws no canvas at all.
   const sky = isNewYear(season) && party !== 'none' && !reduced
     ? <PartySky
         power={party === 'full' ? 'full' : 'waves'}
@@ -765,7 +765,7 @@ export function MonitorPage() {
       />
     : null;
 
-  const mapProps = state && { tower, onTower: toggleSong, sky, state, rates: points?.settings.rates ?? [], isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onCallCat: callCat, catCall, onCatHere, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
+  const mapProps = state && { tower, onTower: toggleSong, state, rates: points?.settings.rates ?? [], isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onCallCat: callCat, catCall, onCatHere, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
 
   return (
     <Page>
@@ -870,6 +870,7 @@ export function MonitorPage() {
               </Guard>
             )}
           </MapHost>
+          {sky}
           {(party === 'countdown' || (party === 'full' && atMidnight)) && (
             <NewYearParty token={login?.token ?? null} present={present} onPresent={setPresent} onOpen={openPresent} />
           )}

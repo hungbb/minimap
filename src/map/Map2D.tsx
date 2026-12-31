@@ -766,7 +766,7 @@ function isPlain(look: Ambience): boolean {
   return look.daylight === 1 && look.warmth === 0 && look.weather.gloom === 0;
 }
 
-export default function Map2D({ state, rates, isDimmed, selected, onSelect, onArcade, onPet, onCallCat, pet, catCall, onCatHere, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, look, season, tower, onTower, sky, votes, voteMarks, reactions, mover, onMove }: MapProps) {
+export default function Map2D({ state, rates, isDimmed, selected, onSelect, onArcade, onPet, onCallCat, pet, catCall, onCatHere, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, look, season, tower, onTower, votes, voteMarks, reactions, mover, onMove }: MapProps) {
   const attendance = officeAssembly(state);
   const fillRef = useRef<HTMLDivElement>(null);
   const planRef = useRef<HTMLDivElement>(null);
@@ -986,10 +986,6 @@ export default function Map2D({ state, rates, isDimmed, selected, onSelect, onAr
           {festive && <Sleigh2D width={Math.max(110, layout.width * scale * 0.16)} />}
           {street && <Traffic2D street={street} scale={scale} plan={planRef} daylight={look.daylight} reduced={reduced} />}
           {street && voteMarks?.result && <ResultBanner2D result={voteMarks.result} street={street} width={layout.width} height={layout.height} />}
-          {sky && (
-            // The whole map, not only the plan of the town, so no edge shows in the sky.
-            <div style={{ position: 'absolute', zIndex: 2, pointerEvents: 'none', width, height, left: (layout.width * scale - width) / 2, top: (layout.height * scale - height) / 2 }}>{sky}</div>
-          )}
           {state.users.map((user) => {
             const seat = layout.seats.get(user.username);
             if (!seat) return null;

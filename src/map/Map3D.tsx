@@ -242,7 +242,6 @@ export default function Map3D({
   season,
   tower,
   onTower,
-  sky,
   votes,
   voteMarks,
   reactions,
@@ -294,7 +293,6 @@ export default function Map3D({
   const onTowerRef = useRef(onTower);
   onTowerRef.current = onTower;
   const [towerSlot, setTowerSlot] = useState<HTMLElement | null>(null);
-  const [skySlot, setSkySlot] = useState<HTMLElement | null>(null);
   const hasTower = tower !== null;
   const onMoveRef = useRef(onMove);
   onMoveRef.current = onMove;
@@ -333,7 +331,6 @@ export default function Map3D({
       setMaiSlot(null);
       setBubbleSlot(null);
       setTowerSlot(null);
-      setSkySlot(null);
     };
   }, []);
 
@@ -346,11 +343,10 @@ export default function Map3D({
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const { people, zones, arcade, picker, shop, board, pet: petLabel, mai, tower: towerLabel, sky: skyLayer, wishBubble } = scene.update(state, isDimmed);
+    const { people, zones, arcade, picker, shop, board, pet: petLabel, mai, tower: towerLabel, wishBubble } = scene.update(state, isDimmed);
     setMaiSlot(mai);
     setBubbleSlot(wishBubble);
     setTowerSlot(towerLabel);
-    setSkySlot(skyLayer);
     setPersonLabels(people);
     setZoneLabels(zones);
     setPickerSlot(picker);
@@ -509,7 +505,6 @@ export default function Map3D({
         <ArcadePlay data-picker-play disabled={!state.users.length} aria-label={!state.users.length ? 'Random picker unavailable: no team members' : 'Open random picker'} aria-haspopup="dialog" onClick={event => onPicker(event.currentTarget)} style={{background: theme.bubblegum, maxWidth: 64}}>{PICKER_LABELS.start}</ArcadePlay>, pickerSlot)}
       {shopSlot && createPortal(
         <ArcadePlay as="a" href="/shop" data-market-stall="3d" aria-label="Open the marketplace" style={{ display: 'grid', placeItems: 'center', textDecoration: 'none' }}>Shop</ArcadePlay>, shopSlot)}
-      {skySlot && createPortal(sky, skySlot)}
       {towerSlot && tower && createPortal(
         <ArcadePlay type="button" data-ball-tower="3d" aria-label={tower.playing ? 'Stop the New Year song' : 'Play the New Year song'} onClick={onTower} style={{ background: tower.playing ? theme.bubblegum : theme.butter }}>{tower.playing ? '■ Stop' : '♪ Song'}</ArcadePlay>, towerSlot)}
       {boardSlot &&
