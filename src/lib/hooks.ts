@@ -11,6 +11,7 @@ import { ambience, DAY, defaultSun, PREVIEW_WEATHER, previewTime, type Ambience,
 import { subscribe, type Transport } from './api.ts';
 import { withCelebration } from './celebrateLook.ts';
 import { replaceSavedMember, type MemberUpdates } from './memberUpdates.ts';
+import { isPartyPreview, partyNow } from './newYearLook.ts';
 import { previewSeason, seasonOn, type Season } from './season.ts';
 import { withFund } from './fundLook.ts';
 import { withWear } from './shopArt.ts';
@@ -144,8 +145,9 @@ export function useAmbience(weather: Weather | null, enabled = true): Ambience {
     const weather = PREVIEW_WEATHER[params.get('weather') ?? ''];
     return { time: params.get('time'), weather };
   });
-  const now = useNow(60_000);
-  const minute = Math.floor(now.getTime() / 60_000);
+  const tick = useNow(60_000);
+  // A `?newyear=` preview moves the sun too.
+  const minute = Math.floor((isPartyPreview() ? partyNow() : tick).getTime() / 60_000);
   return useMemo(() => {
     const at = new Date(minute * 60_000);
     if (!preview.time && !preview.weather) return enabled ? ambience(weather, at) : DAY;
@@ -160,15 +162,47 @@ export function useAmbience(weather: Weather | null, enabled = true): Ambience {
 }
 
 /**
- * The town's seasonal look today (lib/season.ts), checked every minute so it changes at
- * midnight. Preview on this screen only: `?season=christmas`, `?season=tet`,
+ * The town's seasonal look today (lib/season.ts), which changes right at Vietnam's midnight.
+ * Preview on this screen only: `?season=christmas`, `?season=new-year`, `?season=tet`,
  * `?season=tet-eve` (Tết with fireworks) or `?season=none`.
  */
 export function useSeason(): Season {
   const [preview] = useState(() => previewSeason(new URLSearchParams(location.search).get('season')));
-  const now = useNow(60_000);
-  const day = now.toDateString();
-  return useMemo(() => preview ?? seasonOn(new Date(day)), [preview, day]);
+  const season = useOnPartyClock(seasonOn);
+  return preview ?? season;
+}
+
+/**
+ * Something worked out from the party's clock (lib/newYearLook.ts), looked at every second. The
+ * component draws again only when the answer changes, so the map stays still in between.
+ */
+export function useOnPartyClock<T extends string | number | boolean>(read: (at: Date) => T): T {
+  const [value, setValue] = useState(() => read(partyNow()));
+  useEffect(() => {
+    const look = () => setValue(read(partyNow()));
+    look();
+    const timer = setInterval(look, 1000);
+    return () => clearInterval(timer);
+  }, [read]);
+  return value;
+}
+
+/** The party's clock, ticking each second while `active`. */
+export function usePartySecond(active: boolean): Date {
+  const [now, setNow] = useState(partyNow);
+  useEffect(() => {
+    if (!active) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = partyNow();
+      setNow(at);
+      // On the second itself, so every screen counts down together.
+      timer = setTimeout(tick, 1000 - (at.getTime() % 1000) + 5);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [active]);
+  return now;
 }
 
 /**

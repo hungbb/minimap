@@ -22,9 +22,10 @@ import { ArcadePlay } from './ArcadeCabinet.tsx';
 import { NoticeBoardLink } from './NoticeBoard2D.tsx';
 import { hasWeather, WeatherOverlay } from './WeatherOverlay.tsx';
 import { MAP_LAYERS } from './layers.ts';
-import { isFestive, isTet } from '../lib/season.ts';
+import { isFestive, isNewYear, isTet } from '../lib/season.ts';
 import { MaiSprig } from './TetTown2D.tsx';
 import { Holly } from './Christmas2D.tsx';
+import { NewYearSpark } from './NewYear2D.tsx';
 
 const View = styled.div<{ $namesOff: boolean }>`
   isolation: isolate;
@@ -239,6 +240,9 @@ export default function Map3D({
   onAssemble,
   look,
   season,
+  tower,
+  presents,
+  onPresent,
   votes,
   voteMarks,
   reactions,
@@ -287,6 +291,8 @@ export default function Map3D({
   onSelectRef.current = onSelect;
   const onFailRef = useRef(onFail);
   onFailRef.current = onFail;
+  const onPresentRef = useRef(onPresent);
+  onPresentRef.current = onPresent;
   const onMoveRef = useRef(onMove);
   onMoveRef.current = onMove;
 
@@ -303,6 +309,7 @@ export default function Map3D({
       onWishBubble: setBubble3d,
       onWishBubbleVisible: (visible) => onWishBubbleShownRef.current(visible),
       onLink: (link) => location.assign(link),
+      onPresent: () => onPresentRef.current(),
       onContextGone: () => onFailRef.current(),
       onMove: (place) => onMoveRef.current(place),
       // Clicking a character opens the same card as clicking its badge.
@@ -328,7 +335,10 @@ export default function Map3D({
   // Before the update below, which lays the town out and builds it in its seasonal look.
   useEffect(() => {
     sceneRef.current?.setSeason(season);
-  }, [season]);
+    sceneRef.current?.setTower(tower);
+  }, [season, tower]);
+
+  useEffect(() => sceneRef.current?.setPresents(presents), [presents]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -343,7 +353,7 @@ export default function Map3D({
     setShopSlot(shop);
     setBoardSlot(board);
     setPetSlot(petLabel);
-  }, [state, isDimmed, portrait, season]);
+  }, [state, isDimmed, portrait, season, tower]);
 
   useEffect(() => {
     sceneRef.current?.setPet(pet);
@@ -515,6 +525,7 @@ export default function Map3D({
             <span>{zone.name}</span>
             <ZoneLabelCount>{zone.count}</ZoneLabelCount> <RoomRate rates={rates} place={zone.id} />
             {isFestive(season) && <Holly />}
+            {isNewYear(season) && <NewYearSpark />}
             {/* Main Office's own trim at Tết is the câu đối on its back wall, under this name. */}
             {isTet(season) && zone.id !== state.places[0]?.id && <MaiSprig />}
             {attendance.unlocked && officeIds.has(zone.id) && zone.count>0 && <AssemblePlay data-assemble-play aria-label={`Assemble team from ${zone.name}`} aria-haspopup="dialog" style={{marginLeft:8}} onClick={event=>onAssemble(event.currentTarget)}>✦ Assemble</AssemblePlay>}

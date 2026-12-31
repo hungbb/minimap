@@ -18,7 +18,11 @@ import { box, clampTo, contains, grow, hopHeight, pickSpot, steer, type Box } fr
 import type { PetShown } from '../lib/petLook.ts';
 import type { Reaction, ReactionKind } from '../lib/voteReactions.ts';
 import { parkTrees } from '../lib/parkTrees.ts';
-import { christmasTreeScale3d, christmasTreeSpot, hasFireworks, isFestive, isTet, TREE_MODEL, santaSpot, SLEIGH_TRIP_SECONDS, sleighProgress, type Season } from '../lib/season.ts';
+import { partyYear } from '../../shared/newYear.ts';
+import { fallingBoxes, partyNow, presentSpots, towerSpot, type PresentSpot } from '../lib/newYearLook.ts';
+import { addNewYearLights, createBalloons, createClockTower, newYearMaterials, TOWER_REACH, type ClockTower3D, type NewYearTools } from './newYear3d.ts';
+import { createPresents } from './presents3d.ts';
+import { christmasTreeScale3d, christmasTreeSpot, hasFireworks, isFestive, isNewYear, isTet, TREE_MODEL, santaSpot, SLEIGH_TRIP_SECONDS, sleighProgress, type Season } from '../lib/season.ts';
 import { addLightString, createChristmasTree, createPine, createSanta, createSleigh, createSnowman, createWreath, festiveMaterials, type FestiveTools } from './christmas3d.ts';
 import { createTraffic, parkedTraffic, stepTraffic, stepTrafficDodge, streetRoad, type Road, type TrafficDodge } from '../lib/traffic.ts';
 import { createTraffic3D } from './traffic3d.ts';
@@ -107,6 +111,10 @@ export interface Scene3D {
    * (lib/season.ts). The town is rebuilt in it on the next update, as Tết changes the seats.
    */
   setSeason(season: Season): void;
+  /** Whether the New Year clock tower stands in the park. The town is rebuilt with it on the next update. */
+  setTower(on: boolean): void;
+  /** Whether New Year presents may fall and lie on the ground. */
+  setPresents(on: boolean): void;
   /** The wish cards on the mai tree (wishCards in lib/tetWishes.ts), and which are new or just edited. */
   setWishes(cards: readonly WishCard[], fresh: ReadonlySet<string>): void;
   /** Whether there is a wish for the bubble to show. */
@@ -129,6 +137,8 @@ interface SceneOptions {
   onPicker: (trigger: HTMLElement) => void;
   /** A click on something that opens a page: the notice board (/vote, or one vote on it), a result's banner or the market stall. */
   onLink: (link: string) => void;
+  /** A click on a present. */
+  onPresent: () => void;
   onPick: (username: string, label: HTMLElement) => void;
   onCamera: (camera: CameraState) => void;
   /** The browser took away the 3D context and didn't give it back. */
@@ -360,7 +370,7 @@ function checkerTexture(a: string, b: string) {
   return texture;
 }
 
-export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onCallCat, onCatHere, onMai, onWishBubble, onWishBubbleVisible, onPicker, onLink, onMove }: SceneOptions): Scene3D {
+export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onCallCat, onCatHere, onMai, onWishBubble, onWishBubbleVisible, onPicker, onLink, onPresent, onMove }: SceneOptions): Scene3D {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let reducedMotion = motion.matches;
   const ramp = toonRamp();
@@ -701,6 +711,62 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     santaWave = santa.wave;
   }
 
+  // ---- New Year ---------------------------------------------------------------
+  // In January the clock tower stands where the big Christmas tree did, and from the last hour of
+  // the old year, so its hands can meet at midnight (newYear3d.ts).
+  let newYear = false;
+  let towerOn = false;
+  const newYearLook = newYearMaterials(ramp);
+  const newYearTools: NewYearTools = { mat, mesh, ...newYearLook };
+  let tower: ClockTower3D | null = null;
+
+  function addClockTower(parent: THREE.Group) {
+    const spot = towerSpot(layout);
+    if (!spot || !layout.park) return;
+    const at = toWorld(spot.x, layout.park.y + layout.park.h * 0.55);
+    const size = christmasTreeScale3d(spot) * 0.8;
+    tower = createClockTower(newYearTools, lampGlow);
+    tower.group.position.set(at.x, 0, at.z);
+    tower.group.scale.setScalar(size);
+    parent.add(tower.group);
+    block(at.x, at.z, TOWER_REACH * size, TOWER_REACH * size);
+    addNightLight(parent, at.x, 7, at.z + 5, { color: 0xffe2a0, strength: 1.6, distance: 14 });
+  }
+
+  // The presents of the first 15 minutes, on open ground that people and the cat walk around.
+  let presentsOn = false;
+  let landing: PresentSpot[] = [];
+  let landingBoxes: Box[] = [];
+  const presents = createPresents(ramp, lampGlow.map);
+  scene.add(presents.group);
+
+  function planPresents() {
+    landing = presentsOn ? presentSpots(layout, places, Math.min(root.clientWidth / layout.width, root.clientHeight / layout.height)) : [];
+    landingBoxes = landing.map((spot) => {
+      const at = toWorld(spot.x, spot.y);
+      const w = spot.size * 0.56;
+      return box(at.x - w / 2, at.z - w, w, w);
+    });
+  }
+
+  function animatePresents() {
+    if (!presentsOn && !presents.group.children.length) return;
+    presents.show(fallingBoxes(partyNow(), landing), ({ spot }) => {
+      const at = toWorld(spot.x, spot.y - spot.size * 0.32);
+      return { x: at.x, y: spot.inPark ? 0 : 1, z: at.z };
+    }, reducedMotion);
+  }
+
+  function animateNewYear(time: number) {
+    animatePresents();
+    if (!tower && !newYear) return;
+    lightBulbs(newYearLook.bulbs, time, reducedMotion, lampLevel);
+    newYearLook.face.emissiveIntensity = lampLevel * 0.5;
+    // By the season, so a preview of the look shows the new year on any day.
+    const now = partyNow();
+    tower?.setTime(now, partyYear(now), newYear);
+  }
+
   // ---- Tết --------------------------------------------------------------------
   // From three weeks before Tết to Rằm tháng Giêng the mai tree stands in the corner Main Office
   // keeps free (lib/tetLook.ts), built with the town and lit by animateMaiTree (tet3d.ts).
@@ -883,7 +949,21 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     } else if (!tet) {
       // At Tết the mai tree stands in this corner of Main Office, so the plant makes way, as
       // on the 2D map.
-      addPlant(group, c.x - z.w / 2 + 2.4, c.z + z.h / 2 - 2.4);
+      // In January balloons float there instead.
+      const px = c.x - z.w / 2 + 2.4;
+      const pz = c.z + z.h / 2 - 2.4;
+      if (newYear) {
+        const balloons = createBalloons(newYearTools);
+        balloons.position.set(px, 1, pz);
+        balloons.scale.setScalar(0.8);
+        group.add(balloons);
+        block(px, pz, 1.4, 1.4);
+        const top = WALL_H + 0.7;
+        const back = c.z - z.h / 2 + 0.9;
+        const left = c.x - z.w / 2 + 0.9;
+        addNewYearLights(group, newYearTools, new THREE.Vector3(left, top, back), new THREE.Vector3(c.x + z.w / 2 - 0.5, top, back));
+        addNewYearLights(group, newYearTools, new THREE.Vector3(left, top, back), new THREE.Vector3(left, top, c.z + z.h / 2 - 0.5));
+      } else addPlant(group, px, pz);
     }
     addNightLight(group, c.x, WALL_H + 4, c.z - z.h * 0.1, { strength: 2.6, distance: Math.max(z.w, z.h) * 0.72 });
   }
@@ -913,6 +993,18 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       addLightString(group, festiveTools, corner(-1, 1), corner(1, 1), 0.25);
       addLightString(group, festiveTools, corner(-1, -1), corner(-1, 1), 0.25);
       addLightString(group, festiveTools, corner(1, -1), corner(1, 1), 0.25);
+    }
+    if (newYear) {
+      const eave = 5.4;
+      const half = 5.1;
+      const corner = (dx: number, dz: number) => new THREE.Vector3(hx + dx * half, eave, hz + dz * half);
+      addNewYearLights(group, newYearTools, corner(-1, 1), corner(1, 1), 0.3);
+      addNewYearLights(group, newYearTools, corner(-1, -1), corner(-1, 1), 0.3);
+      const balloons = createBalloons(newYearTools);
+      balloons.position.set(hx - 2.6, 1, hz + 4.6);
+      balloons.scale.setScalar(0.75);
+      group.add(balloons);
+      block(hx - 2.6, hz + 4.6, 0.6, 0.6);
     }
     if (tet) {
       lanternSpots.push(...houseLanternSpots(hx, hz));
@@ -961,6 +1053,12 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     group.add(glow);
     addNightLight(group, x, 6.6, z + 0.6, { color: 0xffd27a, strength: 2.8, distance: 17 });
     if (tet) lanternSpots.push(...lampLanternSpots(x, z));
+    if (newYear) {
+      const balloons = createBalloons(newYearTools);
+      balloons.position.set(x, 3.2, z + 0.25);
+      balloons.scale.setScalar(0.5);
+      group.add(balloons);
+    }
     if (festive) {
       // A wreath on the post, facing the camera, as on the 2D map.
       const wreath = createWreath(festiveTools);
@@ -1025,6 +1123,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     snowCaps = [];
     trees = [];
     santaWave = null;
+    tower = null;
     zoneLabels.clear();
     scenery = [];
     maiProxy = null;
@@ -1057,11 +1156,12 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     world.add(island);
 
     if (layout.park) {
-      for (const tree of parkTrees(layout.park, { festive })) {
+      for (const tree of parkTrees(layout.park, { festive, tower: towerOn })) {
         const at = toWorld(tree.x, tree.y);
         addTree(world, at.x, at.z, tree.size / 7.7);
       }
-      if (festive) addChristmasTree(world);
+      if (towerOn) addClockTower(world);
+      else if (festive) addChristmasTree(world);
     }
     if (tet) addMaiTree(world);
 
@@ -1610,13 +1710,14 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     if (arcade) meshes.push(arcade);
     if (picker) meshes.push(picker);
     if (stall) meshes.push(stall);
+    meshes.push(presents.group);
     if (noticeBoard) meshes.push(noticeBoard.group);
     if (officeCat?.group.visible) meshes.push(officeCat.group);
     if (blimp.group.visible) meshes.push(blimp.group);
     if (maiProxy) meshes.push(maiProxy);
     const hits = raycaster.intersectObjects(meshes, true);
     const hit = hits.find(
-      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.marketStall || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
+      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.marketStall || h.object.userData.present || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
     );
     // The tree's click shape is a big invisible cone round the crown: someone seen through it wins.
     if (hit?.object.userData.maiTree) return hits.find((h) => h.object.userData.username || h.object.userData.pet) ?? hit;
@@ -1636,6 +1737,10 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     }
     if (hit?.object.userData.noticeBoard && noticeBoard) {
       onLink(hit.object.userData.noticeFace && hit.uv ? noticeBoard.linkAt(hit.uv) : '/vote');
+      return;
+    }
+    if (hit?.object.userData.present) {
+      onPresent();
       return;
     }
     if (hit?.object.userData.marketStall) {
@@ -1799,12 +1904,13 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     // Rooms change size with their people, which means rebuilding the town.
     const attendance = officeAssembly(state);
     assembledOffices = new Set(attendance.unlocked ? attendance.members.map(user=>user.place!) : []);
-    const key = layout.zones.map((z) => [z.id, z.name, z.x, z.y, z.w, z.h].join()).join(';') + ':' + [...assembledOffices].sort().join(',') + ':' + season;
+    const key = layout.zones.map((z) => [z.id, z.name, z.x, z.y, z.w, z.h].join()).join(';') + ':' + [...assembledOffices].sort().join(',') + ':' + season + ':' + towerOn;
     const isFirstBuild = !buildKey;
     if (key !== buildKey) {
       buildKey = key;
       buildWorld();
     }
+    planPresents();
     if (isFirstBuild || reflow) applyPreset(activePreset ?? 'overview', true);
 
     const nextDeskKey = [...layout.seats.entries()].map(([u, s]) => `${u}:${s.x}:${s.y}:${s.zone.kind}`).join() + JSON.stringify(state.users.map((u) => Object.values(deskOf(deskWear(u, places)))));
@@ -1898,6 +2004,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     animateHearts(time);
     animateCat(dt, time);
     animateChristmas(time);
+    animateNewYear(time);
     if (tet) {
       animateMaiTree(maiLook, time, lampLevel, reducedMotion);
       animateTetTown(townLook, lampLevel);
@@ -2007,7 +2114,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
   function obstaclesFor(c: Character): Box[] {
     const own = deskBoxes.get(c.username);
-    return [...scenery, ...[...deskBoxes.values()].filter((d) => d !== own)];
+    return [...scenery, ...landingBoxes, ...[...deskBoxes.values()].filter((d) => d !== own)];
   }
 
   function walkTo(c: Character, x: number, z: number, home: boolean, time: number) {
@@ -2124,7 +2231,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   // turned down, and while wandering is off unless it is called.
 
   function catObstacles(): Box[] {
-    return [...scenery, ...deskBoxes.values()];
+    return [...scenery, ...landingBoxes, ...deskBoxes.values()];
   }
 
   function nextCatSpot(cat: OfficeCat3D): Point | null {
@@ -2541,11 +2648,21 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       season = next;
       festive = isFestive(next);
       tet = isTet(next);
+      newYear = isNewYear(next);
       sleigh.visible = false;
       trail.visible = false;
       // The trees, lights and Santa are part of the town, and Tết moves seats, so the next
       // update lays the town out and builds it again (the season is in its build key).
       showWeatherDetails();
+    },
+
+    setTower(on) {
+      towerOn = on;
+    },
+
+    setPresents(on) {
+      presentsOn = on;
+      planPresents();
     },
 
     setVoteMarks(marks) {
@@ -2629,6 +2746,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       shadowOnly.dispose();
       snowMaterial.dispose();
       for (const material of [...festiveLook.bulbs, festiveLook.star]) material.dispose();
+      for (const material of [...newYearLook.bulbs, newYearLook.face]) material.dispose();
+      presents.dispose();
       maiLook.dispose();
       townLook.dispose();
       fireworks.dispose();

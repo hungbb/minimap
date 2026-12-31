@@ -8,9 +8,10 @@ const PINE_REACH = 0.4;
 /**
  * The park's trees: three along the back, and one in the first gap between the notice
  * board and the games. At Christmas the big tree takes that gap (season.ts), so it's left out,
- * and so is any tree along the back that would stand inside the big tree.
+ * and so is any tree along the back that would stand inside the big tree. The New Year's clock
+ * tower (`tower`) takes the same gap.
  */
-export function parkTrees(park: Rect, { festive = false } = {}) {
+export function parkTrees(park: Rect, { festive = false, tower = false } = {}) {
   let seed = 731;
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -27,7 +28,7 @@ export function parkTrees(park: Rect, { festive = false } = {}) {
     };
   });
   const gap = parkGap(park, parkActivities({ park })!);
-  if (festive) {
+  if (festive || tower) {
     const big = christmasTreeSpot({ park });
     return big ? trees.filter((tree) => Math.abs(tree.x - big.x) >= christmasTreeReach(big) + tree.size * PINE_REACH) : trees;
   }

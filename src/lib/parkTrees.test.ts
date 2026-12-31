@@ -36,3 +36,11 @@ test('at Christmas no park tree stands inside the big Christmas tree', () => {
     }
   }
 });
+
+test('the park clears the gap and the clock tower’s reach for the New Year tower, and keeps the rest', () => {
+  const park = { x: 0, y: 0, w: 90, h: 20 };
+  const plain = parkTrees(park);
+  const withTower = parkTrees(park, { tower: true });
+  assert.ok(withTower.length > 0 && withTower.length < plain.length);
+  for (const tree of withTower) assert.ok(plain.some((other) => other.x === tree.x && other.y === tree.y));
+});

@@ -19,8 +19,13 @@ import { wishReactions } from '../lib/celebrateLook.ts';
 import { moverFor, withMove, type PendingMove } from '../lib/dragMove.ts';
 import { playCat, readyCatSound, stopCat } from '../lib/catSound.ts';
 import { comesTo, newFeed, petShown, voiceFor, type CatCall } from '../lib/petLook.ts';
-import { useAmbience, useMapWishes, useNow, useReducedMotion, useSeason, useSettled, useTeamState } from '../lib/hooks.ts';
-import { isTet } from '../lib/season.ts';
+import { useAmbience, useMapWishes, useNow, useOnPartyClock, useReducedMotion, useSeason, useSettled, useTeamState } from '../lib/hooks.ts';
+import { isNewYear, isTet } from '../lib/season.ts';
+import { isMidnightParty, partyPhase, partyYear, type NewYearView, type Present } from '../../shared/newYear.ts';
+import { setServerTime, partyNow } from '../lib/newYearLook.ts';
+import { playPartySound, readyPartySound } from '../lib/partySound.ts';
+import { NewYearParty } from '../components/NewYearParty.tsx';
+import { PartySky } from '../components/PartySky.tsx';
 import { PANEL_SETTLE_MS, wishPlace, type ShownWish } from '../lib/tetWishes.ts';
 import type { TetWish } from '../../shared/tet.ts';
 import { WishPanelCard } from '../components/WishPanelCard.tsx';
@@ -41,6 +46,8 @@ const TeamAssemble = lazy(() => import('../components/TeamAssemble.tsx').then((m
 const MemberDialog = lazy(() => import('../components/MemberDialog.tsx').then(m => ({default:m.MemberDialog})));
 // The New Year wishes, opened from the mai tree at Tết.
 const TetWishes = lazy(() => import('../components/TetWishes.tsx').then((m) => ({ default: m.TetWishes })));
+// A New Year present, opened from a box on the map.
+const PresentDialog = lazy(() => import('../components/PresentDialog.tsx').then((m) => ({ default: m.PresentDialog })));
 const RandomPicker = lazy(() => import('../components/RandomPicker.tsx').then(m => ({ default: m.RandomPicker })));
 const Basketball = lazy(() => import('../components/Basketball.tsx').then((m) => ({ default: m.Basketball })));
 
@@ -49,6 +56,7 @@ const NO_VOTES: VoteView[] = [];
 const WEATHER_KEY = 'minimap.weather';
 const VOTE_MARKS_KEY = 'minimap.voteMarks';
 const CAT_SOUND_KEY = 'minimap.catSound';
+const PARTY_SOUND_KEY = 'minimap.partySound';
 const RECENT_CLOSED_KEY = 'minimap.recentClosed';
 // After the server saves a drag, the map waits this long for the live update before it trusts the server again.
 const MOVE_SETTLE_MS = 5000;
@@ -471,6 +479,42 @@ export function MonitorPage() {
   const weatherAllowed = Boolean(state?.settings.officeName) && state?.settings.mapWeather !== false;
   const look = useAmbience(state?.weather ?? null, weatherAllowed && weatherOn);
   const season = useSeason();
+  // New Year's Eve: the countdown, the fireworks, the presents and the clock tower (shared/newYear.ts).
+  const partyTime = useOnPartyClock(partyPhase);
+  const atMidnight = useOnPartyClock(isMidnightParty);
+  const party = isNewYear(season) || (season === 'christmas' && partyTime === 'countdown') ? partyTime : 'none';
+  const tower = isNewYear(season) || party === 'countdown';
+  // The server's clock, so a screen whose own clock is off still counts down right. Asked again
+  // as the party moves on, for a screen that has been open for days.
+  useEffect(() => {
+    api<NewYearView>('GET', '/api/newyear').then((view) => setServerTime(view.now)).catch(() => {});
+  }, [partyTime]);
+  // Each screen can turn the party's sound off. Browsers allow sound only after a click or a key
+  // press on the page, so the first one anywhere wakes it up.
+  const [partySoundOn, setPartySoundOn] = useState(() => readSaved(PARTY_SOUND_KEY) !== 'off');
+  useEffect(() => {
+    if (party === 'none' || !partySoundOn) return;
+    addEventListener('pointerdown', readyPartySound);
+    addEventListener('keydown', readyPartySound);
+    return () => {
+      removeEventListener('pointerdown', readyPartySound);
+      removeEventListener('keydown', readyPartySound);
+    };
+  }, [party, partySoundOn]);
+  const partyVolume = partySoundOn ? 1 : 0;
+  const [present, setPresent] = useState<Present | null>(null);
+  const [presentTrigger, setPresentTrigger] = useState<HTMLElement | null>(null);
+  const closePresent = useCallback(() => setPresentTrigger(null), []);
+  const openPresent = useCallback((trigger: HTMLElement) => {
+    setSelection(null);
+    setPresentTrigger(trigger);
+  }, []);
+  // A box on the map is soon gone, so the dialog goes back to the button that stays.
+  const openPresentBox = useCallback(() => {
+    const bar = document.querySelector<HTMLElement>('[data-present-bar]');
+    if (bar) openPresent(bar);
+  }, [openPresent]);
+  const midnightParty = party === 'full' && atMidnight;
   // A wall TV can hide the "hasn't voted" markers and the results banner.
   const [voteMarksOn, setVoteMarksOn] = useState(() => readSaved(VOTE_MARKS_KEY) !== 'off');
   // Votes close by the clock, with no message from the server, or early with one.
@@ -704,7 +748,18 @@ export function MonitorPage() {
     if (state && selection && !selectedUser) closeCard();
   }, [state, selection, selectedUser, closeCard]);
 
-  const mapProps = state && { state, rates: points?.settings.rates ?? [], isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onCallCat: callCat, catCall, onCatHere, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
+  // Null outside the party, and with reduced motion, so the page draws no canvas at all.
+  const sky = isNewYear(season) && party !== 'none' && !reduced
+    ? <PartySky
+        power={party === 'full' ? 'full' : 'waves'}
+        daytime={look.daylight > 0.5 && !atMidnight}
+        brightTown={look.daylight > 0.5}
+        year={partyYear(partyNow())}
+        volume={partyVolume}
+      />
+    : null;
+
+  const mapProps = state && { tower, presents: midnightParty, onPresent: openPresentBox, state, rates: points?.settings.rates ?? [], isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onCallCat: callCat, catCall, onCatHere, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
 
   return (
     <Page>
@@ -757,6 +812,23 @@ export function MonitorPage() {
             Votes
           </button>
         </Segmented>
+        {party !== 'none' && (
+          <Segmented role="group" aria-label="New Year sound">
+            <button
+              type="button"
+              aria-pressed={partySoundOn}
+              title="Play the sound of the fireworks"
+              onClick={() => {
+                save(PARTY_SOUND_KEY, partySoundOn ? 'off' : 'on');
+                setPartySoundOn(!partySoundOn);
+                if (partySoundOn) return;
+                void readyPartySound().then(() => playPartySound('chime', 1));
+              }}
+            >
+              Sound
+            </button>
+          </Segmented>
+        )}
         <TopBarSpacer />
         {session.auth ? <>
           <Button as="a" $primary href="/me" data-member-dialog-trigger aria-haspopup="dialog" onClick={event => openMemberDialog(event, false)}>Update status</Button>
@@ -792,6 +864,10 @@ export function MonitorPage() {
               </Guard>
             )}
           </MapHost>
+          {sky}
+          {(party === 'countdown' || midnightParty) && (
+            <NewYearParty token={login?.token ?? null} present={present} onPresent={setPresent} onOpen={openPresent} />
+          )}
           {/* Loaded on the first Play, then kept, so a finished round that wasn't saved stays available. */}
           {arcadeRequest && (
             <Guard what="the basketball arcade">
@@ -829,6 +905,25 @@ export function MonitorPage() {
         <Guard what="the team assembly" onFail={closeAssembly}>
           <Suspense fallback={null}>
             <TeamAssemble cast={assemblyCast} initialView={mode} onClose={closeAssembly}/>
+          </Suspense>
+        </Guard>
+      )}
+
+      {presentTrigger && (
+        <Guard what="your present" onFail={closePresent}>
+          <Suspense fallback={null}>
+            <PresentDialog
+              login={login ?? null}
+              present={present}
+              onPresent={setPresent}
+              volume={partyVolume}
+              trigger={presentTrigger}
+              onLogin={() => {
+                setMemberDialog({ account: false, trigger: presentTrigger });
+                closePresent();
+              }}
+              onClose={closePresent}
+            />
           </Suspense>
         </Guard>
       )}
