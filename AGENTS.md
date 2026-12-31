@@ -305,9 +305,8 @@ Paths are from the project root. Function names are given instead of line number
 | The boxes on the map (`presents` / `onPresent` in `MapProps`) | 2D: `src/map/Presents2D.tsx`; 3D: `src/map/presents3d.ts` (`createPresents`), in `scene3d.ts` section "New Year" (`setPresents`, `planPresents`, `animatePresents`; people and the cat walk around `landingBoxes`) |
 | Countdown, midnight greeting, present button; opening a present | `src/components/NewYearParty.tsx`, lazy `src/components/PresentDialog.tsx`, `src/components/GiftArt.tsx` |
 | Decorations and the clock tower | 2D: `src/map/NewYear2D.tsx` (`ClockTower2D`, `NewYearLights`, `NewYearSpark`, `LampBalloons`), `NEW_YEAR_DECOR` in `decor.tsx`; 3D: `src/map/newYear3d.ts` (`createClockTower`, `createBalloons`, `addNewYearLights`), in `scene3d.ts` section "New Year" (`setTower`, `addClockTower`, `animateNewYear`); `parkTrees(park, { tower })` keeps its spot clear |
-| The tower's song: any MIDI file | `public/new-year.mid` (written by `scripts/make-new-year-song.ts`), read by `src/lib/midi.ts` (`parseMidi`), played by `src/lib/midiPlayer.ts` (`playSong`, `stopSong`); `toggleSong` in `MonitorPage.tsx`, `tower` / `onTower` in `MapProps` |
 | Firework and present sounds, made from numbers; the Sound switch | `src/lib/partySound.ts` (`readyPartySound` in a click, `playPartySound`); `MonitorPage.tsx` key `minimap.partySound` |
-| Tests | `shared/newYear.test.ts`, `server/newyear/newyear.test.ts`, `src/lib/newYearLook.test.ts` (also the fireworks), `src/lib/midi.test.ts`, the presents test in `worker/worker.test.ts` |
+| Tests | `shared/newYear.test.ts`, `server/newyear/newyear.test.ts`, `src/lib/newYearLook.test.ts` (also the fireworks), the presents test in `worker/worker.test.ts` |
 
 ### Tết look
 | Feature | Code |

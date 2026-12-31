@@ -2,7 +2,6 @@
 // gold and silver lights along the rooms, and bunches of balloons. scene3d.ts places them, makes
 // the lights twinkle and the clock go.
 import * as THREE from 'three';
-import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { BALLOONS, clockHands, NEW_YEAR_COLOURS as C, NEW_YEAR_LIGHTS } from '../lib/newYearLook.ts';
 import { bulbSpots } from '../lib/season.ts';
 import { bulbMaterials } from './bulbs3d.ts';
@@ -31,8 +30,6 @@ export const TOWER_REACH = 2.9;
 
 export interface ClockTower3D {
   group: THREE.Group;
-  /** Where its song button goes. */
-  slot: HTMLElement;
   /** Turns the hands to the time in Vietnam, and writes the year on the sign. */
   setTime(now: Date, year: number, begun: boolean): void;
 }
@@ -124,21 +121,13 @@ export function createClockTower(tools: NewYearTools, glowMaterial: THREE.Sprite
     group.add(made.dial);
     return made;
   });
-  // Not the glow, which reaches far beyond the tower.
-  group.traverse((node) => { if (node instanceof THREE.Mesh) node.userData.clockTower = true; });
   const glow = new THREE.Sprite(glowMaterial);
   glow.scale.setScalar(8);
   glow.position.set(0, 8, 2.6);
   group.add(glow);
 
-  const slot = document.createElement('div');
-  const label = new CSS2DObject(slot);
-  label.position.set(0, 1.1, 2.7);
-  group.add(label);
-
   return {
     group,
-    slot,
     setTime(now, year, begun) {
       const hands = clockHands(now);
       for (const dial of dials) {

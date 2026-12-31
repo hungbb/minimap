@@ -81,8 +81,6 @@ export interface SceneLabels {
   pet: HTMLElement | null;
   /** Where the mai tree's name tag and button go, at Tết. */
   mai: HTMLElement | null;
-  /** Where the clock tower's song button goes, at New Year. */
-  tower: HTMLElement | null;
   /** Where the wish bubble goes: under every name, moved by the scene to its spot each frame. */
   wishBubble: HTMLElement | null;
 }
@@ -139,8 +137,6 @@ interface SceneOptions {
   onPicker: (trigger: HTMLElement) => void;
   /** A click on something that opens a page: the notice board (/vote, or one vote on it), a result's banner or the market stall. */
   onLink: (link: string) => void;
-  /** A click on the clock tower, to play or stop its song. */
-  onTower: () => void;
   /** A click on a present. */
   onPresent: () => void;
   onPick: (username: string, label: HTMLElement) => void;
@@ -374,7 +370,7 @@ function checkerTexture(a: string, b: string) {
   return texture;
 }
 
-export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onCallCat, onCatHere, onMai, onWishBubble, onWishBubbleVisible, onPicker, onLink, onTower, onPresent, onMove }: SceneOptions): Scene3D {
+export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onCallCat, onCatHere, onMai, onWishBubble, onWishBubbleVisible, onPicker, onLink, onPresent, onMove }: SceneOptions): Scene3D {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let reducedMotion = motion.matches;
   const ramp = toonRamp();
@@ -1714,7 +1710,6 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     if (arcade) meshes.push(arcade);
     if (picker) meshes.push(picker);
     if (stall) meshes.push(stall);
-    if (tower) meshes.push(tower.group);
     meshes.push(presents.group);
     if (noticeBoard) meshes.push(noticeBoard.group);
     if (officeCat?.group.visible) meshes.push(officeCat.group);
@@ -1722,7 +1717,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     if (maiProxy) meshes.push(maiProxy);
     const hits = raycaster.intersectObjects(meshes, true);
     const hit = hits.find(
-      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.marketStall || h.object.userData.clockTower || h.object.userData.present || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
+      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.marketStall || h.object.userData.present || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
     );
     // The tree's click shape is a big invisible cone round the crown: someone seen through it wins.
     if (hit?.object.userData.maiTree) return hits.find((h) => h.object.userData.username || h.object.userData.pet) ?? hit;
@@ -1746,10 +1741,6 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     }
     if (hit?.object.userData.present) {
       onPresent();
-      return;
-    }
-    if (hit?.object.userData.clockTower) {
-      onTower();
       return;
     }
     if (hit?.object.userData.marketStall) {
@@ -1990,7 +1981,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       const element = zoneLabels.get(id);
       return element ? [{ id, name, count, element }] : [];
     });
-    return { people: labelElements, zones, arcade: arcadeSlot, picker: pickerSlot, shop: shopSlot, board: noticeBoard?.slot ?? null, pet: officeCat?.slot ?? null, mai: maiSlot, tower: tower?.slot ?? null, wishBubble: bubbleSlot };
+    return { people: labelElements, zones, arcade: arcadeSlot, picker: pickerSlot, shop: shopSlot, board: noticeBoard?.slot ?? null, pet: officeCat?.slot ?? null, mai: maiSlot, wishBubble: bubbleSlot };
   }
 
   // ---- Animation --------------------------------------------------------

@@ -39,7 +39,7 @@ const View = styled.div<{ $namesOff: boolean }>`
   box-shadow: 0 5px 0 ${theme.ink};
 
   ${media.phone} {
-    [data-arcade-play], [data-picker-play], [data-market-stall], [data-clock-tower] {
+    [data-arcade-play], [data-picker-play], [data-market-stall] {
       width: 44px;
       min-width: 44px;
       min-height: 44px;
@@ -241,7 +241,6 @@ export default function Map3D({
   look,
   season,
   tower,
-  onTower,
   presents,
   onPresent,
   votes,
@@ -292,12 +291,8 @@ export default function Map3D({
   onSelectRef.current = onSelect;
   const onFailRef = useRef(onFail);
   onFailRef.current = onFail;
-  const onTowerRef = useRef(onTower);
-  onTowerRef.current = onTower;
   const onPresentRef = useRef(onPresent);
   onPresentRef.current = onPresent;
-  const [towerSlot, setTowerSlot] = useState<HTMLElement | null>(null);
-  const hasTower = tower !== null;
   const onMoveRef = useRef(onMove);
   onMoveRef.current = onMove;
 
@@ -314,7 +309,6 @@ export default function Map3D({
       onWishBubble: setBubble3d,
       onWishBubbleVisible: (visible) => onWishBubbleShownRef.current(visible),
       onLink: (link) => location.assign(link),
-      onTower: () => onTowerRef.current(),
       onPresent: () => onPresentRef.current(),
       onContextGone: () => onFailRef.current(),
       onMove: (place) => onMoveRef.current(place),
@@ -335,25 +329,23 @@ export default function Map3D({
       setPetSlot(null);
       setMaiSlot(null);
       setBubbleSlot(null);
-      setTowerSlot(null);
     };
   }, []);
 
   // Before the update below, which lays the town out and builds it in its seasonal look.
   useEffect(() => {
     sceneRef.current?.setSeason(season);
-    sceneRef.current?.setTower(hasTower);
-  }, [season, hasTower]);
+    sceneRef.current?.setTower(tower);
+  }, [season, tower]);
 
   useEffect(() => sceneRef.current?.setPresents(presents), [presents]);
 
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const { people, zones, arcade, picker, shop, board, pet: petLabel, mai, tower: towerLabel, wishBubble } = scene.update(state, isDimmed);
+    const { people, zones, arcade, picker, shop, board, pet: petLabel, mai, wishBubble } = scene.update(state, isDimmed);
     setMaiSlot(mai);
     setBubbleSlot(wishBubble);
-    setTowerSlot(towerLabel);
     setPersonLabels(people);
     setZoneLabels(zones);
     setPickerSlot(picker);
@@ -361,7 +353,7 @@ export default function Map3D({
     setShopSlot(shop);
     setBoardSlot(board);
     setPetSlot(petLabel);
-  }, [state, isDimmed, portrait, season, hasTower]);
+  }, [state, isDimmed, portrait, season, tower]);
 
   useEffect(() => {
     sceneRef.current?.setPet(pet);
@@ -512,8 +504,6 @@ export default function Map3D({
         <ArcadePlay data-picker-play disabled={!state.users.length} aria-label={!state.users.length ? 'Random picker unavailable: no team members' : 'Open random picker'} aria-haspopup="dialog" onClick={event => onPicker(event.currentTarget)} style={{background: theme.bubblegum, maxWidth: 64}}>{PICKER_LABELS.start}</ArcadePlay>, pickerSlot)}
       {shopSlot && createPortal(
         <ArcadePlay as="a" href="/shop" data-market-stall="3d" aria-label="Open the marketplace" style={{ display: 'grid', placeItems: 'center', textDecoration: 'none' }}>Shop</ArcadePlay>, shopSlot)}
-      {towerSlot && tower && createPortal(
-        <ArcadePlay type="button" data-clock-tower="3d" aria-label={tower.playing ? 'Stop the New Year song' : 'Play the New Year song'} onClick={onTower} style={{ background: tower.playing ? theme.bubblegum : theme.butter }}>{tower.playing ? '■ Stop' : '♪ Song'}</ArcadePlay>, towerSlot)}
       {boardSlot &&
         createPortal(
           <BoardLinks>

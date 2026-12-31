@@ -1,12 +1,11 @@
-// The 2D map's New Year look (lib/season.ts): the clock tower in the park, which plays the New
-// Year song, gold and silver lights along the rooms, balloons, and a spark on each room's name.
-import type { CSSProperties, ReactNode } from 'react';
+// The 2D map's New Year look (lib/season.ts): the clock tower in the park, gold
+// and silver lights along the rooms, balloons, and a spark on each room's name.
+import type { ReactNode } from 'react';
 import styled from 'styled-components';
 import { partyYear } from '../../shared/newYear.ts';
 import { usePartySecond } from '../lib/hooks.ts';
 import { BALLOONS, clockHands, NEW_YEAR_COLOURS as C, NEW_YEAR_LIGHTS } from '../lib/newYearLook.ts';
 import { bulbSpots } from '../lib/season.ts';
-import { Cabinet } from './ArcadeCabinet.tsx';
 import { Bulb } from './Christmas2D.tsx';
 
 const INK = '#2a2657';
@@ -110,8 +109,10 @@ export function NewYearSpark() {
 
 // ---- The clock tower ---------------------------------------------------------------------------
 
-const Tower = styled(Cabinet)`
-  width: max(44px, var(--cabinet-width));
+const Tower = styled.div`
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
   aspect-ratio: 60 / 96;
   z-index: 1;
 
@@ -124,24 +125,15 @@ export interface ClockTower2DProps {
   width: number;
   /** Whether the new year has begun, for the year on the sign. */
   newYear: boolean;
-  /** Whether the song is playing. */
-  playing: boolean;
-  onClick: () => void;
 }
 
 /** The clock tower: its hands show the time in Vietnam, so they meet at 12 as the year begins. */
-export function ClockTower2D({ x, y, width, newYear, playing, onClick }: ClockTower2DProps) {
+export function ClockTower2D({ x, y, width, newYear }: ClockTower2DProps) {
   const now = usePartySecond(true);
   const hands = clockHands(now);
   const year = partyYear(now) - (newYear ? 0 : 1);
   return (
-    <Tower
-      type="button"
-      data-clock-tower="2d"
-      aria-label={playing ? 'Stop the New Year song' : 'Play the New Year song'}
-      style={{ left: x, top: y, '--cabinet-width': `${width}px` } as CSSProperties}
-      onClick={onClick}
-    >
+    <Tower data-clock-tower="2d" aria-hidden="true" style={{ left: x, top: y, width: Math.max(44, width) }}>
       <svg viewBox="0 0 60 96" aria-hidden="true">
         <ellipse cx="30" cy="93" rx="24" ry="3.5" fill={INK} opacity=".2" />
         <path d="M30 1v8" stroke={INK} strokeWidth="3" strokeLinecap="round" />
@@ -162,8 +154,7 @@ export function ClockTower2D({ x, y, width, newYear, playing, onClick }: ClockTo
         <circle cx="30" cy="42" r="1.7" fill={C.gold} stroke={INK} strokeWidth="1" />
         <rect x="6" y="62" width="48" height="16" rx="3" fill={C.sign} stroke={C.gold} strokeWidth="2.5" />
         <text x="30" y="74.6" textAnchor="middle" fontFamily="sans-serif" fontSize="13.5" fontWeight="900" fill={newYear ? C.signText : '#fff'}>{year}</text>
-        <rect x="10" y="81" width="40" height="9.5" rx="2.5" fill={playing ? C.pink : C.gold} stroke={INK} strokeWidth="1.6" />
-        <text x="30" y="88.2" textAnchor="middle" fontFamily="sans-serif" fontSize="7" fontWeight="900" fill={INK}>{playing ? '■ STOP' : '♪ SONG'}</text>
+        {[16, 25.3, 34.7, 44].map((wx, i) => <rect key={wx} x={wx - 2.5} y="82.5" width="5" height="5.5" rx="1" fill={i % 2 ? '#fff3b0' : C.sky} stroke={INK} strokeWidth="1" />)}
       </svg>
     </Tower>
   );

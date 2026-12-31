@@ -23,7 +23,6 @@ import { useAmbience, useMapWishes, useNow, useOnPartyClock, useReducedMotion, u
 import { isNewYear, isTet } from '../lib/season.ts';
 import { isMidnightParty, partyPhase, partyYear, type NewYearView, type Present } from '../../shared/newYear.ts';
 import { setServerTime, partyNow } from '../lib/newYearLook.ts';
-import { playSong, stopSong } from '../lib/midiPlayer.ts';
 import { playPartySound, readyPartySound } from '../lib/partySound.ts';
 import { NewYearParty } from '../components/NewYearParty.tsx';
 import { PartySky } from '../components/PartySky.tsx';
@@ -58,8 +57,6 @@ const WEATHER_KEY = 'minimap.weather';
 const VOTE_MARKS_KEY = 'minimap.voteMarks';
 const CAT_SOUND_KEY = 'minimap.catSound';
 const PARTY_SOUND_KEY = 'minimap.partySound';
-/** The New Year song the clock tower plays: a MIDI file in public/, so swapping the file changes the song. */
-const NEW_YEAR_SONG = '/new-year.mid';
 const RECENT_CLOSED_KEY = 'minimap.recentClosed';
 // After the server saves a drag, the map waits this long for the live update before it trusts the server again.
 const MOVE_SETTLE_MS = 5000;
@@ -486,7 +483,7 @@ export function MonitorPage() {
   const partyTime = useOnPartyClock(partyPhase);
   const atMidnight = useOnPartyClock(isMidnightParty);
   const party = isNewYear(season) || (season === 'christmas' && partyTime === 'countdown') ? partyTime : 'none';
-  const hasTower = isNewYear(season) || party === 'countdown';
+  const tower = isNewYear(season) || party === 'countdown';
   // The server's clock, so a screen whose own clock is off still counts down right. Asked again
   // as the party moves on, for a screen that has been open for days.
   useEffect(() => {
@@ -504,16 +501,7 @@ export function MonitorPage() {
       removeEventListener('keydown', readyPartySound);
     };
   }, [party, partySoundOn]);
-  const [songOn, setSongOn] = useState(false);
-  useEffect(() => stopSong, []);
-  const toggleSong = useCallback(() => {
-    if (songOn) return stopSong();
-    setSongOn(true);
-    playSong(NEW_YEAR_SONG, () => setSongOn(false));
-  }, [songOn]);
-  const tower = useMemo(() => (hasTower ? { playing: songOn } : null), [hasTower, songOn]);
-  // The fireworks step back while the song plays.
-  const partyVolume = partySoundOn ? (songOn ? 0.3 : 1) : 0;
+  const partyVolume = partySoundOn ? 1 : 0;
   const [present, setPresent] = useState<Present | null>(null);
   const [presentTrigger, setPresentTrigger] = useState<HTMLElement | null>(null);
   const closePresent = useCallback(() => setPresentTrigger(null), []);
@@ -771,7 +759,7 @@ export function MonitorPage() {
       />
     : null;
 
-  const mapProps = state && { tower, onTower: toggleSong, presents: midnightParty, onPresent: openPresentBox, state, rates: points?.settings.rates ?? [], isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onCallCat: callCat, catCall, onCatHere, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
+  const mapProps = state && { tower, presents: midnightParty, onPresent: openPresentBox, state, rates: points?.settings.rates ?? [], isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onCallCat: callCat, catCall, onCatHere, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
 
   return (
     <Page>

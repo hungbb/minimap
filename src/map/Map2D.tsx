@@ -767,7 +767,7 @@ function isPlain(look: Ambience): boolean {
   return look.daylight === 1 && look.warmth === 0 && look.weather.gloom === 0;
 }
 
-export default function Map2D({ state, rates, isDimmed, selected, onSelect, onArcade, onPet, onCallCat, pet, catCall, onCatHere, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, look, season, tower, onTower, presents, onPresent, votes, voteMarks, reactions, mover, onMove }: MapProps) {
+export default function Map2D({ state, rates, isDimmed, selected, onSelect, onArcade, onPet, onCallCat, pet, catCall, onCatHere, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, look, season, tower, presents, onPresent, votes, voteMarks, reactions, mover, onMove }: MapProps) {
   const attendance = officeAssembly(state);
   const fillRef = useRef<HTMLDivElement>(null);
   const planRef = useRef<HTMLDivElement>(null);
@@ -932,7 +932,7 @@ export default function Map2D({ state, rates, isDimmed, selected, onSelect, onAr
             const roadH = street.y + street.h - roadY;
             return <Fireworks2D left={percent(street.x, layout.width)} top={percent(roadY, layout.height)} width={percent(street.w, layout.width)} height={percent(roadH, layout.height)} heightPx={roadH * scale} />;
           })()}
-          {layout.park && parkTrees(layout.park, { festive, tower: tower !== null }).map((tree, i) => (
+          {layout.park && parkTrees(layout.park, { festive, tower }).map((tree, i) => (
             <div key={`park-tree-${i}`} data-park-tree aria-hidden="true"
               style={{position: 'absolute', width: tree.size * scale, height: tree.size * 1.3 * scale,
                 left: percent(tree.x, layout.width), top: percent(tree.y, layout.height),
@@ -948,8 +948,8 @@ export default function Map2D({ state, rates, isDimmed, selected, onSelect, onAr
               <ChristmasTreeArt />
             </div>
           )}
-          {clockTower && tower && (
-            <ClockTower2D x={percent(clockTower.x, layout.width)} y={percent(clockTower.y, layout.height)} width={clockTower.w * scale} newYear={newYear} playing={tower.playing} onClick={onTower} />
+          {clockTower && (
+            <ClockTower2D x={percent(clockTower.x, layout.width)} y={percent(clockTower.y, layout.height)} width={clockTower.w * scale} newYear={newYear} />
           )}
           {santa && <Santa2D x={percent(santa.x, layout.width)} y={percent(santa.y, layout.height)} width={santa.size * scale} />}
           {activities && <>

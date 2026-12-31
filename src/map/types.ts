@@ -58,10 +58,8 @@ export interface MapProps {
   onWishBubbleShown: (shown: boolean) => void;
   /** A click on the mai tree, or on its bubble with that wish's writer, to open the wishes dialog. */
   onTet: (trigger: HTMLElement, focus?: string) => void;
-  /** The New Year clock tower in the park: from the last hour of the old year, then all January. Null when it isn't there. */
-  tower: { playing: boolean } | null;
-  /** A click on the clock tower, to play or stop its song. */
-  onTower: () => void;
+  /** Whether the New Year clock tower stands in the park: from the last hour of the old year, then all January. */
+  tower: boolean;
   /** Whether presents may fall and lie on the map: the first minutes of the year (lib/newYearLook.ts). */
   presents: boolean;
   /** A click on a present. */
