@@ -1,14 +1,13 @@
-// What floats over either map on New Year's Eve: the countdown, the greeting at midnight, and the
-// present boxes that fall for the first 15 minutes. Boxes open PresentDialog.tsx. The bar at the
-// bottom does the same as a box, for keyboards and for anyone who can't catch one.
-import { useEffect, useState, type CSSProperties } from 'react';
+// What floats over either map on New Year's Eve: the countdown, the greeting at midnight, and for
+// the first 15 minutes a button that does the same as the boxes on the map (map/Presents2D.tsx and
+// presents3d.ts): open PresentDialog.tsx. It is for keyboards, and for anyone who can't catch one.
+import { useEffect } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { newYearAt, partyYear, presentsOpen, PRESENTS_MS, type NewYearMe, type Present } from '../../shared/newYear.ts';
 import { api } from '../lib/api.ts';
 import { usePartySecond } from '../lib/hooks.ts';
-import { BOX_FALL_MS, BOX_REST_MS, countdownText, fallingBoxes, isPartyPreview, type FallingBox } from '../lib/newYearLook.ts';
+import { countdownText, isPartyPreview } from '../lib/newYearLook.ts';
 import { media, theme } from '../styles/theme.ts';
-import { GiftArt } from './GiftArt.tsx';
 
 const GREETING_MS = 14_000;
 
@@ -70,7 +69,7 @@ const thump = keyframes`
 const Middle = styled.div`
   position: absolute;
   inset: 0;
-  /* In the upper half, so nobody misses the ball landing in the park below. */
+  /* In the upper half, so the clock tower in the park below stays in sight. */
   padding-top: 9cqh;
   display: grid;
   place-content: start center;
@@ -111,71 +110,6 @@ const Greeting = styled.div`
 
   ${media.reducedMotion} { animation: none; }
 `;
-
-const BOX_MS = BOX_FALL_MS + BOX_REST_MS;
-const landedAt = (100 * BOX_FALL_MS) / BOX_MS;
-
-const fall = keyframes`
-  0% { transform: translate(-50%, calc(-100% - 100cqh)); }
-  ${landedAt}% { transform: translate(-50%, -100%); animation-timing-function: ease-out; }
-  ${landedAt + 1.6}% { transform: translate(-50%, calc(-100% - 7px)); animation-timing-function: ease-in; }
-  ${landedAt + 3.2}% { transform: translate(-50%, -100%); }
-  95% { transform: translate(-50%, -100%); opacity: 1; }
-  100% { transform: translate(-50%, -100%); opacity: 0; }
-`;
-
-const swing = keyframes`
-  from { transform: rotate(-9deg); }
-  to { transform: rotate(9deg); }
-`;
-
-const foldAway = keyframes`
-  to { opacity: 0; transform: translateY(18px) scale(1.2, .2); }
-`;
-
-const Box = styled.button`
-  position: absolute;
-  width: clamp(46px, 6.2cqw, 92px);
-  aspect-ratio: 80 / 110;
-  padding: 0;
-  border: 0;
-  background: none;
-  transform: translate(-50%, -100%);
-  animation: ${fall} ${BOX_MS}ms linear both;
-  animation-delay: var(--age);
-  cursor: pointer;
-  pointer-events: auto;
-
-  svg { display: block; overflow: visible; transform-origin: 50% 4%; animation: ${swing} 1.3s ease-in-out infinite alternate; }
-  &[data-landed] svg { animation: none; }
-  &[data-landed] .gift-chute { transform-origin: 40px 60px; animation: ${foldAway} .5s ease-in forwards; }
-  &:hover { filter: brightness(1.08) drop-shadow(0 0 8px #ffe27a); }
-
-  ${media.reducedMotion} {
-    animation: none;
-    svg { animation: none; }
-    .gift-chute { display: none; }
-  }
-`;
-
-function Falling({ box, onOpen }: { box: FallingBox; onOpen: (trigger: HTMLElement) => void }) {
-  // Fixed when it appears, or changing the delay would make the fall jump.
-  const [age] = useState(box.age);
-  return (
-    <Box
-      type="button"
-      data-present
-      data-landed={box.age >= BOX_FALL_MS || undefined}
-      // The bar below is the one button for keyboards and screen readers.
-      tabIndex={-1}
-      aria-hidden="true"
-      style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, '--age': `${-age}ms` } as CSSProperties}
-      onClick={(event) => onOpen(event.currentTarget)}
-    >
-      <GiftArt paper={box.colours[0]} ribbon={box.colours[1]} parachute />
-    </Box>
-  );
-}
 
 export interface NewYearPartyProps {
   token: string | null;
@@ -220,7 +154,6 @@ export function NewYearParty({ token, present, onPresent, onOpen }: NewYearParty
       {since < GREETING_MS && (
         <Middle role="status"><Greeting><span>Happy New Year</span><strong>{year}</strong></Greeting></Middle>
       )}
-      {open && fallingBoxes(now).map((box) => <Falling key={box.id} box={box} onOpen={onOpen} />)}
       {open && (
         <BarButton as="button" type="button" data-present-bar aria-haspopup="dialog" onClick={(event: { currentTarget: HTMLElement }) => onOpen(event.currentTarget)}>
           {present ? `Your present: +${present.points} points` : 'Open your present'}

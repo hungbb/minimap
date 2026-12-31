@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  ballDrop, isMidnightParty, MAX_PRESENT_WISH, partyPhase, partyYear, presentPoints, presentsOpen, presentWish, PRESENT_WISHES, vietnamDay,
+  isMidnightParty, MAX_PRESENT_WISH, partyPhase, partyYear, presentPoints, presentsOpen, presentWish, PRESENT_WISHES, vietnamDay,
 } from './newYear.ts';
 
 const at = (time: string) => new Date(`${time}+07:00`);
@@ -37,11 +37,7 @@ test('presents are there for exactly 15 minutes, only in a year the team chose',
   assert.equal(presentsOpen(at('2028-01-01T00:05:00')), false);
 });
 
-test('the ball slides down in the last minute, then stays down', () => {
-  assert.equal(ballDrop(at('2026-12-31T23:59:00')), 0);
-  assert.equal(ballDrop(at('2026-12-31T23:59:30')), 0.5);
-  assert.equal(ballDrop(at('2027-01-01T00:00:00')), 1);
-  assert.equal(ballDrop(at('2027-01-20T10:00:00')), 1);
+test('the party belongs to the year that begins, by the day in Vietnam', () => {
   assert.equal(partyYear(at('2026-12-31T23:59:59')), 2027);
   assert.equal(partyYear(at('2027-01-01T00:00:00')), 2027);
   assert.equal(vietnamDay(new Date('2026-12-31T17:00:00Z')), '2027-01-01');

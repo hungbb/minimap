@@ -37,7 +37,7 @@ test('at Christmas no park tree stands inside the big Christmas tree', () => {
   }
 });
 
-test('the park clears the gap and the ball tower’s reach for the New Year tower, and keeps the rest', () => {
+test('the park clears the gap and the clock tower’s reach for the New Year tower, and keeps the rest', () => {
   const park = { x: 0, y: 0, w: 90, h: 20 };
   const plain = parkTrees(park);
   const withTower = parkTrees(park, { tower: true });

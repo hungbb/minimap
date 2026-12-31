@@ -1,12 +1,11 @@
-// The 2D map's New Year look (lib/season.ts): the ball tower in the park, which plays the New
+// The 2D map's New Year look (lib/season.ts): the clock tower in the park, which plays the New
 // Year song, gold and silver lights along the rooms, balloons, and a spark on each room's name.
 import type { CSSProperties, ReactNode } from 'react';
 import styled from 'styled-components';
-import { ballDrop, partyYear } from '../../shared/newYear.ts';
+import { partyYear } from '../../shared/newYear.ts';
 import { usePartySecond } from '../lib/hooks.ts';
-import { BALLOONS, NEW_YEAR_COLOURS as C, NEW_YEAR_LIGHTS } from '../lib/newYearLook.ts';
+import { BALLOONS, clockHands, NEW_YEAR_COLOURS as C, NEW_YEAR_LIGHTS } from '../lib/newYearLook.ts';
 import { bulbSpots } from '../lib/season.ts';
-import { media } from '../styles/theme.ts';
 import { Cabinet } from './ArcadeCabinet.tsx';
 import { Bulb } from './Christmas2D.tsx';
 
@@ -109,67 +108,62 @@ export function NewYearSpark() {
   );
 }
 
-// ---- The ball tower ----------------------------------------------------------------------------
-
-// How far the ball slides down its pole, in the drawing's units.
-const POLE_TOP = 8;
-const POLE_LENGTH = 38;
+// ---- The clock tower ---------------------------------------------------------------------------
 
 const Tower = styled(Cabinet)`
   width: max(44px, var(--cabinet-width));
   aspect-ratio: 60 / 96;
   z-index: 1;
 
-  .ny-ball {
-    /* The clock ticks once a second; this makes it a slide. */
-    transition: transform 1s linear;
-    filter: drop-shadow(0 0 calc(2px + var(--night, 0) * 6px) ${C.sky});
-  }
-
-  ${media.reducedMotion} { .ny-ball { transition: none; } }
+  .ny-face { filter: drop-shadow(0 0 calc(1px + var(--night, 0) * 6px) ${C.gold}); }
 `;
 
-export interface BallTower2DProps {
+export interface ClockTower2DProps {
   x: string;
   y: string;
   width: number;
-  /** Whether the ball is down: always in January, and from midnight on New Year's Eve. */
-  landed: boolean;
+  /** Whether the new year has begun, for the year on the sign. */
+  newYear: boolean;
   /** Whether the song is playing. */
   playing: boolean;
   onClick: () => void;
 }
 
-/** The tower: the ball waits on top on New Year's Eve, slides down in the last minute, and stays lit. */
-export function BallTower2D({ x, y, width, landed, playing, onClick }: BallTower2DProps) {
-  // Ticks only while the ball may move.
-  const now = usePartySecond(!landed);
-  const down = landed ? 1 : ballDrop(now);
-  const year = partyYear(now) - (down < 1 ? 1 : 0);
+/** The clock tower: its hands show the time in Vietnam, so they meet at 12 as the year begins. */
+export function ClockTower2D({ x, y, width, newYear, playing, onClick }: ClockTower2DProps) {
+  const now = usePartySecond(true);
+  const hands = clockHands(now);
+  const year = partyYear(now) - (newYear ? 0 : 1);
   return (
     <Tower
       type="button"
-      data-ball-tower="2d"
+      data-clock-tower="2d"
       aria-label={playing ? 'Stop the New Year song' : 'Play the New Year song'}
       style={{ left: x, top: y, '--cabinet-width': `${width}px` } as CSSProperties}
       onClick={onClick}
     >
       <svg viewBox="0 0 60 96" aria-hidden="true">
         <ellipse cx="30" cy="93" rx="24" ry="3.5" fill={INK} opacity=".2" />
-        <path d="M30 4v54" stroke={INK} strokeWidth="4.5" strokeLinecap="round" />
-        <path d="M30 4v54" stroke={C.silver} strokeWidth="1.8" strokeLinecap="round" />
-        <path d="M14 58h32v34H14Z" fill={C.tower} {...line} />
-        <path d="M9 74h42v18H9Z" fill={C.towerShade} {...line} />
-        {[18, 26, 34, 42].map((wx, i) => <rect key={wx} x={wx - 2} y="78" width="4" height="4" fill={i % 2 ? '#fff3b0' : C.sky} />)}
-        <rect x="6" y="57" width="48" height="16" rx="3" fill={C.sign} stroke={C.gold} strokeWidth="2.5" />
-        <text x="30" y="69.5" textAnchor="middle" fontFamily="sans-serif" fontSize="13.5" fontWeight="900" fill={down < 1 ? '#fff' : C.signText}>{year}</text>
-        <rect x="10" y="83.5" width="40" height="9" rx="2.5" fill={playing ? C.pink : C.gold} stroke={INK} strokeWidth="1.6" />
-        <text x="30" y="90.4" textAnchor="middle" fontFamily="sans-serif" fontSize="7" fontWeight="900" fill={INK}>{playing ? '■ STOP' : '♪ SONG'}</text>
-        <g className="ny-ball" style={{ transform: `translateY(${POLE_TOP + down * POLE_LENGTH}px)` }}>
-          <circle r="10.5" cx="30" fill={C.ball} {...line} />
-          <path d="M20 -3h20M20 3h20M30-10v20M24-8q-3 8 0 16M36-8q3 8 0 16" stroke="#fff" strokeWidth="1" fill="none" opacity=".75" />
-          {[[24, -5], [33, -6], [37, 1], [29, 1], [23, 4], [33, 6]].map(([cx, cy], i) => <Bulb key={i} cx={cx!} cy={cy!} r={1.7} index={i} colours={NEW_YEAR_LIGHTS} />)}
+        <path d="M30 1v8" stroke={INK} strokeWidth="3" strokeLinecap="round" />
+        <circle cx="30" cy="3" r="2.4" fill={C.gold} stroke={INK} strokeWidth="1.6" />
+        <path d="M12 26h36v66H12Z" fill={C.tower} {...line} />
+        <path d="M30 7 53 27H7Z" fill={C.roof} {...line} />
+        <path d="M8 78h44v14H8Z" fill={C.towerShade} {...line} />
+        <g className="ny-face">
+          <circle cx="30" cy="42" r="16.5" fill={C.gold} {...line} />
+          <circle cx="30" cy="42" r="13" fill={C.face} stroke={INK} strokeWidth="1.4" />
         </g>
+        {Array.from({ length: 12 }, (_, i) => (
+          <path key={i} d={i % 3 ? 'M30 30.8v1.6' : 'M30 30.6v3'} stroke={INK} strokeWidth={i % 3 ? 1 : 1.8} strokeLinecap="round" transform={`rotate(${i * 30} 30 42)`} />
+        ))}
+        <path d="M30 43.5V36" stroke={INK} strokeWidth="3" strokeLinecap="round" transform={`rotate(${hands.hour} 30 42)`} />
+        <path d="M30 44V32.5" stroke={INK} strokeWidth="1.9" strokeLinecap="round" transform={`rotate(${hands.minute} 30 42)`} />
+        <path d="M30 45V31.8" stroke="#ff4f87" strokeWidth=".9" strokeLinecap="round" transform={`rotate(${hands.second} 30 42)`} />
+        <circle cx="30" cy="42" r="1.7" fill={C.gold} stroke={INK} strokeWidth="1" />
+        <rect x="6" y="62" width="48" height="16" rx="3" fill={C.sign} stroke={C.gold} strokeWidth="2.5" />
+        <text x="30" y="74.6" textAnchor="middle" fontFamily="sans-serif" fontSize="13.5" fontWeight="900" fill={newYear ? C.signText : '#fff'}>{year}</text>
+        <rect x="10" y="81" width="40" height="9.5" rx="2.5" fill={playing ? C.pink : C.gold} stroke={INK} strokeWidth="1.6" />
+        <text x="30" y="88.2" textAnchor="middle" fontFamily="sans-serif" fontSize="7" fontWeight="900" fill={INK}>{playing ? '■ STOP' : '♪ SONG'}</text>
       </svg>
     </Tower>
   );

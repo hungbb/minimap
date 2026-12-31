@@ -1,6 +1,6 @@
 ---
 name: seasonal-theme
-description: Add, change or check a seasonal look on the Team Minimap maps (Christmas, New Year and Tết now; Halloween or another holiday next). Use when asked for holiday decorations, a seasonal theme, festive art, or when the Christmas look (tree, fairy lights, snow, Santa, sleigh), the New Year look (ball tower, balloons, fireworks, presents, countdown) or the Tết look (the mai tree, lanterns, câu đối, fireworks) needs fixing.
+description: Add, change or check a seasonal look on the Team Minimap maps (Christmas, New Year and Tết now; Halloween or another holiday next). Use when asked for holiday decorations, a seasonal theme, festive art, or when the Christmas look (tree, fairy lights, snow, Santa, sleigh), the New Year look (clock tower, balloons, fireworks, presents, countdown) or the Tết look (the mai tree, lanterns, câu đối, fireworks) needs fixing.
 ---
 
 # Seasonal looks on the map
@@ -101,7 +101,7 @@ a party on top: the countdown, much bigger fireworks and presents, whose times a
 `shared/newYear.ts` and not in the season. Files are in the "New Year look and party" table in
 `AGENTS.md`. Its fireworks are one canvas both maps share, put over the whole map by
 `MonitorPage.tsx`, and are the one exception to the fireworks rules above: they fly over names and
-controls (clicks go through), and by day they turn into smoke and confetti. With reduced motion there are none. The ball tower also shows in the last
+controls (clicks go through), and by day they turn into smoke and confetti. With reduced motion there are none. The clock tower also shows in the last
 hour of December, in place of the big Christmas tree, so check that hour with
 `?newyear=23:59:30` as well.
 

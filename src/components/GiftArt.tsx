@@ -1,4 +1,4 @@
-// A wrapped New Year present, falling on the map (NewYearParty.tsx) and opening in its dialog
+// A wrapped New Year present, falling on the 2D map (Presents2D.tsx) and opening in its dialog
 // (PresentDialog.tsx).
 const INK = '#2a2657';
 const line = { stroke: INK, strokeWidth: 3, strokeLinejoin: 'round' as const };

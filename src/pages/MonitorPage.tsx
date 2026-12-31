@@ -58,7 +58,7 @@ const WEATHER_KEY = 'minimap.weather';
 const VOTE_MARKS_KEY = 'minimap.voteMarks';
 const CAT_SOUND_KEY = 'minimap.catSound';
 const PARTY_SOUND_KEY = 'minimap.partySound';
-/** The New Year song the ball tower plays: a MIDI file in public/, so swapping the file changes the song. */
+/** The New Year song the clock tower plays: a MIDI file in public/, so swapping the file changes the song. */
 const NEW_YEAR_SONG = '/new-year.mid';
 const RECENT_CLOSED_KEY = 'minimap.recentClosed';
 // After the server saves a drag, the map waits this long for the live update before it trusts the server again.
@@ -482,7 +482,7 @@ export function MonitorPage() {
   const weatherAllowed = Boolean(state?.settings.officeName) && state?.settings.mapWeather !== false;
   const look = useAmbience(state?.weather ?? null, weatherAllowed && weatherOn);
   const season = useSeason();
-  // New Year's Eve: the countdown, the fireworks, the presents and the ball tower (shared/newYear.ts).
+  // New Year's Eve: the countdown, the fireworks, the presents and the clock tower (shared/newYear.ts).
   const partyTime = useOnPartyClock(partyPhase);
   const atMidnight = useOnPartyClock(isMidnightParty);
   const party = isNewYear(season) || (season === 'christmas' && partyTime === 'countdown') ? partyTime : 'none';
@@ -521,6 +521,12 @@ export function MonitorPage() {
     setSelection(null);
     setPresentTrigger(trigger);
   }, []);
+  // A box on the map is soon gone, so the dialog goes back to the button that stays.
+  const openPresentBox = useCallback(() => {
+    const bar = document.querySelector<HTMLElement>('[data-present-bar]');
+    if (bar) openPresent(bar);
+  }, [openPresent]);
+  const midnightParty = party === 'full' && atMidnight;
   // A wall TV can hide the "hasn't voted" markers and the results banner.
   const [voteMarksOn, setVoteMarksOn] = useState(() => readSaved(VOTE_MARKS_KEY) !== 'off');
   // Votes close by the clock, with no message from the server, or early with one.
@@ -765,7 +771,7 @@ export function MonitorPage() {
       />
     : null;
 
-  const mapProps = state && { tower, onTower: toggleSong, state, rates: points?.settings.rates ?? [], isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onCallCat: callCat, catCall, onCatHere, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
+  const mapProps = state && { tower, onTower: toggleSong, presents: midnightParty, onPresent: openPresentBox, state, rates: points?.settings.rates ?? [], isDimmed, selected: selection?.username ?? null, focus, onSelect: select, onArcade: openArcade, pet, onPet: openPet, onCallCat: callCat, catCall, onCatHere, wishes, onTet: openTet, onWishBubbleShown, onAssemble: openAssembly, onPicker: openPicker, look, season, votes: allVotes, voteMarks, reactions, mover, onMove: moveMe };
 
   return (
     <Page>
@@ -871,7 +877,7 @@ export function MonitorPage() {
             )}
           </MapHost>
           {sky}
-          {(party === 'countdown' || (party === 'full' && atMidnight)) && (
+          {(party === 'countdown' || midnightParty) && (
             <NewYearParty token={login?.token ?? null} present={present} onPresent={setPresent} onOpen={openPresent} />
           )}
           {/* Loaded on the first Play, then kept, so a finished round that wasn't saved stays available. */}

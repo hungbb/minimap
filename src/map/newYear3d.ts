@@ -1,9 +1,9 @@
-// The 3D map's New Year look (lib/season.ts), matching NewYear2D.tsx: the ball tower in the park,
+// The 3D map's New Year look (lib/season.ts), matching NewYear2D.tsx: the clock tower in the park,
 // gold and silver lights along the rooms, and bunches of balloons. scene3d.ts places them, makes
-// the lights twinkle and slides the ball down.
+// the lights twinkle and the clock go.
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { BALLOONS, NEW_YEAR_COLOURS as C, NEW_YEAR_LIGHTS } from '../lib/newYearLook.ts';
+import { BALLOONS, clockHands, NEW_YEAR_COLOURS as C, NEW_YEAR_LIGHTS } from '../lib/newYearLook.ts';
 import { bulbSpots } from '../lib/season.ts';
 import { bulbMaterials } from './bulbs3d.ts';
 import type { FestiveTools } from './christmas3d.ts';
@@ -14,29 +14,27 @@ const hex = (colour: string) => new THREE.Color(colour).getHex();
 /** What the scene lends these builders. */
 export interface NewYearTools extends Pick<FestiveTools, 'mat' | 'mesh'> {
   bulbs: readonly THREE.MeshBasicMaterial[];
-  /** The ball, which glows after dark. */
-  ball: THREE.MeshToonMaterial;
+  /** The clock's face, which glows after dark. */
+  face: THREE.MeshToonMaterial;
 }
 
 /** The glowing materials. The scene owns and disposes them. */
 export function newYearMaterials(ramp: THREE.Texture) {
   return {
     bulbs: bulbMaterials(NEW_YEAR_LIGHTS),
-    ball: new THREE.MeshToonMaterial({ color: C.ball, emissive: C.sky, emissiveIntensity: 0.25, gradientMap: ramp }),
+    face: new THREE.MeshToonMaterial({ color: C.face, emissive: C.gold, emissiveIntensity: 0.25, gradientMap: ramp }),
   };
 }
 
 /** How far out the tower's foot reaches, before scaling. */
 export const TOWER_REACH = 2.9;
-const BALL_TOP = 12.2;
-const BALL_BOTTOM = 7.4;
 
-export interface BallTower3D {
+export interface ClockTower3D {
   group: THREE.Group;
   /** Where its song button goes. */
   slot: HTMLElement;
-  /** Slides the ball: 0 is the top of the pole, 1 is landed. Then the year on the sign changes. */
-  setDrop(share: number, year: number): void;
+  /** Turns the hands to the time in Vietnam, and writes the year on the sign. */
+  setTime(now: Date, year: number, begun: boolean): void;
 }
 
 /** The sign with the year, drawn on a canvas. */
@@ -70,48 +68,83 @@ function createSign(tools: NewYearTools) {
   };
 }
 
-export function createBallTower(tools: NewYearTools, glowMaterial: THREE.SpriteMaterial): BallTower3D {
-  const group = new THREE.Group();
-  group.name = 'ball-tower';
+/** A clock face with its hands, facing +z, about 2 in radius. */
+function createDial(tools: NewYearTools) {
   const { mesh } = tools;
-  group.add(mesh(new THREE.BoxGeometry(5.4, 2.6, 4), hex(C.towerShade), { y: 1.3 }));
-  group.add(mesh(new THREE.BoxGeometry(3.8, 6, 3), hex(C.tower), { y: 3 }));
+  const dial = new THREE.Group();
+  const disc = (radius: number, color: number | THREE.Material, z: number) => {
+    const m = mesh(new THREE.CylinderGeometry(radius, radius, 0.2, 32), color, { z, shadow: false });
+    m.rotation.x = Math.PI / 2;
+    dial.add(m);
+  };
+  disc(2.05, INK, 0);
+  disc(1.92, hex(C.gold), 0.06);
+  disc(1.6, tools.face, 0.12);
+  for (let i = 0; i < 12; i++) {
+    const angle = (i * Math.PI) / 6;
+    const mark = mesh(new THREE.BoxGeometry(i % 3 ? 0.09 : 0.17, i % 3 ? 0.2 : 0.36, 0.06), INK, { x: Math.sin(angle) * 1.34, y: Math.cos(angle) * 1.34, z: 0.24, shadow: false });
+    mark.rotation.z = -angle;
+    dial.add(mark);
+  }
+  // Each hand turns around the middle of the dial.
+  const hand = (width: number, length: number, color: number, z: number) => {
+    const pivot = new THREE.Group();
+    pivot.add(mesh(new THREE.BoxGeometry(width, length, 0.06), color, { y: length / 2 - 0.15, z, shadow: false }));
+    dial.add(pivot);
+    return pivot;
+  };
+  return { dial, hour: hand(0.27, 1.05, INK, 0.28), minute: hand(0.17, 1.45, INK, 0.33), second: hand(0.07, 1.55, 0xff4f87, 0.38) };
+}
+
+export function createClockTower(tools: NewYearTools, glowMaterial: THREE.SpriteMaterial): ClockTower3D {
+  const group = new THREE.Group();
+  group.name = 'clock-tower';
+  const { mesh } = tools;
+  group.add(mesh(new THREE.BoxGeometry(5.4, 2.6, 4.8), hex(C.towerShade), { y: 1.3 }));
+  group.add(mesh(new THREE.BoxGeometry(4.1, 10.6, 4.1), hex(C.tower), { y: 5.3 }));
   for (let i = 0; i < 6; i++) {
-    group.add(mesh(new THREE.BoxGeometry(0.42, 0.5, 0.1), tools.bulbs[i % 3]!, { x: -2.1 + i * 0.84, y: 2.05, z: 2.02, shadow: false }));
+    group.add(mesh(new THREE.BoxGeometry(0.42, 0.5, 0.1), tools.bulbs[i % 3]!, { x: -2.1 + i * 0.84, y: 2.05, z: 2.42, shadow: false }));
   }
   const { sign, draw } = createSign(tools);
-  sign.position.set(0, 4.4, 1.7);
+  sign.position.set(0, 4.2, 2.2);
   group.add(sign);
-  group.add(mesh(new THREE.CylinderGeometry(0.16, 0.2, 7.4, 8), hex(C.silver), { y: 9.4 }));
-  group.add(mesh(new THREE.SphereGeometry(0.3, 10, 8), hex(C.gold), { y: 13.2 }));
+  // No wider than the walls, or it would hide the clock from the camera above.
+  const roof = mesh(new THREE.ConeGeometry(2.95, 2.6, 4), hex(C.roof), { y: 11.9 });
+  roof.rotation.y = Math.PI / 4;
+  group.add(roof);
+  group.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 6), INK, { y: 13.6 }));
+  group.add(mesh(new THREE.SphereGeometry(0.34, 10, 8), hex(C.gold), { y: 14.2 }));
 
-  const ball = new THREE.Group();
-  ball.add(mesh(new THREE.IcosahedronGeometry(1.35, 1), tools.ball));
-  // Lights all over it, evenly spread: steps of the golden angle.
-  for (let i = 0; i < 26; i++) {
-    const y = 1 - (2 * (i + 0.5)) / 26;
-    const out = Math.sqrt(1 - y * y);
-    const angle = i * 2.39996;
-    ball.add(mesh(new THREE.SphereGeometry(0.16, 6, 5), tools.bulbs[i % tools.bulbs.length]!, { x: Math.cos(angle) * out * 1.38, y: y * 1.38, z: Math.sin(angle) * out * 1.38, shadow: false }));
-  }
+  // A face on every side, so the time shows however the camera is turned.
+  const dials = [0, 1, 2, 3].map((side) => {
+    const made = createDial(tools);
+    const angle = (side * Math.PI) / 2;
+    made.dial.position.set(Math.sin(angle) * 2.12, 8, Math.cos(angle) * 2.12);
+    made.dial.rotation.y = angle;
+    group.add(made.dial);
+    return made;
+  });
+  // Not the glow, which reaches far beyond the tower.
+  group.traverse((node) => { if (node instanceof THREE.Mesh) node.userData.clockTower = true; });
   const glow = new THREE.Sprite(glowMaterial);
-  glow.scale.setScalar(7);
-  ball.add(glow);
-  group.add(ball);
+  glow.scale.setScalar(8);
+  glow.position.set(0, 8, 2.6);
+  group.add(glow);
 
-  // Not the glow, which reaches far beyond the ball.
-  group.traverse((node) => { if (node instanceof THREE.Mesh) node.userData.ballTower = true; });
   const slot = document.createElement('div');
   const label = new CSS2DObject(slot);
-  label.position.set(0, 1.1, 2.3);
+  label.position.set(0, 1.1, 2.7);
   group.add(label);
 
   return {
     group,
     slot,
-    setDrop(share, year) {
-      ball.position.y = BALL_TOP + (BALL_BOTTOM - BALL_TOP) * share;
-      draw(String(share < 1 ? year - 1 : year), share >= 1);
+    setTime(now, year, begun) {
+      const hands = clockHands(now);
+      for (const dial of dials) {
+        for (const name of ['hour', 'minute', 'second'] as const) dial[name].rotation.z = -THREE.MathUtils.degToRad(hands[name]);
+      }
+      draw(String(begun ? year : year - 1), begun);
     },
   };
 }

@@ -19,8 +19,9 @@ import { lookFor } from '../lib/look.ts';
 import { media, theme } from '../styles/theme.ts';
 import { DECOR, FESTIVE_DECOR, NEW_YEAR_DECOR, TET_DECOR, Tree, STREET_ART, Umbrella, type DecorItem } from './decor.tsx';
 import { ChristmasTreeArt, FairyLights, Holly, LampTrimmings, Pine, Santa2D, Sleigh2D, twinkleStyles } from './Christmas2D.tsx';
-import { BallTower2D, LampBalloons, NewYearLights, NewYearSpark } from './NewYear2D.tsx';
-import { towerSpot } from '../lib/newYearLook.ts';
+import { Presents2D } from './Presents2D.tsx';
+import { ClockTower2D, LampBalloons, NewYearLights, NewYearSpark } from './NewYear2D.tsx';
+import { presentSpots, towerSpot } from '../lib/newYearLook.ts';
 import { christmasTreeSpot, hasFireworks, isFestive, isNewYear, isTet, santaSpot, type Season } from '../lib/season.ts';
 import { CauDoi2D, CAU_DOI_ROOM, CAU_DOI_TAB_LEFT, Fireworks2D, LampLanterns, MaiSprig, tetTownStyles } from './TetTown2D.tsx';
 import { fireworksLevel } from '../lib/tetTown.ts';
@@ -766,7 +767,7 @@ function isPlain(look: Ambience): boolean {
   return look.daylight === 1 && look.warmth === 0 && look.weather.gloom === 0;
 }
 
-export default function Map2D({ state, rates, isDimmed, selected, onSelect, onArcade, onPet, onCallCat, pet, catCall, onCatHere, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, look, season, tower, onTower, votes, voteMarks, reactions, mover, onMove }: MapProps) {
+export default function Map2D({ state, rates, isDimmed, selected, onSelect, onArcade, onPet, onCallCat, pet, catCall, onCatHere, wishes, onTet, onWishBubbleShown, onAssemble, onPicker, look, season, tower, onTower, presents, onPresent, votes, voteMarks, reactions, mover, onMove }: MapProps) {
   const attendance = officeAssembly(state);
   const fillRef = useRef<HTMLDivElement>(null);
   const planRef = useRef<HTMLDivElement>(null);
@@ -824,11 +825,13 @@ export default function Map2D({ state, rates, isDimmed, selected, onSelect, onAr
   const street = layout.zones.find((z) => z.kind === 'street');
   const christmasTree = festive && !tower ? christmasTreeSpot(layout) : null;
   const santa = christmasTree ? santaSpot(christmasTree) : null;
-  const ballTower = tower ? towerSpot(layout) : null;
+  const clockTower = tower ? towerSpot(layout) : null;
   const maiTree = tet ? maiTreeSpot(layout, state.places) : null;
 
   // Fit the whole plan inside the available space, keeping its proportions.
   const scale = Math.min(width / layout.width, height / layout.height);
+
+  const landing = useMemo(() => (presents ? presentSpots(layout, state.places, scale) : []), [presents, layout, state.places, scale]);
 
   // At Tết: the wish cards on the tree, and the bubble showing one wish at a time (the page
   // works out which, once for both maps).
@@ -945,8 +948,8 @@ export default function Map2D({ state, rates, isDimmed, selected, onSelect, onAr
               <ChristmasTreeArt />
             </div>
           )}
-          {ballTower && tower && (
-            <BallTower2D x={percent(ballTower.x, layout.width)} y={percent(ballTower.y, layout.height)} width={ballTower.w * scale} landed={newYear} playing={tower.playing} onClick={onTower} />
+          {clockTower && tower && (
+            <ClockTower2D x={percent(clockTower.x, layout.width)} y={percent(clockTower.y, layout.height)} width={clockTower.w * scale} newYear={newYear} playing={tower.playing} onClick={onTower} />
           )}
           {santa && <Santa2D x={percent(santa.x, layout.width)} y={percent(santa.y, layout.height)} width={santa.size * scale} />}
           {activities && <>
@@ -1008,6 +1011,7 @@ export default function Map2D({ state, rates, isDimmed, selected, onSelect, onAr
               />
             );
           })}
+          {landing.length > 0 && <Presents2D spots={landing} width={layout.width} height={layout.height} scale={scale} onOpen={onPresent} />}
         </Plan>
       )}
     </MapFill>

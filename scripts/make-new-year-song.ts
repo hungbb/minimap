@@ -1,4 +1,4 @@
-// Writes public/new-year.mid, the song the New Year ball tower plays: "Auld Lang Syne", the
+// Writes public/new-year.mid, the song the New Year clock tower plays: "Auld Lang Syne", the
 // traditional tune sung at midnight, which nobody owns. Run it after changing the notes:
 //
 //   node scripts/make-new-year-song.ts

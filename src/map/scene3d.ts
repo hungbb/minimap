@@ -18,9 +18,10 @@ import { box, clampTo, contains, grow, hopHeight, pickSpot, steer, type Box } fr
 import type { PetShown } from '../lib/petLook.ts';
 import type { Reaction, ReactionKind } from '../lib/voteReactions.ts';
 import { parkTrees } from '../lib/parkTrees.ts';
-import { ballDrop, partyYear } from '../../shared/newYear.ts';
-import { partyNow, towerSpot } from '../lib/newYearLook.ts';
-import { addNewYearLights, createBalloons, createBallTower, newYearMaterials, TOWER_REACH, type BallTower3D, type NewYearTools } from './newYear3d.ts';
+import { partyYear } from '../../shared/newYear.ts';
+import { fallingBoxes, partyNow, presentSpots, towerSpot, type PresentSpot } from '../lib/newYearLook.ts';
+import { addNewYearLights, createBalloons, createClockTower, newYearMaterials, TOWER_REACH, type ClockTower3D, type NewYearTools } from './newYear3d.ts';
+import { createPresents } from './presents3d.ts';
 import { christmasTreeScale3d, christmasTreeSpot, hasFireworks, isFestive, isNewYear, isTet, TREE_MODEL, santaSpot, SLEIGH_TRIP_SECONDS, sleighProgress, type Season } from '../lib/season.ts';
 import { addLightString, createChristmasTree, createPine, createSanta, createSleigh, createSnowman, createWreath, festiveMaterials, type FestiveTools } from './christmas3d.ts';
 import { createTraffic, parkedTraffic, stepTraffic, stepTrafficDodge, streetRoad, type Road, type TrafficDodge } from '../lib/traffic.ts';
@@ -80,7 +81,7 @@ export interface SceneLabels {
   pet: HTMLElement | null;
   /** Where the mai tree's name tag and button go, at Tết. */
   mai: HTMLElement | null;
-  /** Where the ball tower's song button goes, at New Year. */
+  /** Where the clock tower's song button goes, at New Year. */
   tower: HTMLElement | null;
   /** Where the wish bubble goes: under every name, moved by the scene to its spot each frame. */
   wishBubble: HTMLElement | null;
@@ -112,8 +113,10 @@ export interface Scene3D {
    * (lib/season.ts). The town is rebuilt in it on the next update, as Tết changes the seats.
    */
   setSeason(season: Season): void;
-  /** Whether the New Year ball tower stands in the park. The town is rebuilt with it on the next update. */
+  /** Whether the New Year clock tower stands in the park. The town is rebuilt with it on the next update. */
   setTower(on: boolean): void;
+  /** Whether New Year presents may fall and lie on the ground. */
+  setPresents(on: boolean): void;
   /** The wish cards on the mai tree (wishCards in lib/tetWishes.ts), and which are new or just edited. */
   setWishes(cards: readonly WishCard[], fresh: ReadonlySet<string>): void;
   /** Whether there is a wish for the bubble to show. */
@@ -136,8 +139,10 @@ interface SceneOptions {
   onPicker: (trigger: HTMLElement) => void;
   /** A click on something that opens a page: the notice board (/vote, or one vote on it), a result's banner or the market stall. */
   onLink: (link: string) => void;
-  /** A click on the ball tower, to play or stop its song. */
+  /** A click on the clock tower, to play or stop its song. */
   onTower: () => void;
+  /** A click on a present. */
+  onPresent: () => void;
   onPick: (username: string, label: HTMLElement) => void;
   onCamera: (camera: CameraState) => void;
   /** The browser took away the 3D context and didn't give it back. */
@@ -369,7 +374,7 @@ function checkerTexture(a: string, b: string) {
   return texture;
 }
 
-export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onCallCat, onCatHere, onMai, onWishBubble, onWishBubbleVisible, onPicker, onLink, onTower, onMove }: SceneOptions): Scene3D {
+export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGone, onArcade, onCallCat, onCatHere, onMai, onWishBubble, onWishBubbleVisible, onPicker, onLink, onTower, onPresent, onMove }: SceneOptions): Scene3D {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let reducedMotion = motion.matches;
   const ramp = toonRamp();
@@ -711,34 +716,59 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   }
 
   // ---- New Year ---------------------------------------------------------------
-  // In January the ball tower stands where the big Christmas tree did, and from the last hour of
-  // the old year, so the ball can come down at midnight (newYear3d.ts).
+  // In January the clock tower stands where the big Christmas tree did, and from the last hour of
+  // the old year, so its hands can meet at midnight (newYear3d.ts).
   let newYear = false;
   let towerOn = false;
   const newYearLook = newYearMaterials(ramp);
   const newYearTools: NewYearTools = { mat, mesh, ...newYearLook };
-  let tower: BallTower3D | null = null;
+  let tower: ClockTower3D | null = null;
 
-  function addBallTower(parent: THREE.Group) {
+  function addClockTower(parent: THREE.Group) {
     const spot = towerSpot(layout);
     if (!spot || !layout.park) return;
-    const at = toWorld(spot.x, layout.park.y + layout.park.h * 0.36);
-    const size = christmasTreeScale3d(spot) * 0.85;
-    tower = createBallTower(newYearTools, lampGlow);
-    tower.group.position.set(at.x, 1, at.z);
+    const at = toWorld(spot.x, layout.park.y + layout.park.h * 0.55);
+    const size = christmasTreeScale3d(spot) * 0.8;
+    tower = createClockTower(newYearTools, lampGlow);
+    tower.group.position.set(at.x, 0, at.z);
     tower.group.scale.setScalar(size);
     parent.add(tower.group);
     block(at.x, at.z, TOWER_REACH * size, TOWER_REACH * size);
     addNightLight(parent, at.x, 7, at.z + 5, { color: 0xffe2a0, strength: 1.6, distance: 14 });
   }
 
+  // The presents of the first 15 minutes, on open ground that people and the cat walk around.
+  let presentsOn = false;
+  let landing: PresentSpot[] = [];
+  let landingBoxes: Box[] = [];
+  const presents = createPresents(ramp, lampGlow.map);
+  scene.add(presents.group);
+
+  function planPresents() {
+    landing = presentsOn ? presentSpots(layout, places, Math.min(root.clientWidth / layout.width, root.clientHeight / layout.height)) : [];
+    landingBoxes = landing.map((spot) => {
+      const at = toWorld(spot.x, spot.y);
+      const w = spot.size * 0.56;
+      return box(at.x - w / 2, at.z - w, w, w);
+    });
+  }
+
+  function animatePresents() {
+    if (!presentsOn && !presents.group.children.length) return;
+    presents.show(fallingBoxes(partyNow(), landing), ({ spot }) => {
+      const at = toWorld(spot.x, spot.y - spot.size * 0.32);
+      return { x: at.x, y: spot.inPark ? 0 : 1, z: at.z };
+    }, reducedMotion);
+  }
+
   function animateNewYear(time: number) {
+    animatePresents();
     if (!tower && !newYear) return;
     lightBulbs(newYearLook.bulbs, time, reducedMotion, lampLevel);
-    newYearLook.ball.emissiveIntensity = 0.25 + lampLevel * 0.55;
-    // By the season, so a preview of the look shows the ball landed on any day.
+    newYearLook.face.emissiveIntensity = lampLevel * 0.5;
+    // By the season, so a preview of the look shows the new year on any day.
     const now = partyNow();
-    tower?.setDrop(newYear ? 1 : ballDrop(now), partyYear(now));
+    tower?.setTime(now, partyYear(now), newYear);
   }
 
   // ---- Tết --------------------------------------------------------------------
@@ -1134,7 +1164,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
         const at = toWorld(tree.x, tree.y);
         addTree(world, at.x, at.z, tree.size / 7.7);
       }
-      if (towerOn) addBallTower(world);
+      if (towerOn) addClockTower(world);
       else if (festive) addChristmasTree(world);
     }
     if (tet) addMaiTree(world);
@@ -1685,13 +1715,14 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
     if (picker) meshes.push(picker);
     if (stall) meshes.push(stall);
     if (tower) meshes.push(tower.group);
+    meshes.push(presents.group);
     if (noticeBoard) meshes.push(noticeBoard.group);
     if (officeCat?.group.visible) meshes.push(officeCat.group);
     if (blimp.group.visible) meshes.push(blimp.group);
     if (maiProxy) meshes.push(maiProxy);
     const hits = raycaster.intersectObjects(meshes, true);
     const hit = hits.find(
-      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.marketStall || h.object.userData.ballTower || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
+      (h) => h.object.userData.username || h.object.userData.pet || h.object.userData.arcade || h.object.userData.picker || h.object.userData.marketStall || h.object.userData.clockTower || h.object.userData.present || h.object.userData.noticeBoard || h.object.userData.resultBanner || h.object.userData.maiTree,
     );
     // The tree's click shape is a big invisible cone round the crown: someone seen through it wins.
     if (hit?.object.userData.maiTree) return hits.find((h) => h.object.userData.username || h.object.userData.pet) ?? hit;
@@ -1713,7 +1744,11 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       onLink(hit.object.userData.noticeFace && hit.uv ? noticeBoard.linkAt(hit.uv) : '/vote');
       return;
     }
-    if (hit?.object.userData.ballTower) {
+    if (hit?.object.userData.present) {
+      onPresent();
+      return;
+    }
+    if (hit?.object.userData.clockTower) {
       onTower();
       return;
     }
@@ -1884,6 +1919,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       buildKey = key;
       buildWorld();
     }
+    planPresents();
     if (isFirstBuild || reflow) applyPreset(activePreset ?? 'overview', true);
 
     const nextDeskKey = [...layout.seats.entries()].map(([u, s]) => `${u}:${s.x}:${s.y}:${s.zone.kind}`).join() + JSON.stringify(state.users.map((u) => Object.values(deskOf(deskWear(u, places)))));
@@ -2087,7 +2123,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
 
   function obstaclesFor(c: Character): Box[] {
     const own = deskBoxes.get(c.username);
-    return [...scenery, ...[...deskBoxes.values()].filter((d) => d !== own)];
+    return [...scenery, ...landingBoxes, ...[...deskBoxes.values()].filter((d) => d !== own)];
   }
 
   function walkTo(c: Character, x: number, z: number, home: boolean, time: number) {
@@ -2204,7 +2240,7 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
   // turned down, and while wandering is off unless it is called.
 
   function catObstacles(): Box[] {
-    return [...scenery, ...deskBoxes.values()];
+    return [...scenery, ...landingBoxes, ...deskBoxes.values()];
   }
 
   function nextCatSpot(cat: OfficeCat3D): Point | null {
@@ -2633,6 +2669,11 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       towerOn = on;
     },
 
+    setPresents(on) {
+      presentsOn = on;
+      planPresents();
+    },
+
     setVoteMarks(marks) {
       voteMarks = marks;
       for (const c of characters.values()) markBallot(c, true);
@@ -2714,7 +2755,8 @@ export function createScene3D(root: HTMLElement, { onPick, onCamera, onContextGo
       shadowOnly.dispose();
       snowMaterial.dispose();
       for (const material of [...festiveLook.bulbs, festiveLook.star]) material.dispose();
-      for (const material of [...newYearLook.bulbs, newYearLook.ball]) material.dispose();
+      for (const material of [...newYearLook.bulbs, newYearLook.face]) material.dispose();
+      presents.dispose();
       maiLook.dispose();
       townLook.dispose();
       fireworks.dispose();

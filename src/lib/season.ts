@@ -8,7 +8,7 @@ import { vietnamDay } from '../../shared/newYear.ts';
 
 /**
  * `christmas`: the December look, Santa and his sleigh included. `new-year`: gold and silver
- * lights, balloons and the ball tower, from the first of January until Tết's look begins. `tet`: the mai tree and the
+ * lights, balloons and the clock tower, from the first of January until Tết's look begins. `tet`: the mai tree and the
  * town's lanterns, from three weeks before Tết to Rằm tháng Giêng. `tet-eve`: the same look on
  * the fireworks days (Tết − 7 through mùng 3), with fireworks over the town after dark.
  */
@@ -38,7 +38,7 @@ export function isTet(season: Season): boolean {
   return season === 'tet' || season === 'tet-eve';
 }
 
-/** Whether the town wears its New Year look: gold lights, balloons and the ball tower in the park. */
+/** Whether the town wears its New Year look: gold lights, balloons and the clock tower in the park. */
 export function isNewYear(season: Season): boolean {
   return season === 'new-year';
 }

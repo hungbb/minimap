@@ -8,7 +8,7 @@ const PINE_REACH = 0.4;
 /**
  * The park's trees: three along the back, and one in the first gap between the notice
  * board and the games. At Christmas the big tree takes that gap (season.ts), so it's left out,
- * and so is any tree along the back that would stand inside the big tree. The New Year's ball
+ * and so is any tree along the back that would stand inside the big tree. The New Year's clock
  * tower (`tower`) takes the same gap.
  */
 export function parkTrees(park: Rect, { festive = false, tower = false } = {}) {

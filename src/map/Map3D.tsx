@@ -39,7 +39,7 @@ const View = styled.div<{ $namesOff: boolean }>`
   box-shadow: 0 5px 0 ${theme.ink};
 
   ${media.phone} {
-    [data-arcade-play], [data-picker-play], [data-market-stall], [data-ball-tower] {
+    [data-arcade-play], [data-picker-play], [data-market-stall], [data-clock-tower] {
       width: 44px;
       min-width: 44px;
       min-height: 44px;
@@ -242,6 +242,8 @@ export default function Map3D({
   season,
   tower,
   onTower,
+  presents,
+  onPresent,
   votes,
   voteMarks,
   reactions,
@@ -292,6 +294,8 @@ export default function Map3D({
   onFailRef.current = onFail;
   const onTowerRef = useRef(onTower);
   onTowerRef.current = onTower;
+  const onPresentRef = useRef(onPresent);
+  onPresentRef.current = onPresent;
   const [towerSlot, setTowerSlot] = useState<HTMLElement | null>(null);
   const hasTower = tower !== null;
   const onMoveRef = useRef(onMove);
@@ -311,6 +315,7 @@ export default function Map3D({
       onWishBubbleVisible: (visible) => onWishBubbleShownRef.current(visible),
       onLink: (link) => location.assign(link),
       onTower: () => onTowerRef.current(),
+      onPresent: () => onPresentRef.current(),
       onContextGone: () => onFailRef.current(),
       onMove: (place) => onMoveRef.current(place),
       // Clicking a character opens the same card as clicking its badge.
@@ -339,6 +344,8 @@ export default function Map3D({
     sceneRef.current?.setSeason(season);
     sceneRef.current?.setTower(hasTower);
   }, [season, hasTower]);
+
+  useEffect(() => sceneRef.current?.setPresents(presents), [presents]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -506,7 +513,7 @@ export default function Map3D({
       {shopSlot && createPortal(
         <ArcadePlay as="a" href="/shop" data-market-stall="3d" aria-label="Open the marketplace" style={{ display: 'grid', placeItems: 'center', textDecoration: 'none' }}>Shop</ArcadePlay>, shopSlot)}
       {towerSlot && tower && createPortal(
-        <ArcadePlay type="button" data-ball-tower="3d" aria-label={tower.playing ? 'Stop the New Year song' : 'Play the New Year song'} onClick={onTower} style={{ background: tower.playing ? theme.bubblegum : theme.butter }}>{tower.playing ? '■ Stop' : '♪ Song'}</ArcadePlay>, towerSlot)}
+        <ArcadePlay type="button" data-clock-tower="3d" aria-label={tower.playing ? 'Stop the New Year song' : 'Play the New Year song'} onClick={onTower} style={{ background: tower.playing ? theme.bubblegum : theme.butter }}>{tower.playing ? '■ Stop' : '♪ Song'}</ArcadePlay>, towerSlot)}
       {boardSlot &&
         createPortal(
           <BoardLinks>

@@ -26,8 +26,6 @@ export function partyYear(at: Date): number {
 
 /** The countdown clock shows for this long before midnight. */
 export const COUNTDOWN_MS = HOUR;
-/** The ball slides down its pole for the last minute. */
-export const BALL_DROP_MS = MINUTE;
 /** Presents fall, and can be opened, for this long after midnight. */
 export const PRESENTS_MS = 15 * MINUTE;
 /** The fireworks go on until the first of January ends. */
@@ -50,13 +48,6 @@ export function partyPhase(at: Date): PartyPhase {
 export function isMidnightParty(at: Date): boolean {
   const since = at.getTime() - newYearAt(partyYear(at));
   return since >= 0 && since < PRESENTS_MS;
-}
-
-/** How far the ball has slid down its pole: 0 at the top, 1 once it has landed. */
-export function ballDrop(at: Date): number {
-  const left = newYearAt(partyYear(at)) - at.getTime();
-  // From July the next party's ball waits at the top; nobody sees it until the countdown.
-  return Math.min(1, Math.max(0, 1 - left / BALL_DROP_MS));
 }
 
 // ---- Presents ----------------------------------------------------------------------------------
