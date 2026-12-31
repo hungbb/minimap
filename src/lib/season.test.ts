@@ -1,38 +1,56 @@
 // The seasonal looks' dates and previews, and the Christmas lights, tree, Santa and sleigh.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bulbSpots, christmasTreeSpot, isFestive, isTet, LIGHT_COLOURS, parkGap, previewSeason, santaSpot, seasonOn, sleighProgress, twinkle } from './season.ts';
+import { bulbSpots, christmasTreeSpot, isFestive, isNewYear, isTet, LIGHT_COLOURS, parkGap, previewSeason, santaSpot, seasonOn, sleighProgress, twinkle } from './season.ts';
 import { computeLayout, parkActivities } from './layout.ts';
 import { parkTrees } from './parkTrees.ts';
 
-const on = (month: number, day: number) => seasonOn(new Date(2026, month - 1, day, 12));
+/** A moment on Vietnam's clock, whatever the computer running the tests is set to. */
+const vn = (year: number, monthIndex: number, day: number, hour = 0, minute = 0) => new Date(Date.UTC(year, monthIndex, day, hour - 7, minute));
+const on = (month: number, day: number) => seasonOn(vn(2026, month - 1, day, 12));
 
 test('Christmas, Santa included, runs from the first of December to the last', () => {
   assert.equal(on(11, 30), 'none');
-  assert.equal(seasonOn(new Date(2026, 10, 30, 23, 59)), 'none');
-  assert.equal(seasonOn(new Date(2026, 11, 1, 0, 0)), 'christmas');
+  assert.equal(seasonOn(vn(2026, 10, 30, 23, 59)), 'none');
+  assert.equal(seasonOn(vn(2026, 11, 1, 0, 0)), 'christmas');
   assert.equal(on(12, 24), 'christmas');
   assert.equal(on(12, 26), 'christmas');
-  assert.equal(seasonOn(new Date(2026, 11, 31, 23, 59)), 'christmas');
-  assert.equal(seasonOn(new Date(2027, 0, 1, 0, 0)), 'none');
+  assert.equal(seasonOn(vn(2026, 11, 31, 23, 59)), 'christmas');
+  assert.equal(seasonOn(vn(2027, 0, 1, 0, 0)), 'new-year');
   assert.equal(isFestive('none'), false);
   assert.equal(isFestive('christmas'), true);
 });
 
-test('Tết runs from three weeks before Tết to Rằm tháng Giêng, on this screen’s own date', () => {
+test('Tết runs from three weeks before Tết to Rằm tháng Giêng, on Vietnam’s calendar', () => {
   // Tết 2027 is 6 February.
-  assert.equal(seasonOn(new Date(2027, 0, 15, 23, 59)), 'none');
-  assert.equal(seasonOn(new Date(2027, 0, 16, 0, 0)), 'tet');
-  assert.equal(seasonOn(new Date(2027, 1, 6, 12)), 'tet-eve');
-  assert.equal(seasonOn(new Date(2027, 1, 20, 23, 59)), 'tet');
-  assert.equal(seasonOn(new Date(2027, 1, 21, 0, 0)), 'none');
-  // Tết 2031 is 23 January, so its season starts on 2 January, right after Christmas.
-  assert.equal(seasonOn(new Date(2030, 11, 31, 23, 59)), 'christmas');
-  assert.equal(seasonOn(new Date(2031, 0, 1, 12)), 'none');
-  assert.equal(seasonOn(new Date(2031, 0, 2, 0, 0)), 'tet');
+  assert.equal(seasonOn(vn(2027, 0, 15, 23, 59)), 'new-year');
+  assert.equal(seasonOn(vn(2027, 0, 16, 0, 0)), 'tet');
+  assert.equal(seasonOn(vn(2027, 1, 6, 12)), 'tet-eve');
+  assert.equal(seasonOn(vn(2027, 1, 20, 23, 59)), 'tet');
+  assert.equal(seasonOn(vn(2027, 1, 21, 0, 0)), 'none');
+  // Tết 2031 is 23 January, so its season starts on 2 January, the day after New Year's.
+  assert.equal(seasonOn(vn(2030, 11, 31, 23, 59)), 'christmas');
+  assert.equal(seasonOn(vn(2031, 0, 1, 12)), 'new-year');
+  assert.equal(seasonOn(vn(2031, 0, 2, 0, 0)), 'tet');
   // Past the end of the Tết table there is no Tết look, but Christmas goes on.
-  assert.equal(seasonOn(new Date(2037, 1, 15, 12)), 'none');
-  assert.equal(seasonOn(new Date(2040, 11, 24, 12)), 'christmas');
+  assert.equal(seasonOn(vn(2037, 1, 15, 12)), 'none');
+  assert.equal(seasonOn(vn(2040, 11, 24, 12)), 'christmas');
+});
+
+test('the New Year look fills January until Tết takes over, and starts at the same moment everywhere', () => {
+  assert.equal(seasonOn(new Date('2026-12-31T16:59:59.999Z')), 'christmas');
+  assert.equal(seasonOn(new Date('2026-12-31T17:00:00Z')), 'new-year');
+  assert.equal(seasonOn(vn(2027, 0, 16)), 'tet');
+  // Tết 2029 is on 13 February, so its look starts on 23 January.
+  assert.equal(seasonOn(vn(2029, 0, 22, 23, 59)), 'new-year');
+  assert.equal(seasonOn(vn(2029, 0, 23)), 'tet');
+  // With no Tết to take over, it ends with January.
+  assert.equal(seasonOn(vn(2040, 0, 31, 23, 59)), 'new-year');
+  assert.equal(seasonOn(vn(2040, 1, 1)), 'none');
+  assert.equal(isNewYear('new-year'), true);
+  assert.equal(isNewYear('christmas'), false);
+  assert.equal(isFestive('new-year'), false);
+  assert.equal(isTet('new-year'), false);
 });
 
 test('Tết has no Christmas look: no snow, Santa or Christmas trees', () => {
@@ -44,6 +62,7 @@ test('Tết has no Christmas look: no snow, Santa or Christmas trees', () => {
 
 test('a preview takes only the names it knows', () => {
   assert.equal(previewSeason('christmas'), 'christmas');
+  assert.equal(previewSeason('new-year'), 'new-year');
   assert.equal(previewSeason('tet'), 'tet');
   assert.equal(previewSeason('tet-eve'), 'tet-eve');
   assert.equal(previewSeason('Tet'), null);

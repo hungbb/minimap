@@ -34,9 +34,9 @@ export const twinkleStyles = css`
 `;
 
 /** A fairy light. Lights next to each other differ in colour and twinkle at different times. */
-function Bulb({ cx, cy, r = 2.2, index }: { cx: number; cy: number; r?: number; index: number }) {
-  const colour = LIGHT_COLOURS[index % LIGHT_COLOURS.length];
-  const delay = -((index % LIGHT_COLOURS.length) * TWINKLE_SECONDS) / LIGHT_COLOURS.length;
+export function Bulb({ cx, cy, r = 2.2, index, colours = LIGHT_COLOURS }: { cx: number; cy: number; r?: number; index: number; colours?: readonly string[] }) {
+  const colour = colours[index % colours.length];
+  const delay = -((index % colours.length) * TWINKLE_SECONDS) / colours.length;
   return <circle className="xmas-bulb" cx={cx} cy={cy} r={r} fill={colour} style={{ color: colour, animationDelay: `${delay}s` }} />;
 }
 

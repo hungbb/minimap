@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { ZoneKind } from '../lib/layout.ts';
 import { ChristmasTreeArt, HouseTrimmings, Pine, Snowman } from './Christmas2D.tsx';
+import { NewYearBalloons, NewYearHouse } from './NewYear2D.tsx';
 import { HouseDoorAndFlag, HouseLanterns } from './TetTown2D.tsx';
 
 const INK = '#2a2657';
@@ -127,6 +128,21 @@ export const FESTIVE_DECOR: Record<ZoneKind, DecorItem[]> = {
   ],
   lobby: DECOR.lobby,
   street: [],
+};
+
+// In January (lib/season.ts): balloons in the office where the Christmas tree stood, and lights
+// and balloons on the house.
+export const NEW_YEAR_DECOR: Record<ZoneKind, DecorItem[]> = {
+  ...DECOR,
+  office: [
+    { art: Board, right: 3, top: 2.5, width: 15, large: true },
+    { art: NewYearBalloons, left: 1, bottom: 3, width: 11, minWidth: 40, crowdedWidth: 7, sway: true },
+    { art: Plant, right: 1.5, bottom: 3, width: 7 },
+  ],
+  wfh: [
+    { art: houseArt(NewYearHouse), right: 3, top: 5, width: 25, large: true },
+    { art: Tree, left: 3, bottom: 5, width: 11, sway: true },
+  ],
 };
 
 // Around Tết (lib/season.ts) the mai tree stands where an office's front plant stood

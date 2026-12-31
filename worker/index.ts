@@ -21,6 +21,7 @@ import { createCelebrate, type Celebrate } from '../server/celebrate/core.ts';
 import { createPoints, type Points } from '../server/points/core.ts';
 import { createShop, takeOldWearing, type Shop } from '../server/shop/core.ts';
 import { createTet, type Tet } from '../server/tet/core.ts';
+import { createNewYear, type NewYear } from '../server/newyear/core.ts';
 import { ApiError, createCore, MAX_BODY, type ApiRequest, type Core, type CoreMemory, type JsonBody } from '../server/core.ts';
 import { dateIn } from '../shared/celebrate.ts';
 import { PING, PONG } from '../shared/live.ts';
@@ -104,6 +105,7 @@ export class Minimap extends DurableObject<Env> {
   // Missing until the constructor creates it, after the core.
   private points: Points | undefined;
   private shop!: Shop;
+  private newYear!: NewYear;
   // The day the open maps were last told about, and when the alarm is set for.
   private shownDay = '';
   private alarmAt: number | null | undefined;
@@ -226,6 +228,17 @@ export class Minimap extends DurableObject<Env> {
       // Hats and glasses from the team's value get their own key before the team's is written without them.
       if (oldWearing) await this.shop.save();
 
+      // New Year presents put reward points in people's balances, so they come after the points too.
+      const newYearSaved = await ctx.storage.get<string>('newyear');
+      this.newYear = createNewYear({
+        saved: newYearSaved ? JSON.parse(newYearSaved) : null,
+        // Awaited, so a box is stored as opened before its points are given.
+        save: (data) => ctx.storage.put('newyear', JSON.stringify(data)),
+        team: this.core.team,
+        award: this.points.refund,
+      });
+      this.core.attach(this.newYear.feature);
+
       this.shownDay = (await ctx.storage.get<string>('shownDay')) ?? '';
       this.core.save();
       this.catchUp();
@@ -304,7 +317,7 @@ export class Minimap extends DurableObject<Env> {
     const { status, body, headers } =
       (await this.basketball.handle(req)) ?? (await this.votes.handle(req)) ?? (await this.fund.handle(req)) ?? (await this.celebrate.handle(req))
       ?? (await this.pet.handle(req)) ?? (await this.points!.handle(req)) ?? (await this.shop.handle(req)) ?? (await this.tet.handle(req))
-      ?? (await this.core.handle(req));
+      ?? (await this.newYear.handle(req)) ?? (await this.core.handle(req));
     return new Response(JSON.stringify(body), { status, headers });
   }
 

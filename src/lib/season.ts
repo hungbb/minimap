@@ -1,30 +1,27 @@
-// The seasonal look of the town: Christmas, with Santa and his sleigh, all December, and
-// Tết around the lunar new year (shared/tet.ts). Both maps read this, so 2D and 3D always
-// agree. It goes by the date on this screen, which hangs in the office, and needs nothing
-// from the server.
+// The seasonal look of the town: Christmas, with Santa and his sleigh, all December, the New
+// Year look in January until Tết's look begins, and Tết around the lunar new year
+// (shared/tet.ts). Both maps read this, so 2D and 3D always agree. It goes by the date in
+// Vietnam, where the office is, so every screen changes at the same midnight.
 import { parkActivities, type MapLayout, type Rect } from './layout.ts';
 import { fireworksOn, tetSeasonOn } from '../../shared/tet.ts';
+import { vietnamDay } from '../../shared/newYear.ts';
 
 /**
- * `christmas`: the December look, Santa and his sleigh included. `tet`: the mai tree and the
+ * `christmas`: the December look, Santa and his sleigh included. `new-year`: gold and silver
+ * lights, balloons and the ball tower, from the first of January until Tết's look begins. `tet`: the mai tree and the
  * town's lanterns, from three weeks before Tết to Rằm tháng Giêng. `tet-eve`: the same look on
  * the fireworks days (Tết − 7 through mùng 3), with fireworks over the town after dark.
  */
-export type Season = 'none' | 'christmas' | 'tet' | 'tet-eve';
+export type Season = 'none' | 'christmas' | 'new-year' | 'tet' | 'tet-eve';
 
-const SEASONS: readonly Season[] = ['none', 'christmas', 'tet', 'tet-eve'];
+const SEASONS: readonly Season[] = ['none', 'christmas', 'new-year', 'tet', 'tet-eve'];
 
-/** A local date as a day key, YYYY-MM-DD. */
-function dayKey(date: Date): string {
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-}
-
-/** The season on a local date. December is always Christmas. */
+/** The season at a moment. December is always Christmas, and Tết's look wins over the New Year's. */
 export function seasonOn(date: Date): Season {
-  if (date.getMonth() === 11) return 'christmas';
-  const day = dayKey(date);
-  if (!tetSeasonOn(day)) return 'none';
+  const day = vietnamDay(date);
+  const month = day.slice(5, 7);
+  if (month === '12') return 'christmas';
+  if (!tetSeasonOn(day)) return month === '01' ? 'new-year' : 'none';
   return fireworksOn(day) ? 'tet-eve' : 'tet';
 }
 
@@ -39,6 +36,11 @@ export function isFestive(season: Season): boolean {
 /** Whether the town wears its Tết look: the mai tree in Main Office, lanterns and câu đối. */
 export function isTet(season: Season): boolean {
   return season === 'tet' || season === 'tet-eve';
+}
+
+/** Whether the town wears its New Year look: gold lights, balloons and the ball tower in the park. */
+export function isNewYear(season: Season): boolean {
+  return season === 'new-year';
 }
 
 /** Whether fireworks go off over the town after dark: the Tết look's fireworks days. */

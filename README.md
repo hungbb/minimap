@@ -31,7 +31,7 @@ You need [Node.js](https://nodejs.org) 24 or newer.
 
 4. Open http://localhost:8080/admin, add some usernames, then claim one at http://localhost:8080/me.
 
-Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, reward points in `data/points.json`, marketplace purchases in `data/shop.json`, and Tết wishes in `data/tet.json`. Delete those files while the server is stopped to start over.
+Data is saved in `data/data.json`, the basketball arcade's records in `data/basketball.json`, team votes in `data/vote.json`, the team fund's settings in `data/fund.json`, birthdays and start dates in `data/celebrate.json`, the office cat in `data/pet.json`, reward points in `data/points.json`, marketplace purchases in `data/shop.json`, Tết wishes in `data/tet.json`, and New Year presents in `data/newyear.json`. Delete those files while the server is stopped to start over.
 
 ## Develop
 
@@ -107,7 +107,7 @@ The container restarts by itself after a crash or reboot. Data is kept in the Do
 
 **Back up the data**
 
-This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json`, the cat's `pet.json`, the points' `points.json`, the marketplace's `shop.json` and the Tết wishes' `tet.json`. **Download backup** on the Admin page also saves all nine, in one file.
+This copies the whole data folder: the team's `data.json`, the arcade's `basketball.json`, the votes' `vote.json`, the fund's `fund.json`, the birthdays' `celebrate.json`, the cat's `pet.json`, the points' `points.json`, the marketplace's `shop.json`, the Tết wishes' `tet.json` and the New Year presents' `newyear.json`. **Download backup** on the Admin page also saves all ten, in one file.
 
 ```bash
 docker compose cp minimap:/app/data ./backup
@@ -203,17 +203,31 @@ To preview another time of day on one screen, add `?time=dawn`, `day`, `dusk`, `
 
 ### Christmas on the map
 
-All of December, from the 1st to the 31st, both maps wear a Christmas look. There's a big decorated tree with a star and presents in the park, a decorated tree with presents in each office, snowy pines, a snowman on the beach, a wreath on the house and on each street lamp, and holly on every room's name. Pine garlands with red bows hang along the rooms, with red, green and gold fairy lights that twinkle and glow brighter after dark, snow lies on the roofs whatever the weather, and a few flakes drift down. Santa stands by the big tree waving, and his sleigh and reindeer, lit with fairy lights and a lantern, fly over the town every so often, leaving a trail of golden sparkles. When an office fills up, its Christmas tree shrinks into its corner so nobody sits behind it. The dates follow the screen showing the map, not a setting, so nothing needs turning on. With reduced motion turned on, the lights stay steady and the sleigh waits in the sky.
+All of December, from the 1st to the 31st, both maps wear a Christmas look. There's a big decorated tree with a star and presents in the park, a decorated tree with presents in each office, snowy pines, a snowman on the beach, a wreath on the house and on each street lamp, and holly on every room's name. Pine garlands with red bows hang along the rooms, with red, green and gold fairy lights that twinkle and glow brighter after dark, snow lies on the roofs whatever the weather, and a few flakes drift down. Santa stands by the big tree waving, and his sleigh and reindeer, lit with fairy lights and a lantern, fly over the town every so often, leaving a trail of golden sparkles. When an office fills up, its Christmas tree shrinks into its corner so nobody sits behind it. The dates are Vietnam's, so nothing needs turning on. With reduced motion turned on, the lights stay steady and the sleigh waits in the sky.
 
 To preview it on one screen, add `?season=christmas` to the map's address, for example `/?mode=3d&season=christmas&time=night`. `?season=none` shows the ordinary look in December.
 
+### New Year on the map
+
+**The countdown.** From 23:00 on 31 December a clock on the map counts down to the new year, and a ball tower takes the big Christmas tree's place in the park. In the last minute the ball slides down its pole, the last ten seconds fill the map, and at midnight the town turns dark and the fireworks begin. All of this goes by Vietnam's time (UTC+7), whatever the screen or the server is set to, and by the server's clock when a screen's own clock is off.
+
+**The fireworks.** Gold willows, bright bursts, hearts, the office cat's face and the year written in sparks: at full power until 00:15, then in calmer waves until the end of 1 January, with one minute at full power at the start of every hour. By day they turn into coloured smoke and confetti. They fly behind everyone's names. With reduced motion turned on there are none.
+
+**The presents.** From 00:00 to 00:15 on 1 January, present boxes fall over the map. Each logged-in person can open one, for 500 to 1,000 reward points and a joke, in Vietnamese or English. Click a box, or **Open your present** at the bottom of the map. The server picks what is inside and when the boxes are gone, and opening again, on any device, shows the same present. Only the years in `PRESENT_YEARS` (`shared/newYear.ts`) have presents, so giving points away is a choice each year; the jokes are in the same file. What people found is kept in `data/newyear.json` on Node.js and under the `newyear` key on Cloudflare, goes into the admin's backup under `newyear`, and leaves with a deleted person.
+
+**The song and the sounds.** Click the ball tower to play or stop its song, "Auld Lang Syne", the traditional tune sung at midnight. It is an ordinary MIDI file, `public/new-year.mid`: to play another song you have the rights to, replace that file and build again. The fireworks have sound too. Browsers only allow sound after a click or a key press on the page, so click once on a screen that should be heard, such as the office TV. The **Sound** button on the toolbar turns the fireworks and present sounds off on that screen, which the browser remembers.
+
+**The decorations.** The rest of January, until the Tết look begins (or to the end of the month in a year when Tết is late), both maps wear warm gold and silver lights, balloons and the ball tower. Christmas, New Year and Tết all change at midnight in Vietnam.
+
+To see it early on one screen, add `?newyear=` and a time to the map's address, for example `/?newyear=23:59:40` or `/?mode=3d&newyear=00:05`: from 23:00 the time is on New Year's Eve, otherwise on 1 January. The clock runs on from there. Presents opened in a preview give no points. `?season=new-year` shows only the decorations.
+
 ### Tết on the map
 
-Around Tết, the Vietnamese New Year, a yellow apricot tree (cây mai) stands in Main Office's bottom-left corner on both maps, in a blue-and-white pot, with red lanterns, lì xì envelopes and fairy lights that twinkle. After dark the lanterns glow and a warm light falls under the tree. The look starts three weeks before Tết and ends on Rằm tháng Giêng, the 15th day of the new year. December always stays Christmas.
+Around Tết, the Vietnamese New Year, a yellow apricot tree (cây mai) stands in Main Office's bottom-left corner on both maps, in a blue-and-white pot, with red lanterns, lì xì envelopes and fairy lights that twinkle. After dark the lanterns glow and a warm light falls under the tree. The look starts three weeks before Tết and ends on Rằm tháng Giêng, the 15th day of the new year. December always stays Christmas, and January wears the New Year look until this one begins.
 
 Tết follows the lunar calendar, so its dates come from a table in `shared/tet.ts`, worked out for Vietnam (in some years it falls a day apart from the Chinese New Year). The table runs to 2036. Past its end there is no Tết look, and a test starts failing a year before that, as a reminder to add the next years.
 
-While the tree stands, Main Office keeps its bottom-left seat free for it, so nobody sits behind it. In a full room people are a little smaller than usual. The front plant makes way in every office. As with Christmas, the dates follow the screen showing the map, and with reduced motion turned on the lights stay steady.
+While the tree stands, Main Office keeps its bottom-left seat free for it, so nobody sits behind it. In a full room people are a little smaller than usual. The front plant makes way in every office. As with Christmas, the dates are Vietnam's, and with reduced motion turned on the lights stay steady.
 
 The town dresses up too, on both maps: two red lanterns on each street lamp; on the Work-from-home house, a lantern under each end of the eaves, a red "Xuân" (spring) on the door and a small Vietnamese flag on the roof; câu đối scrolls, "An Khang Thịnh Vượng" and "Vạn Sự Như Ý", either side of Main Office's name (in 3D, either side of its first window); and a sprig of mai on every other room's name. The lanterns glow after dark, with the street lamps.
 

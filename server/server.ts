@@ -12,6 +12,7 @@ import { createPet } from './pet/core.ts';
 import { createPoints } from './points/core.ts';
 import { createShop, takeOldWearing } from './shop/core.ts';
 import { createTet } from './tet/core.ts';
+import { createNewYear } from './newyear/core.ts';
 import { FUND_EVERY_MS } from '../shared/fund.ts';
 import { createVote } from './vote/core.ts';
 import { ApiError, createCore, MAX_BODY, WEATHER_EVERY_MS, type ApiRequest, type JsonBody } from './core.ts';
@@ -42,6 +43,7 @@ const MIME: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.mp3': 'audio/mpeg',
+  '.mid': 'audio/midi',
 };
 
 // React decides which page to show, so these all serve the same file.
@@ -70,6 +72,7 @@ export function createApp({ dataFile, publicDir = path.join(ROOT, 'dist'), ...op
   const pointsFile = path.join(path.dirname(dataFile), 'points.json');
   const shopFile = path.join(path.dirname(dataFile), 'shop.json');
   const tetFile = path.join(path.dirname(dataFile), 'tet.json');
+  const newYearFile = path.join(path.dirname(dataFile), 'newyear.json');
 
   // Points start and end stays when people move. They are created after the core, so this
   // does nothing until then.
@@ -185,6 +188,16 @@ data: ${JSON.stringify(view)}
   });
   core.attach(tet.feature);
 
+  // New Year presents put reward points in people's balances.
+  const newYear = createNewYear({
+    saved: readFile(newYearFile),
+    save: (data) => writeFile(newYearFile, data),
+    team: core.team,
+    award: points.refund,
+    now: options.now,
+  });
+  core.attach(newYear.feature);
+
   function tetEvent(view: unknown): string {
     return `event: tet\ndata: ${JSON.stringify(view)}\n\n`;
   }
@@ -218,7 +231,7 @@ data: ${JSON.stringify(people)}
 
   async function answer(req: ApiRequest) {
     return (await basketball.handle(req)) ?? (await votes.handle(req)) ?? (await fund.handle(req)) ?? (await celebrate.handle(req))
-      ?? (await pet.handle(req)) ?? (await points.handle(req)) ?? (await shop.handle(req)) ?? (await tet.handle(req)) ?? (await core.handle(req));
+      ?? (await pet.handle(req)) ?? (await points.handle(req)) ?? (await shop.handle(req)) ?? (await tet.handle(req)) ?? (await newYear.handle(req)) ?? (await core.handle(req));
   }
 
   function readJson(req: Req, maxBytes = MAX_BODY): Promise<JsonBody> {

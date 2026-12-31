@@ -9,6 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createTestHarness, experimental_readRawConfig } from 'wrangler';
 import { MAX_BODY } from '../server/core.ts';
+import { partyYear } from '../shared/newYear.ts';
 import { closedText, TET_DAYS, tetSeasonOn } from '../shared/tet.ts';
 import type { TeamState, TeamUser } from '../shared/types.ts';
 
@@ -485,4 +486,20 @@ test('Tết wishes are kept under their own key, reach open maps, and a past sea
   // Open maps get the wishes as their own event, last because evicting the object would close them.
   const live = await events();
   assert.deepEqual(await live.nextEvent('tet'), await view());
+});
+
+test('New Year presents answer on the Worker, and one from a backup survives Durable Object eviction', async (t) => {
+  const { api, join, evict } = await setup(t);
+  const auth = { Authorization: `Bearer ${await join('lan')}` };
+  assert.ok(Math.abs(Date.parse((await api('GET', '/api/newyear')).json.now) - Date.now()) < 60_000);
+  assert.deepEqual((await api('GET', '/api/newyear/me', undefined, auth)).json, { present: null });
+  // Real time runs here, so the box itself opens only if this runs in the first minutes of 2027.
+  const year = partyYear(new Date());
+  const present = { points: 777, wish: 'Tiền vào như nước' };
+  const backup = (await api('GET', '/api/admin/data', undefined, ADMIN)).json;
+  assert.equal((await api('PUT', '/api/admin/data', { ...backup, newyear: { year, opened: [['lan', present]] } }, ADMIN)).status, 200);
+  await evict();
+  // Opening again gives the stored present, and no more points.
+  assert.deepEqual((await api('POST', '/api/newyear/open', undefined, auth)).json, { present });
+  assert.equal((await api('GET', '/api/points')).json.board[0].balance, 0);
 });

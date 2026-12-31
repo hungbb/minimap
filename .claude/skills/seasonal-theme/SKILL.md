@@ -1,6 +1,6 @@
 ---
 name: seasonal-theme
-description: Add, change or check a seasonal look on the Team Minimap maps (Christmas and Tết now; Halloween or another holiday next). Use when asked for holiday decorations, a seasonal theme, festive art, or when the Christmas look (tree, fairy lights, snow, Santa, sleigh) or the Tết look (the mai tree, lanterns, câu đối, fireworks) needs fixing.
+description: Add, change or check a seasonal look on the Team Minimap maps (Christmas, New Year and Tết now; Halloween or another holiday next). Use when asked for holiday decorations, a seasonal theme, festive art, or when the Christmas look (tree, fairy lights, snow, Santa, sleigh), the New Year look (ball tower, balloons, fireworks, presents, countdown) or the Tết look (the mai tree, lanterns, câu đối, fireworks) needs fixing.
 ---
 
 # Seasonal looks on the map
@@ -17,12 +17,12 @@ same days every year.
 | Part | Where |
 |---|---|
 | Which look shows on a date, the `?season=` preview, and every number both maps share (light colours, twinkle timing, where the big tree and Santa stand, the sleigh's trips) | `src/lib/season.ts`, tested in `src/lib/season.test.ts` |
-| Picks the look once a minute, or takes the preview | `useSeason()` in `src/lib/hooks.ts`, read in `MonitorPage.tsx` and passed as `season` in `MapProps` (`src/map/types.ts`) |
+| Picks the look, checked every second so it changes right at midnight, or takes the preview | `useSeason()` in `src/lib/hooks.ts`, read in `MonitorPage.tsx` and passed as `season` in `MapProps` (`src/map/types.ts`) |
 | 2D art (SVG and CSS) | `src/map/Christmas2D.tsx`; furniture swaps in `FESTIVE_DECOR` (`src/map/decor.tsx`); placed in `Map2D.tsx` |
 | 3D models (three.js shapes) | `src/map/christmas3d.ts`; placed and animated in `scene3d.ts`, section "Christmas" |
 | Snow falling in dry weather (both maps) | `festive` prop of `WeatherOverlay.tsx` |
 
-Its dates: 1–31 December (`'christmas'`), Santa and his sleigh included. It goes by the date on the screen showing the map, which hangs in the office.
+Its dates: 1–31 December (`'christmas'`), Santa and his sleigh included. It goes by the date in Vietnam (`vietnamDay` in `shared/newYear.ts`), where the office is, so every screen changes at the same moment.
 
 ## Rules to keep
 
@@ -94,6 +94,17 @@ none in a thunderstorm, dimmer in rain, snow and fog, and none at all with reduc
 never cover a name or a control: in 2D the layer sits under people, cars and controls, in 3D they
 are behind the town and every label is HTML above the canvas.
 
+## How the New Year look differs
+
+The New Year look (`'new-year'`, `isNewYear`) fills January until Tết's look begins. It comes with
+a party on top: the countdown, much bigger fireworks and presents, whose times are in
+`shared/newYear.ts` and not in the season. Files are in the "New Year look and party" table in
+`AGENTS.md`. Its fireworks are one canvas both maps share, put over the town and under every name
+(`sky` in `MapProps`), and are the one exception to the rule about dark skies: by day they turn
+into smoke and confetti. With reduced motion there are none. The ball tower also shows in the last
+hour of December, in place of the big Christmas tree, so check that hour with
+`?newyear=23:59:30` as well.
+
 ## Adding another look (for example Halloween)
 
 1. In `season.ts`, add the name to `Season`, its dates to `seasonOn`, and its preview to
@@ -113,6 +124,8 @@ With `npm run dev:api` and `npm run dev` running, open these pages, in 2D (`mode
 
 - `http://localhost:5173/?season=christmas`
 - `http://localhost:5173/?season=christmas&time=night`
+- `http://localhost:5173/?season=new-year`, and the party with `?newyear=23:59:40` and
+  `?newyear=00:05` (also `&time=day` with `?newyear=12:59:50`)
 - `http://localhost:5173/?season=tet` and `?season=tet&time=night`
 - `http://localhost:5173/?season=tet-eve&time=night` (fireworks), with `&time=dusk` (none yet),
   `&weather=storm` (none) and reduced motion (none)

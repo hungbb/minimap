@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { RoomRate } from '../../shared/points.ts';
 import type { TeamState, TeamUser } from '../../shared/types.ts';
 import type { LatestResult, VoteView } from '../../shared/vote.ts';
@@ -58,9 +59,15 @@ export interface MapProps {
   onWishBubbleShown: (shown: boolean) => void;
   /** A click on the mai tree, or on its bubble with that wish's writer, to open the wishes dialog. */
   onTet: (trigger: HTMLElement, focus?: string) => void;
+  /** The New Year ball tower in the park: from the last hour of the old year, then all January. Null when it isn't there. */
+  tower: { playing: boolean } | null;
+  /** A click on the ball tower, to play or stop its song. */
+  onTower: () => void;
+  /** The New Year fireworks (PartySky.tsx), which the map puts over the town and under every name. */
+  sky: ReactNode;
   /** The time of day and weather to show (lib/ambience.ts). */
   look: Ambience;
-  /** Christmas lights, trees, snow, Santa and his sleigh all December (lib/season.ts). */
+  /** The town's seasonal look: Christmas, New Year, Tết or none (lib/season.ts). */
   season: Season;
   /** The team's votes, as anyone may see them. The notice board shows the open ones. */
   votes: VoteView[];

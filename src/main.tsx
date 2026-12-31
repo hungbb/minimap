@@ -1,5 +1,6 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import { startPartyPreview } from './lib/newYearLook.ts';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { MonitorPage } from './pages/MonitorPage.tsx';
 import { GlobalStyle } from './styles/GlobalStyle.ts';
@@ -46,6 +47,9 @@ function Page() {
       return <MonitorPage />;
   }
 }
+
+// `?newyear=23:59:30` shows this screen the New Year party as it will be at that time.
+startPartyPreview(location.search);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -31,13 +31,16 @@ test('the fireworks days always fall inside the Tết season', () => {
   }
 });
 
+/** A moment on Vietnam's clock, whatever the computer running the tests is set to. */
+const vn = (year: number, monthIndex: number, day: number, hour = 0, minute = 0) => new Date(Date.UTC(year, monthIndex, day, hour - 7, minute));
+
 test('the screen shows `tet-eve` on the fireworks days and `tet` on the others', () => {
-  assert.equal(seasonOn(new Date(2027, 0, 29, 23, 59)), 'tet');
-  assert.equal(seasonOn(new Date(2027, 0, 30, 0, 0)), 'tet-eve');
-  assert.equal(seasonOn(new Date(2027, 1, 6, 12)), 'tet-eve');
-  assert.equal(seasonOn(new Date(2027, 1, 8, 23, 59)), 'tet-eve');
-  assert.equal(seasonOn(new Date(2027, 1, 9, 0, 0)), 'tet');
-  assert.equal(seasonOn(new Date(2026, 11, 31)), 'christmas');
+  assert.equal(seasonOn(vn(2027, 0, 29, 23, 59)), 'tet');
+  assert.equal(seasonOn(vn(2027, 0, 30, 0, 0)), 'tet-eve');
+  assert.equal(seasonOn(vn(2027, 1, 6, 12)), 'tet-eve');
+  assert.equal(seasonOn(vn(2027, 1, 8, 23, 59)), 'tet-eve');
+  assert.equal(seasonOn(vn(2027, 1, 9, 0, 0)), 'tet');
+  assert.equal(seasonOn(vn(2026, 11, 31)), 'christmas');
 });
 
 test('`tet-eve` is the Tết look with fireworks, never the Christmas one', () => {
